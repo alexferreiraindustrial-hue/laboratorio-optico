@@ -108,11 +108,13 @@ describe("bipe repetido", () => {
 describe("VTA e correção de posição no bipe", () => {
   it("armação chegou só vale para OS marcada como VTA", () => {
     expect(scanBlockReason("armacao", { status: "aguardando_lentes", frameState: "vta", lensArrived: "x" }, label)).toBeNull();
-    expect(scanBlockReason("armacao", { status: "aguardando_lentes", frameState: "unknown" }, label)).toContain("VTA");
-    expect(scanBlockReason("armacao", { status: "pronto", frameState: "vta" }, label)).toContain("pronto");
+    expect(scanBlockReason("armacao", { status: "aguardando_lentes", frameState: "unknown" }, label)).toBeNull();
+    expect(scanBlockReason("armacao", { status: "pronto", frameState: "vta" }, label)).toBeNull();
+    expect(scanBlockReason("armacao", { status: "entregue" }, label)).toContain("entregue");
   });
   it("lente chegou repetida em VTA ou já em montagem não vira erro", () => {
-    expect(scanAlreadyDone("lente", { status: "aguardando_lentes", frameState: "vta", lensArrived: "x" })).toBe(true);
+    expect(scanAlreadyDone("lente", { status: "aguardando_lentes", frameState: "vta", lensArrived: "x" })).toBe(false);
+    expect(scanAlreadyDone("armacao", { status: "aguardando_lentes", frameState: "vta", lensArrived: "x" })).toBe(true);
     expect(scanAlreadyDone("lente", { status: "em_montagem" })).toBe(true);
     expect(scanAlreadyDone("lente", { status: "aguardando_lentes", frameState: "vta" })).toBe(false);
   });

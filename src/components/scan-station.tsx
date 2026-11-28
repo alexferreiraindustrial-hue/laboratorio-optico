@@ -80,11 +80,21 @@ async function findOrder(raw: string): Promise<{ order?: Found; error?: string }
 async function run(action: ScanAction, order: Found, fix: Fix) {
   switch (action) {
     case "lente": {
-      const result = await quickMoveOrders([order.id], "aguardando_montagem", "Bipe: lente chegou");
+      // VTA com a lente já recebida: chegou a armação do cliente, vai para montagem.
+      if (order.frame_state === "vta" && order.lens_arrived_at) return receiveOrderFrame(order.id, null);
+      const result = await quickMoveOrders([order.id], "aguardando_montagem", "Bipe: chegou");
       const item = result.results[0];
-      return { ok: Boolean(item?.ok), message: item?.ok ? (item.waitingFrame ? "Lente recebida. VTA: aguardando armação." : item.started ? "Lente recebida. Foi para montagem." : "Lente recebida. Foi para a bancada.") : item?.message ?? result.message };
+      if (item?.ok && item.waitingFrame) {
+        // VTA sem lente: chegou tudo de uma vez (lente e armação), vai para montagem.
+        const frame = await receiveOrderFrame(order.id, null);
+        return frame.ok ? { ok: true, message: "Lente e armação recebidas. Foi para montagem." } : frame;
+      }
+      return { ok: Boolean(item?.ok), message: item?.ok ? (item.started ? "Chegou. Foi para montagem." : "Chegou. Foi para a bancada.") : item?.message ?? result.message };
     }
-    case "armacao": return receiveOrderFrame(order.id, null);
+    case "armacao": {
+      const moved = await auditMoveOrder(order.id, "vta");
+      return moved.ok ? { ok: true, message: "VTA: lente chegou, aguardando a armação do cliente." } : moved;
+    }
     case "corrigir": return repositionOrder(order.id, fix.to, `Bipe: ${fix.note}`);
     case "pronto": return changeOrderStatus(order.id, "pronto", "Bipe: ficou pronto");
     case "medico": return changeOrderStatus(order.id, "em_conferencia", "Bipe: foi para o médico");
@@ -94,9 +104,9 @@ async function run(action: ScanAction, order: Found, fix: Fix) {
 }
 
 /** Para onde a OS vai quando a etapa no sistema não aceita a ação bipada. */
-const MOVE_TO: Partial<Record<ScanAction, AuditPosition>> = { lente: "em_montagem", armacao: "em_montagem", pronto: "pronto", medico: "em_conferencia", voltou: "pronto", entregue: "pronto" };
+const MOVE_TO: Partial<Record<ScanAction, AuditPosition>> = { lente: "em_montagem", armacao: "vta", pronto: "pronto", medico: "em_conferencia", voltou: "pronto", entregue: "pronto" };
 
-const DONE: Record<ScanAction, string> = { lente: "Lente registrada", pronto: "Marcada como pronta", medico: "Enviada ao médico", voltou: "Liberada pelo médico", entregue: "Entregue ao cliente", armacao: "Armação registrada", corrigir: "Posição corrigida", auditoria: "Conferida" };
+const DONE: Record<ScanAction, string> = { lente: "Lente registrada", pronto: "Marcada como pronta", medico: "Enviada ao médico", voltou: "Liberada pelo médico", entregue: "Entregue ao cliente", armacao: "Em VTA: aguardando armação", corrigir: "Posição corrigida", auditoria: "Conferida" };
 
 export function ScanStation({ role, embedded = false }: { role: AppRole; embedded?: boolean }) {
   const router = useRouter();

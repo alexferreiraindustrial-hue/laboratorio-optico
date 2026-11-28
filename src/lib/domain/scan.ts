@@ -22,6 +22,7 @@ export const SCAN_ACTIONS = {
   entregue: { label: "Entregue ao cliente", hint: "Começa o pós-venda de 5 dias", from: ["pronto", "entregue"] },
   armacao: { label: "VTA · aguarda armação", hint: "Lente chegou, falta a armação do cliente", from: ["aguardando_lentes", "aguardando_montagem", "em_montagem", "em_correcao", "em_conferencia", "pronto"] },
   auditoria: { label: "Auditoria", hint: "Escolha o local e bipe tudo o que está nele", from: ["aguardando_lentes", "aguardando_montagem", "em_montagem", "em_correcao", "em_conferencia", "pronto"] },
+  laboratorio: { label: "Laboratório do pedido", hint: "Escolha Essilor, Zeiss, Hoya ou Outros e bipe", from: ["aguardando_lentes", "aguardando_montagem", "em_montagem", "em_correcao", "em_conferencia", "pronto", "entregue"] },
   corrigir: { label: "Corrigir posição", hint: "Põe a OS onde ela está de verdade", from: ["pronto", "aguardando_lentes", "aguardando_montagem", "em_montagem", "em_correcao", "em_conferencia"] },
 } as const;
 
@@ -47,6 +48,7 @@ export function scanAlreadyDone(action: ScanAction, order: ScanOrder) {
     case "armacao": return order.status === "aguardando_lentes" && order.frameState === "vta" && Boolean(order.lensArrived);
     case "corrigir": return false;
     case "auditoria": return false;
+    case "laboratorio": return false;
     case "pronto": return order.status === "pronto";
     case "medico": return order.status === "em_conferencia";
     case "voltou": return order.status === "pronto" && Boolean(order.medicalApproved);

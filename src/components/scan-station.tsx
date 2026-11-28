@@ -2,7 +2,7 @@
 // PDV da produção: escolhe a ação (teclas F1–F5) e bipa as OS uma atrás da outra.
 // Cada bipe usa uma ação que o sistema já tinha (mesmas regras e histórico de sempre).
 // Ao lado, o cupom do turno; embaixo, o radar das OS atrasadas ou perto de atrasar.
-import { BellRing, Camera, CameraOff, Check, ClipboardCheck, Expand, Glasses, MoveHorizontal, PackageCheck, PackageOpen, ScanLine, Shrink, Stethoscope, Undo2, X } from "lucide-react";
+import { BellRing, Building2, Camera, CameraOff, Check, ClipboardCheck, Expand, Glasses, MoveHorizontal, PackageCheck, PackageOpen, ScanLine, Shrink, Stethoscope, Undo2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
@@ -21,22 +21,24 @@ import { repositionOrder } from "@/server/reposition-actions";
 import { REPOSITION_LABEL, REPOSITION_TARGETS, type RepositionTarget } from "@/lib/domain/reposition";
 import { AUDIT_OPEN_STATUSES, AUDIT_ORDER, AUDIT_POSITIONS, type AuditPosition } from "@/lib/domain/audit";
 import { auditMoveOrder, reactivateOrder } from "@/server/audit-actions";
+import { laboratoryOptions, updateOrderLaboratory } from "@/server/flow-actions";
+import { loadScans, recordScan, type ScanRecord } from "@/server/pdv-scans";
 import { AuditPanel, loadAuditSession, saveAuditSession, type AuditRow, type AuditSession } from "./audit-panel";
 
-const ICONS: Record<ScanAction, typeof Check> = { lente: PackageOpen, pronto: Check, medico: Stethoscope, voltou: Undo2, entregue: PackageCheck, armacao: Glasses, corrigir: MoveHorizontal, auditoria: ClipboardCheck };
-const ORDER: ScanAction[] = ["lente", "pronto", "medico", "voltou", "entregue", "armacao", "corrigir", "auditoria"];
-const KEYS: Record<ScanAction, string> = { lente: "F1", pronto: "F2", medico: "F3", voltou: "F4", entregue: "F5", armacao: "F6", corrigir: "F7", auditoria: "F8" };
+const ICONS: Record<ScanAction, typeof Check> = { lente: PackageOpen, pronto: Check, medico: Stethoscope, voltou: Undo2, entregue: PackageCheck, armacao: Glasses, corrigir: MoveHorizontal, auditoria: ClipboardCheck, laboratorio: Building2 };
+const ORDER: ScanAction[] = ["lente", "pronto", "medico", "voltou", "entregue", "armacao", "corrigir", "auditoria", "laboratorio"];
+const KEYS: Record<ScanAction, string> = { lente: "F1", pronto: "F2", medico: "F3", voltou: "F4", entregue: "F5", armacao: "F6", corrigir: "F7", auditoria: "F8", laboratorio: "F9" };
 
-type Found = { audit_off_at?: string | null; id: string; number: string; external_order_id: string | null; client_name: string; status: string; medical_review_required: boolean | null; medical_review_approved_at: string | null; updated_at: string; frame_state: string | null; lens_arrived_at: string | null };
+type Found = { audit_off_at?: string | null; laboratory_id?: string | null; id: string; number: string; external_order_id: string | null; client_name: string; status: string; medical_review_required: boolean | null; medical_review_approved_at: string | null; updated_at: string; frame_state: string | null; lens_arrived_at: string | null };
 type Fix = { to: RepositionTarget; note: string };
-type LogItem = { key: number; at: string; code: string; ok: boolean; repeat?: boolean; audit?: "confere" | "corrigida"; title: string; client?: string; detail: string; action: ScanAction; id?: string };
+type LogItem = { key: number | string; at: string; who?: string | null; code: string; ok: boolean; repeat?: boolean; audit?: "confere" | "corrigida"; title: string; client?: string; detail: string; action: ScanAction; id?: string };
 type Display = { tone: "idle" | "ok" | "err" | "busy" | "rep"; number: string; client: string; line: string };
 
 export function allowedScanActions(role: AppRole): ScanAction[] {
   return ORDER.filter((action) => {
     if (action === "entregue") return ["admin", "gestor"].includes(role) && can(role, "orders.deliver");
     if (action === "voltou") return can(role, "orders.write");
-    if (action === "corrigir" || action === "auditoria") return ["admin", "gestor", "montador"].includes(role);
+    if (action === "corrigir" || action === "auditoria" || action === "laboratorio") return ["admin", "gestor", "montador"].includes(role);
     return can(role, "orders.status");
   });
 }
@@ -77,8 +79,9 @@ async function findOrder(raw: string): Promise<{ order?: Found; error?: string }
   return { order: rows[0] };
 }
 
-async function run(action: ScanAction, order: Found, fix: Fix) {
+async function run(action: ScanAction, order: Found, fix: Fix, labId: string | null) {
   switch (action) {
+    case "laboratorio": return labId ? updateOrderLaboratory(order.id, labId) : { ok: false, message: "Escolha o laboratório antes de bipar." };
     case "lente": {
       // VTA com a lente já recebida: chegou a armação do cliente, vai para montagem.
       if (order.frame_state === "vta" && order.lens_arrived_at) return receiveOrderFrame(order.id, null);
@@ -106,7 +109,7 @@ async function run(action: ScanAction, order: Found, fix: Fix) {
 /** Para onde a OS vai quando a etapa no sistema não aceita a ação bipada. */
 const MOVE_TO: Partial<Record<ScanAction, AuditPosition>> = { lente: "em_montagem", armacao: "vta", pronto: "pronto", medico: "em_conferencia", voltou: "pronto", entregue: "pronto" };
 
-const DONE: Record<ScanAction, string> = { lente: "Lente registrada", pronto: "Marcada como pronta", medico: "Enviada ao médico", voltou: "Liberada pelo médico", entregue: "Entregue ao cliente", armacao: "Em VTA: aguardando armação", corrigir: "Posição corrigida", auditoria: "Conferida" };
+const DONE: Record<ScanAction, string> = { lente: "Lente registrada", pronto: "Marcada como pronta", medico: "Enviada ao médico", voltou: "Liberada pelo médico", entregue: "Entregue ao cliente", armacao: "Em VTA: aguardando armação", corrigir: "Posição corrigida", auditoria: "Conferida", laboratorio: "Laboratório gravado" };
 
 export function ScanStation({ role, embedded = false }: { role: AppRole; embedded?: boolean }) {
   const router = useRouter();
@@ -126,6 +129,9 @@ export function ScanStation({ role, embedded = false }: { role: AppRole; embedde
   const [auditAt, setAuditAt] = useState<AuditPosition>("pronto");
   const [auditRows, setAuditRows] = useState<AuditRow[] | null>(null);
   const [auditSession, setAuditSession] = useState<AuditSession | null>(null);
+  const [labs, setLabs] = useState<{ id: string; name: string }[] | null>(null);
+  const [labId, setLabId] = useState<string | null>(null);
+  const [scansReady, setScansReady] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const seq = useRef(0);
@@ -135,14 +141,23 @@ export function ScanStation({ role, embedded = false }: { role: AppRole; embedde
 
   const loadRadar = useCallback(async () => {
     const supabase = createClient();
-    const [{ data }, messages] = await Promise.all([
+    const [{ data, error }, messages] = await Promise.all([
       supabase.from("orders_enriched")
-        .select("id, number, external_order_id, client_name, status, due_at, lens_expected_at, seller_name, entered_at, completed_at, medical_review_required, medical_review_approved_at")
+        .select("id, number, external_order_id, client_name, status, due_at, lens_expected_at, seller_name, entered_at, completed_at")
         .in("status", RADAR_STATUSES).limit(800),
       supabase.from("order_messages").select("id", { count: "exact", head: true }).eq("status", "novo"),
     ]);
-    if (data) { setRadar(data as RadarOrder[]); setNow(new Date()); }
     setUnread(messages.count ?? 0);
+    if (error || !data) { setRadar((current) => current ?? []); setNow(new Date()); return; }
+    // Os dados do médico ficam na tabela da OS (não estão na visão).
+    const ids = data.map((row) => row.id as string);
+    const medical = new Map<string, { medical_review_required: boolean | null; medical_review_approved_at: string | null }>();
+    for (let i = 0; i < ids.length; i += 150) {
+      const { data: rows } = await supabase.from("service_orders").select("id, medical_review_required, medical_review_approved_at").in("id", ids.slice(i, i + 150));
+      for (const row of rows ?? []) medical.set(row.id as string, row as { medical_review_required: boolean | null; medical_review_approved_at: string | null });
+    }
+    setRadar(data.map((row) => ({ ...row, medical_review_required: medical.get(row.id as string)?.medical_review_required ?? null, medical_review_approved_at: medical.get(row.id as string)?.medical_review_approved_at ?? null })) as RadarOrder[]);
+    setNow(new Date());
   }, []);
 
   useEffect(() => {
@@ -154,6 +169,33 @@ export function ScanStation({ role, embedded = false }: { role: AppRole; embedde
   }, [loadRadar]);
 
   useEffect(() => { input.current?.focus(); }, [action]);
+
+  // Cupom do turno: bipes de hoje salvos no sistema (todas as pessoas, qualquer aparelho).
+  const loadCupom = useCallback(async () => {
+    const result = await loadScans().catch(() => null);
+    if (!result?.ready) return;
+    setScansReady(true);
+    setLog(result.scans.map(fromRecord));
+  }, []);
+  useEffect(() => {
+    let active = true;
+    const tick = () => { if (active) void loadCupom(); };
+    tick();
+    const timer = window.setInterval(tick, 60_000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [loadCupom]);
+
+  useEffect(() => {
+    if (action !== "laboratorio" || labs) return;
+    void laboratoryOptions().then((list) => {
+      const real = list.filter((lab) => !/^__|a definir|montagem interna|teste/i.test(`${lab.id} ${lab.name}`) && lab.id !== list[0]?.id);
+      const preferred = real.filter((lab) => /essilor|zeiss|hoya|roya|outro/i.test(lab.name));
+      const options = preferred.length ? preferred : real;
+      setLabs(options);
+      setLabId((current) => current ?? options[0]?.id ?? null);
+    }).catch(() => setLabs([]));
+  }, [action, labs]);
+  const chosenLab = labs?.find((lab) => lab.id === labId) ?? null;
 
   const loadAudit = useCallback(async () => {
     const { data } = await createClient().from("service_orders")
@@ -193,6 +235,7 @@ export function ScanStation({ role, embedded = false }: { role: AppRole; embedde
 
   function push(item: Omit<LogItem, "key" | "at">) {
     beep(item.ok);
+    void recordScan({ order_id: item.id ?? null, action: item.action, result: item.audit ?? (item.repeat ? "repetido" : item.ok ? "ok" : "recusado"), title: item.title, client: item.client ?? null, detail: item.detail }).catch(() => undefined);
     setLog((current) => [{ ...item, key: ++seq.current, at: new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) }, ...current].slice(0, 80));
     setDisplay({ tone: item.repeat || item.audit === "corrigida" ? "rep" : item.ok ? "ok" : "err", number: item.title, client: item.client ?? "", line: item.detail });
   }
@@ -229,6 +272,7 @@ export function ScanStation({ role, embedded = false }: { role: AppRole; embedde
         let revived = false;
         if (order.audit_off_at && canMove) revived = (await reactivateOrder(order.id)).ok;
         const state = { status: order.status, medicalRequired: order.medical_review_required, medicalApproved: order.medical_review_approved_at, frameState: order.frame_state, lensArrived: order.lens_arrived_at };
+        if (chosen === "laboratorio" && chosenLab && order.laboratory_id === chosenLab.id) { settle(true); push({ ok: true, repeat: !revived, code: text, action: chosen, id: order.id, title: number, client: order.client_name, detail: revived ? `Estava em off: voltou a ficar ativa. Já era ${chosenLab.name}.` : `Já estava como ${chosenLab.name}.` }); return; }
         if (scanAlreadyDone(chosen, state)) { settle(true); push({ ok: true, repeat: !revived, code: text, action: chosen, id: order.id, title: number, client: order.client_name, detail: revived ? "Estava em off: voltou a ficar ativa." : "Já estava registrada. Nada mudou." }); if (revived) void loadRadar(); return; }
         const block = chosen === "corrigir" && fix.note.trim().length < 3 ? "Escreva o motivo da correção." : scanBlockReason(chosen, state, (status) => STATUS_LABEL[status as OrderStatus] ?? status);
         // Onde bipou, a OS vai: se a etapa no sistema não aceita a ação, leva a OS direto para lá.
@@ -246,9 +290,9 @@ export function ScanStation({ role, embedded = false }: { role: AppRole; embedde
           if (!fresh) { push({ ok: false, code: text, action: chosen, id: order.id, title: number, client: order.client_name, detail: "Movida para Pronto, mas não foi possível dar a entrega. Bipe de novo." }); return; }
           Object.assign(order, fresh);
         } else if (block) { push({ ok: false, code: text, action: chosen, id: order.id, title: number, client: order.client_name, detail: `Não registrado. ${block}` }); return; }
-        const result = await run(chosen, order, fix);
+        const result = await run(chosen, order, fix, chosenLab?.id ?? null);
         settle(Boolean(result?.ok));
-        push({ ok: Boolean(result?.ok), code: text, action: chosen, id: order.id, title: number, client: order.client_name, detail: result?.ok ? (chosen === "lente" || chosen === "armacao" || chosen === "corrigir" ? result.message ?? DONE[chosen] : DONE[chosen]) : result?.message ?? "Não foi possível registrar." });
+        push({ ok: Boolean(result?.ok), code: text, action: chosen, id: order.id, title: number, client: order.client_name, detail: result?.ok ? (chosen === "laboratorio" ? `Laboratório: ${chosenLab?.name ?? ""}` : chosen === "lente" || chosen === "armacao" || chosen === "corrigir" ? result.message ?? DONE[chosen] : DONE[chosen]) : result?.message ?? "Não foi possível registrar." });
         if (result?.ok) void loadRadar();
       } catch {
         push({ ok: false, code: text, action: chosen, title: text, detail: "Falha na conexão. Bipe de novo." });
@@ -303,6 +347,16 @@ export function ScanStation({ role, embedded = false }: { role: AppRole; embedde
             <div className="pdv-fix is-audit">
               <label>Estou conferindo<select value={auditAt} onChange={(event) => { setAuditAt(event.target.value as AuditPosition); input.current?.focus(); }}>{AUDIT_ORDER.map((key) => <option key={key} value={key}>{AUDIT_POSITIONS[key]}</option>)}</select></label>
               <p>Cada OS bipada aqui fica registrada neste local. Se o sistema mostrava outro lugar, ele corrige e grava no histórico.</p>
+            </div>
+          ) : null}
+          {action === "laboratorio" ? (
+            <div className="pdv-fix is-audit">
+              <div role="radiogroup" aria-label="Laboratório do pedido" style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                {labs === null ? <span>Carregando laboratórios…</span> : labs.length === 0 ? <span>Nenhum laboratório ativo.</span> : labs.map((lab) => (
+                  <button key={lab.id} type="button" role="radio" aria-checked={labId === lab.id} onClick={() => { setLabId(lab.id); input.current?.focus(); }} className="pdv-tool" style={labId === lab.id ? { background: "var(--accent)", color: "#fff", borderColor: "var(--accent)" } : undefined}>{lab.name}</button>
+                ))}
+              </div>
+              <p>Escolha o laboratório e bipe todas as OS dele. Cada bipe grava o laboratório na OS.</p>
             </div>
           ) : null}
           {action === "corrigir" ? (
@@ -362,12 +416,12 @@ export function ScanStation({ role, embedded = false }: { role: AppRole; embedde
           <p className="pdv-paper-title">Lab Gold · cupom do turno</p>
           <p className="pdv-paper-sub">{new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long" })}</p>
           <hr />
-          {log.length === 0 ? <p className="pdv-paper-empty">Nenhum bipe ainda. Cada OS registrada aparece aqui.</p> : null}
+          {log.length === 0 ? <p className="pdv-paper-empty">Nenhum bipe hoje ainda. Cada OS registrada aparece aqui.</p> : null}
           <ol>
             {log.map((item) => (
               <li key={item.key} className={item.repeat || item.audit === "corrigida" ? "is-rep" : item.ok ? "is-ok" : "is-err"} data-os-id={item.id}>
                 <span className="pdv-line-top"><time>{item.at}</time><b>{item.title}</b><em>{item.audit === "confere" ? "CONFERE" : item.audit === "corrigida" ? "CORRIGIDA" : item.repeat ? "JÁ FEITO" : item.ok ? "OK" : "RECUSADO"}</em></span>
-                <span className="pdv-line-sub">{SCAN_ACTIONS[item.action].label}{item.client ? ` · ${item.client}` : ""}</span>
+                <span className="pdv-line-sub">{SCAN_ACTIONS[item.action]?.label ?? item.action}{item.client ? ` · ${item.client}` : ""}{item.who ? ` · ${item.who.split(" ")[0]}` : ""}</span>
                 {!item.ok || item.repeat || item.audit === "corrigida" ? <span className="pdv-line-why">{item.detail}</span> : null}
                 {item.id ? <Link href={`/laboratorio/${item.id}`} className="pdv-line-open">Abrir</Link> : null}
               </li>
@@ -377,7 +431,7 @@ export function ScanStation({ role, embedded = false }: { role: AppRole; embedde
           <p className="pdv-total"><span>Registradas</span><b>{okCount}</b></p>
           {repeatCount ? <p className="pdv-total is-muted"><span>Já estavam feitas</span><b>{repeatCount}</b></p> : null}
           <p className="pdv-total is-muted"><span>Recusadas</span><b>{log.length - okCount - repeatCount}</b></p>
-          {log.length ? <button type="button" className="pdv-tear" onClick={() => { setLog([]); setDisplay({ tone: "idle", number: "", client: "", line: "" }); input.current?.focus(); }}>Novo cupom</button> : null}
+          {scansReady ? <p className="pdv-paper-empty">Salvo no sistema: aparece em qualquer aparelho e zera sozinho no dia seguinte.</p> : log.length ? <button type="button" className="pdv-tear" onClick={() => { setLog([]); setDisplay({ tone: "idle", number: "", client: "", line: "" }); input.current?.focus(); }}>Novo cupom</button> : null}
         </div>
       </aside>
     </div>
@@ -446,4 +500,22 @@ function CameraReader({ onCode }: { onCode: (text: string) => void }) {
     return () => { active = false; void scanner?.stop().catch(() => undefined); };
   }, []);
   return <div className="sc-camera"><div id="sc-camera" /><p className="text-sm text-[var(--muted)]">{state}</p></div>;
+}
+
+function fromRecord(record: ScanRecord): LogItem {
+  const time = new Date(record.created_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
+  return {
+    key: record.id,
+    at: time,
+    who: record.user_name,
+    code: record.title ?? "",
+    ok: record.result !== "recusado",
+    repeat: record.result === "repetido",
+    audit: record.result === "confere" || record.result === "corrigida" ? record.result : undefined,
+    title: record.title ?? "",
+    client: record.client ?? undefined,
+    detail: record.detail ?? "",
+    action: record.action as ScanAction,
+    id: record.order_id ?? undefined,
+  };
 }

@@ -1355,9 +1355,26 @@ class LabApi {
         'p_ready': false,
       },
     );
-    if (data is List)
-      return [for (final row in data) Map<String, dynamic>.from(row as Map)];
-    return [];
+    if (data is! List) return [];
+    final rows = [for (final row in data) Map<String, dynamic>.from(row as Map)];
+    // Esconde da vendedora as OS colocadas em off pela auditoria geral.
+    if (rows.isEmpty) return rows;
+    try {
+      final hidden = await supabase.rpc(
+        'portal_hidden_orders',
+        params: {'p_ids': [for (final row in rows) row['id']]},
+      );
+      if (hidden is List && hidden.isNotEmpty) {
+        final off = {
+          for (final item in hidden)
+            item is Map ? '${item['portal_hidden_orders']}' : '$item',
+        };
+        return [for (final row in rows) if (!off.contains('${row['id']}')) row];
+      }
+    } catch (_) {
+      // Sem a função no banco: mostra a lista como veio.
+    }
+    return rows;
   }
 
   Future<Map<String, dynamic>> portalOrderDetail(
@@ -1569,8 +1586,19 @@ class LabApi {
 
   /// OS lida pelo bipe: pelo id (QR Code) ou pelo número da OS / pedido (código de barras).
   Future<Map<String, dynamic>> scanOrder({String? id, String? ref}) async {
+    final found = await _scanLookup(id: id, ref: ref);
+    // OS em off (auditoria geral) que foi bipada volta para a operação.
+    try {
+      await supabase.rpc('reactivate_order', params: {'p_order_id': found['id']});
+    } catch (_) {
+      // Sem permissão ou sem a função: segue com a OS como está.
+    }
+    return found;
+  }
+
+  Future<Map<String, dynamic>> _scanLookup({String? id, String? ref}) async {
     if (id != null) {
-      final row = await supabase.from('orders_enriched').select(_pdvColumns).eq('id', id).maybeSingle();
+      final row = await supabase.from('orders_enriched_all').select(_pdvColumns).eq('id', id).maybeSingle();
       if (row == null) throw StateError('OS não encontrada.');
       return Map<String, dynamic>.from(row);
     }
@@ -1579,7 +1607,7 @@ class LabApi {
       throw StateError('Código com caracteres estranhos. Confira o leitor.');
     }
     final rows = await supabase
-        .from('orders_enriched')
+        .from('orders_enriched_all')
         .select(_pdvColumns)
         .or('number.eq."$value",external_order_id.eq."$value"')
         .neq('status', 'cancelado')

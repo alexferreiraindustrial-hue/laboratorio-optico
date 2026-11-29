@@ -1,0 +1,90 @@
+import {z} from "zod";
+import {PENDING_LABORATORY_CODE, INTERNAL_ASSEMBLY_CODE, INTERNAL_MAINTENANCE_CODE} from "./laboratories";
+
+export const ESSILOR_PROVIDER = "essilor-grown" as const;
+export const SUPPLIER_READ_LIMIT = 500;
+const text = z.string().trim().max(2000);
+const optionalText = text.nullable().optional().transform(value => value || null);
+const technicalField = z.object({label: text, source_id: text, value: optionalText});
+const eye = z.object({lens_description: optionalText, fields: z.array(technicalField).max(30).default([])});
+const sourceReport = z.object({
+  labgold_order_id:z.uuid().optional(),
+  source:z.object({origin:z.literal("https://grownopticalpedidos.essilorluxottica.com"),path:z.string().regex(/^\/consulta(?:rapida)?\/?$/)}),
+  requested_order: z.string().trim().min(1).max(80),
+  collected_at: z.iso.datetime({offset:true}),
+  financial_data_included: z.literal(false),
+  identity: z.object({"id do pedido": optionalText, "ordem de compra": text, cliente: text.min(1), emissao: optionalText, tipo: optionalText}),
+  logistics: z.array(technicalField).max(30).default([]),
+  prescription: z.object({OD: eye.optional(), OE: eye.optional()}).default({}),
+  products: z.array(z.object({"Código":optionalText,"Descrição":optionalText,UN:optionalText,"Qtde.":optionalText})).max(100).default([]),
+  history: z.array(z.object({LOCAL:optionalText,"DESCRIÇÃO":optionalText,DATA:optionalText,HORA:optionalText,"OBSERVAÇÃO":optionalText})).max(1000).default([]),
+  steps: z.array(z.object({label:text,details:optionalText,marked_visited:z.boolean()})).max(100).default([]),
+});
+export const normalizeSupplierText = (value:string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]/gi,"").toLowerCase();
+export const normalizePurchaseOrder = (value:string) => value.trim().replace(/\.$/,"");
+
+export type SupplierRouting = "essilor" | "essilor_provisorio" | "outro_laboratorio" | "interno";
+/** No laboratory assignment is changed by this temporary routing rule. */
+export function supplierRouting(lab:{id?:string|null;code?:string|null;name?:string|null}):SupplierRouting {
+  if([INTERNAL_ASSEMBLY_CODE,INTERNAL_MAINTENANCE_CODE].includes(lab.code??""))return "interno";
+  if(lab.code===PENDING_LABORATORY_CODE||(!lab.id&&!lab.code&&!lab.name))return "essilor_provisorio";
+  const name=normalizeSupplierText(`${lab.code??""} ${lab.name??""}`);
+  return name.includes("essilor")||name.includes("grownoptical")?"essilor":"outro_laboratorio";
+}
+
+export type SupplierSnapshot = {
+  provider: typeof ESSILOR_PROVIDER;
+  query_ref:string;
+  account:string;
+  collected_at:string;
+  supplier_id:string|null;
+  ordered_at_raw:string|null;
+  expected_delivery_raw:string|null;
+  dispatched_at_raw:string|null;
+  invoiced_at_raw:string|null;
+  invoice_number:string|null;
+  shipment_number:string|null;
+  observation:string|null;
+  last_stage:string|null;
+  prescription:{OD?:{lens_description:string|null;fields:{label:string;source_id:string;value:string|null}[]};OE?:{lens_description:string|null;fields:{label:string;source_id:string;value:string|null}[]}};
+  products:{code:string|null;description:string|null;unit:string|null;quantity:string|null}[];
+  history:{local:string|null;description:string|null;date_raw:string|null;time_raw:string|null;observation:string|null}[];
+};
+const approvedPrescription = new Set(["longeEsferico","longeCilindrico","longeEixo","adicao","pertoEsferico","dnp","altura","Base","descentracao"].flatMap(key=>[`${key}OD`,`${key}OE`]));
+const gradeLabels:Record<string,string>={longeEsferico:"Esférico de longe",longeCilindrico:"Cilíndrico de longe",longeEixo:"Eixo",adicao:"Adição",pertoEsferico:"Esférico de perto",dnp:"DNP",altura:"Altura",Base:"Base",descentracao:"Descentração"};
+const money = /[$€£¥]|\b(?:BRL|USD|EUR|pre[cç]os?|valor(?:es)?|custos?|descontos?|subtotal|pagamento|boleto|parcelas?|comiss[aã]o)\b/i;
+/** Allowlist only: raw source JSON, requester, prices and payment data are never persisted. */
+export function normalizeSupplierReport(input:unknown, expected:{queryRef:string;account:string;orderId?:string}, now=new Date()):SupplierSnapshot {
+  const parsed=sourceReport.safeParse(input);
+  if(!parsed.success)throw new Error("Arquivo inválido. Use o JSON técnico gerado pelo coletor, sem preços.");
+  const report=parsed.data;
+  if(expected.orderId&&report.labgold_order_id&&report.labgold_order_id!==expected.orderId)throw new Error("Este arquivo foi coletado para outra OS do Lab Gold.");
+  const query=normalizePurchaseOrder(expected.queryRef);
+  if(!query||normalizePurchaseOrder(report.requested_order)!==query||normalizePurchaseOrder(report.identity["ordem de compra"])!==query)throw new Error("A ordem de compra do arquivo não corresponde ao pedido informado para esta OS.");
+  if(!expected.account.trim()||normalizeSupplierText(expected.account)!==normalizeSupplierText(report.identity.cliente))throw new Error("A conta/loja do fornecedor não corresponde à conta confirmada.");
+  if(Date.parse(report.collected_at)>now.getTime()+300000)throw new Error("A data da coleta está no futuro. Confira o relógio do agente.");
+  function value(id:string){const fields=report.logistics.filter(f=>f.source_id===id);if(fields.length>1)throw new Error("Campo de logística duplicado no arquivo.");return fields[0]?.value??null;}
+  const prescription:SupplierSnapshot["prescription"]={};
+  for(const key of ["OD","OE"] as const){const data=report.prescription[key];if(!data)continue;const fields=data.fields.filter(f=>approvedPrescription.has(f.source_id)&&f.source_id.endsWith(key)).map(f=>({source_id:f.source_id,label:gradeLabels[f.source_id.slice(0,-2)],value:f.value??null}));if(new Set(fields.map(f=>f.source_id)).size!==fields.length)throw new Error("Medida de receita duplicada no arquivo.");prescription[key]={lens_description:data.lens_description??null,fields};}
+  const invoice=report.steps.find(s=>normalizeSupplierText(s.label)==="nfe"&&s.marked_visited);
+  const invoiceNumber=invoice?.details?.match(/^\s*([\d.\/-]+)\s+Conclu[ií]do\s*:/i)?.[1]??report.history.map(h=>h["OBSERVAÇÃO"]?.match(/\bNF(?:e)?\.?\s*:\s*([\d.\/-]+)/i)?.[1]).find(Boolean)??null;
+  const stage=[...report.steps].reverse().find(s=>s.marked_visited&&normalizeSupplierText(s.label)!=="nfe");
+  const result:SupplierSnapshot={provider:ESSILOR_PROVIDER,query_ref:query,account:report.identity.cliente,collected_at:report.collected_at,supplier_id:report.identity["id do pedido"]??null,ordered_at_raw:report.identity.emissao??null,expected_delivery_raw:value("PrevisaoEntrega"),dispatched_at_raw:value("DataSaida"),invoiced_at_raw:value("DataFaturamento"),invoice_number:invoiceNumber,shipment_number:value("Romaneio"),observation:value("Obs"),last_stage:stage?.label??null,prescription,products:report.products.map(p=>({code:p["Código"]??null,description:p["Descrição"]??null,unit:p.UN??null,quantity:p["Qtde."]??null})),history:report.history.map(h=>({local:h.LOCAL??null,description:h["DESCRIÇÃO"]??null,date_raw:h.DATA??null,time_raw:h.HORA??null,observation:h["OBSERVAÇÃO"]??null}))};
+  if(money.test(JSON.stringify(result)))throw new Error("Conteúdo financeiro detectado. A importação foi bloqueada.");
+  return result;
+}
+
+export type SupplierSnapshotRecord={id:string;order_id:string;collected_at:string;received_at:string;data:SupplierSnapshot};
+export type SupplierOrderData={available:boolean;error?:string;snapshots:SupplierSnapshotRecord[]};
+
+export type SupplierCandidate={id:string;number:string;store_id?:string|null;store_name:string|null;laboratory_id?:string|null;laboratory_code?:string|null;laboratory_name:string;lens_supplier_ref:string|null;lens_arrived_at?:string|null};
+export function candidateRouting(row:SupplierCandidate){return supplierRouting({id:row.laboratory_id,code:row.laboratory_code,name:row.laboratory_name});}
+export const candidateStoreKey=(row:SupplierCandidate)=>row.store_id??"sem_loja";
+export function createSupplierManifest(rows:SupplierCandidate[],input:{account:string;storeKey:string}){
+  if(!input.account.trim()||!input.storeKey)throw new Error("Selecione a loja e confirme a conta no portal Essilor.");
+  const candidates=rows.filter(row=>candidateStoreKey(row)===input.storeKey&&!row.lens_arrived_at&&["essilor","essilor_provisorio"].includes(candidateRouting(row)));
+  const withRef=candidates.filter(row=>row.lens_supplier_ref?.trim());
+  const ready=withRef.filter(row=>/^\d{1,20}$/.test(normalizePurchaseOrder(row.lens_supplier_ref!)));
+  if(!ready.length)throw new Error("Nenhuma ordem de compra numérica válida neste filtro. Informe o número do fornecedor na OS.");
+  return {version:1,provider:ESSILOR_PROVIDER,created_at:new Date().toISOString(),supplier_account:input.account.trim(),orders:ready.map(row=>({order_id:row.id,query_ref:normalizePurchaseOrder(row.lens_supplier_ref!),routing:candidateRouting(row)})),missing_reference:candidates.length-withRef.length,unsupported_reference:withRef.length-ready.length};
+}

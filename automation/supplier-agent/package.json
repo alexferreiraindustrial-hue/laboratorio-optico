@@ -1,0 +1,17 @@
+{
+  "name": "labgold-supplier-agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Agente local experimental: validar consulta de pedidos antes de qualquer integração com produção.",
+  "scripts": {
+    "install:chromium": "playwright install chromium",
+    "login:essilor": "node src/session.mjs login essilor-grown",
+    "record:essilor": "node src/session.mjs record essilor-grown",
+    "check": "node --test checks/*.check.mjs",
+    "smoke": "node src/smoke.mjs"
+  },
+  "dependencies": {
+    "playwright": "1.65.1"
+  }
+}

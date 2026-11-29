@@ -1,0 +1,7 @@
+node_modules/
+.local/
+playwright-report/
+test-results/
+*.log
+.env*
+!.env.example

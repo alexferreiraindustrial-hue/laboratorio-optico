@@ -1,5 +1,6 @@
 import {loadClientDelivery} from "./client-followup";
 import {loadOperations} from "./operations";
+import {loadSupplierOrder} from "./supplier-orders";
 import { notFound } from "next/navigation";
 import type { OccurrenceRow, OrderRow, StepRow } from "@/lib/types";
 import { requireProfile } from "./session";
@@ -75,6 +76,7 @@ export async function loadOrderDetail(id: string) {
 
   return {
     clientContact,
+    supplierOrder:await loadSupplierOrder(supabase,id),
     clientDelivery:await loadClientDelivery(id),
     nowIso:new Date().toISOString(),
     role,

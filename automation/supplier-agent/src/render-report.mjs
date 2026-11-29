@@ -1,0 +1,12 @@
+import {readFile,writeFile} from 'node:fs/promises';
+import path from 'node:path';
+const file=path.resolve(process.argv[2]);
+const r=JSON.parse(await readFile(file,'utf8'));
+if(r.financial_data_included!==false)throw new Error('Relatório sem garantia de exclusão financeira.');
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const table=(headers,rows)=>`<table><thead><tr>${headers.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${row.map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+const summary=[...Object.entries(r.identity),...r.logistics.map(f=>[f.label,f.value??`(${f.availability})`])];
+const grades=r.prescription.OD.fields.map((f,i)=>[f.label,f.value??'Não informado',r.prescription.OE.fields[i]?.value??'Não informado']);
+const html=`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Conferência ${esc(r.requested_order)}</title><style>body{font:15px system-ui;color:#222;background:#F7F6F3;max-width:1100px;margin:36px auto;padding:24px}h1{font-size:28px}h2{margin-top:30px}table{border-collapse:collapse;background:white;width:100%;margin:16px 0}td,th{padding:10px 14px;border-bottom:1px solid #E2DDD5;text-align:left}th{background:#F3ECE2}p{line-height:1.6;color:#6E6A63}</style><h1>Lab Gold · Conferência Essilor</h1><p>Resumo técnico coletado da ordem ${esc(r.requested_order)}. Não é uma captura original do portal. Preços excluídos; nenhuma alteração no sistema de produção. Datas preservadas como exibidas pelo fornecedor, sem presumir fuso.</p>${table(['Campo','Informação'],summary)}<h2>Receita</h2><p>${esc(r.prescription.OD.lens_description)}</p>${table(['Medida','OD','OE'],grades)}<h2>Produtos · sem preços</h2>${table(['Código','Descrição','UN','Quantidade'],r.products.map(p=>[p['Código'],p['Descrição'],p.UN,p['Qtde.']]))}<h2>Histórico completo observado</h2>${table(['Local','Movimentação','Data','Hora','Observação'],r.history.map(h=>[h.LOCAL,h['DESCRIÇÃO'],h.DATA,h.HORA,h['OBSERVAÇÃO']]))}<h2>Limites desta validação</h2><p>Não foram confirmados: vínculo com a OS interna, rastreamento de transporte, previsão de conclusão distinta da entrega, permissão do fornecedor para automação e consulta em lote. Expedição não significa recebimento físico. O histórico contém rótulos administrativos do fornecedor, sem valores financeiros. Coleta: ${esc(r.collected_at)}.</p></html>`;
+await writeFile(file.replace(/\.json$/,'.html'),html,'utf8');
+console.log('Relatório técnico local gerado.');

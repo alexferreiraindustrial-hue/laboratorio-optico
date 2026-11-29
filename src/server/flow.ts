@@ -11,6 +11,9 @@ export type LensQueueRow = OrderOperations & {
   seller_id: string | null;
   seller_name: string | null;
   store_name: string | null;
+  store_id?:string|null;
+  laboratory_id?:string|null;
+  laboratory_code?:string|null;
   entered_at: string;
   due_at: string | null;
   lens_expected_at: string | null;
@@ -23,7 +26,7 @@ export async function loadLensQueue() {
   const { supabase } = await requireProfile();
   const { data, error } = await supabase
     .from("orders_enriched")
-    .select("id, number, client_name, external_order_id, seller_id, seller_name, store_name, entered_at, due_at, lens_expected_at, lens_supplier_ref, laboratory_name, priority")
+    .select("id, number, client_name, external_order_id, seller_id, seller_name, store_id, store_name, entered_at, due_at, lens_expected_at, lens_supplier_ref, laboratory_id, laboratory_code, laboratory_name, priority")
     .eq("status", "aguardando_lentes")
     .order("due_at", { ascending: true, nullsFirst: false })
     .limit(500);

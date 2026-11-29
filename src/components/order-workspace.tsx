@@ -2,6 +2,9 @@
 import {StageNoteEditor} from "./stage-note-editor";
 import {ClientContact,type ClientContactInfo} from "./client-contact";
 import {OffBanner} from "./off-banner";
+import {SupplierOrderPanel} from "./supplier-order-panel";
+import type {SupplierOrderData} from "@/lib/domain/supplier-orders";
+
 import type {ClientDelivery} from "@/lib/domain/client-followup";
 import {MedicalReview} from "./medical-review";
 import {awaitingDoctor, DoctorReturnButton, OrderActionsButton, StageArrows} from "./order-context-menu";
@@ -62,7 +65,9 @@ export function OrderWorkspace({
   messages = [],
   clientDelivery: _clientDelivery=null,
   clientContact=null,
+  supplierOrder,
 }: {
+  supplierOrder?:SupplierOrderData;
   clientDelivery?:ClientDelivery|null;
   clientContact?:ClientContactInfo|null;
   nowIso:string;
@@ -154,6 +159,7 @@ export function OrderWorkspace({
 
         {can(role,"orders.write") && <Panel className="p-4"><OrderLaboratory orderId={order.id}/></Panel>}
         <ForecastPanel order={order} steps={steps} seller={seller} messages={messages} role={role} />
+        {supplierOrder&&<SupplierOrderPanel orderId={order.id} supplierRef={order.lens_supplier_ref??null} laboratory={{id:order.laboratory_id,code:order.laboratory_code,name:order.laboratory_name}} data={supplierOrder} editable={can(role,"orders.write")}/>}
 
         <div id="fotos" className="scroll-mt-24"><AttachmentBox
           title="Fotos do serviço"

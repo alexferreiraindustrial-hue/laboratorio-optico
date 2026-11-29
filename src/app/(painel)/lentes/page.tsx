@@ -36,6 +36,7 @@ export default async function LentesPage({ searchParams }: { searchParams: Promi
         title={<>Lentes <span className="lab-reference-heading-accent">a chegar</span></>}
         description="Acompanhe os pedidos por prioridade. Ao receber a lente, envie a OS para montagem."
       >
+        <Button asChild variant="secondary"><Link href="/lentes/fornecedores">Pedidos por laboratório</Link></Button>
         <Button asChild>
           <Link href="/laboratorio/rapido?modo=lentes">
             <ScanLine size={16} /> Bipar lentes que chegaram

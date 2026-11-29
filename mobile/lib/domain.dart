@@ -433,8 +433,65 @@ bool isSellerClosed(String status) =>
 bool isSellerProduction(String status) =>
     !isSellerReady(status) && !isSellerClosed(status);
 
+/// Pronta, mas foi para a conferência do médico (ainda não voltou liberada).
+bool sellerAtDoctor(Map<String, dynamic> row) {
+  final status = '${row['status']}';
+  return row['medical_review_required'] == true &&
+      row['medical_review_approved_at'] == null &&
+      (status == 'em_conferencia' || status == 'pronto');
+}
+
+/// Gaveta: pronta para o cliente retirar (não está no médico).
+bool sellerInDrawer(Map<String, dynamic> row) =>
+    isSellerReady('${row['status']}') && !sellerAtDoctor(row);
+
+/// Em produção de verdade: ainda no laboratório e não está no médico.
+bool sellerInProduction(Map<String, dynamic> row) =>
+    isSellerProduction('${row['status']}') && !sellerAtDoctor(row);
+
+/// Aba Prontas = gaveta + no médico.
+bool sellerReadyTab(Map<String, dynamic> row) =>
+    sellerInDrawer(row) || sellerAtDoctor(row);
+
+/// Etiqueta "Em acompanhamento" do laboratório ou assistência em aberto.
+bool sellerFollowup(Map<String, dynamic> row) {
+  if (isSellerClosed('${row['status']}')) return false;
+  return sellerValueOf(row['followup_reason']) != null ||
+      sellerValueOf(row['assistance_kind']) != null;
+}
+
+String? sellerValueOf(dynamic value) =>
+    value == null || '$value'.trim().isEmpty || '$value' == 'null'
+    ? null
+    : '$value'.trim();
+
+const followupReasonLabel = {
+  'ar_craquelado': 'Antirreflexo craquelado',
+  'bloqueio_medico': 'Bloqueado pelo médico',
+  'atraso': 'Atraso',
+  'garantia': 'Garantia',
+  'outro': 'Acompanhamento',
+};
+
+const assistanceKindLabel = {
+  'garantia': 'Garantia',
+  'refacao': 'Refação',
+  'prescricao': 'Alteração de prescrição',
+  'outro': 'Assistência',
+};
+
+/// Motivo curto que aparece no cartão da vendedora.
+String? sellerFollowupLabel(Map<String, dynamic> row) {
+  final reason = sellerValueOf(row['followup_reason']);
+  if (reason != null) return followupReasonLabel[reason] ?? 'Acompanhamento';
+  final kind = sellerValueOf(row['assistance_kind']);
+  if (kind != null) return assistanceKindLabel[kind] ?? 'Assistência';
+  return null;
+}
+
 bool sellerNeedsAttention(Map<String, dynamic> row) {
-  if (!isSellerProduction('${row['status']}')) return false;
+  if (!sellerInProduction(row)) return false;
+  if (sellerValueOf(row['followup_reason']) == 'atraso') return true;
   final tone = orderUrgency(
     status: '${row['status']}',
     priority: row['priority'] as String?,
@@ -443,17 +500,35 @@ bool sellerNeedsAttention(Map<String, dynamic> row) {
   return tone == 'vermelho' || tone == 'amarelo';
 }
 
-enum SellerFilter { all, production, ready, alerts, closed }
+enum SellerFilter { all, production, ready, alerts, followup, closed }
+
+/// Divisão dentro da aba: Produção (lentes/montagem) e Prontas (gaveta/médico).
+enum SellerSub { all, lenses, assembly, drawer, doctor }
+
+bool sellerMatchesSub(Map<String, dynamic> row, SellerSub sub) {
+  final status = '${row['status']}';
+  return switch (sub) {
+    SellerSub.all => true,
+    SellerSub.lenses => sellerInProduction(row) && status == 'aguardando_lentes',
+    SellerSub.assembly =>
+      sellerInProduction(row) && status != 'aguardando_lentes',
+    SellerSub.drawer => sellerInDrawer(row),
+    SellerSub.doctor => sellerAtDoctor(row),
+  };
+}
 
 List<Map<String, dynamic>> filterSellerOrders(
   List<Map<String, dynamic>> rows,
   SellerFilter filter,
-  String query,
-) {
+  String query, [
+  SellerSub sub = SellerSub.all,
+]) {
   final needle = query.trim().toLowerCase();
   return [
     for (final row in rows)
-      if (_matchesSellerFilter(row, filter) && _matchesSellerQuery(row, needle))
+      if (_matchesSellerFilter(row, filter) &&
+          sellerMatchesSub(row, sub) &&
+          _matchesSellerQuery(row, needle))
         row,
   ];
 }
@@ -464,11 +539,13 @@ bool _matchesSellerFilter(Map<String, dynamic> row, SellerFilter filter) {
     case SellerFilter.all:
       return true;
     case SellerFilter.production:
-      return isSellerProduction(status);
+      return sellerInProduction(row);
     case SellerFilter.ready:
-      return isSellerReady(status);
+      return sellerReadyTab(row);
     case SellerFilter.alerts:
       return sellerNeedsAttention(row);
+    case SellerFilter.followup:
+      return sellerFollowup(row);
     case SellerFilter.closed:
       return isSellerClosed(status);
   }

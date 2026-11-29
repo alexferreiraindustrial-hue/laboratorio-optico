@@ -138,6 +138,19 @@ async function offMarks(ids: string[]) {
   return map;
 }
 
+/** Etiqueta "Em acompanhamento" das OS da lista (colunas fora da visão orders_enriched). */
+export async function followupMarks(ids: string[]) {
+  const map = new Map<string, { reason: string; note: string | null }>();
+  if (!ids.length) return map;
+  const { supabase } = await requireProfile();
+  for (let i = 0; i < ids.length; i += 150) {
+    const { data, error } = await supabase.from("service_orders").select("id,followup_reason,followup_note").in("id", ids.slice(i, i + 150)).not("followup_reason", "is", null);
+    if (error) return map;
+    for (const row of data ?? []) map.set(row.id as string, { reason: row.followup_reason as string, note: (row.followup_note as string | null) ?? null });
+  }
+  return map;
+}
+
 export async function loadOrders(filters: OrderFilters, options?: { statuses?: OrderStatus[]; pageSize?: number }) {
   const { supabase } = await requireProfile();
   const pageSize = options?.pageSize ?? (filters.status ? 400 : 20);
@@ -177,9 +190,9 @@ export async function loadOrders(filters: OrderFilters, options?: { statuses?: O
 
   const { data, error, count } = await query;
   const rows = (data ?? []) as OrderRow[];
-  const [counts, phones, offs] = await Promise.all([stepsDoneByOrder(rows.map((row) => row.id)), clientPhones(rows.map((row) => row.id)), q ? offMarks(rows.map((row) => row.id)) : Promise.resolve(new Map<string, string>())]);
+  const [counts, phones, offs, follow] = await Promise.all([stepsDoneByOrder(rows.map((row) => row.id)), clientPhones(rows.map((row) => row.id)), q ? offMarks(rows.map((row) => row.id)) : Promise.resolve(new Map<string, string>()), followupMarks(rows.map((row) => row.id))]);
   return {
-    orders: rows.map((row) => ({ ...row, steps_done: counts.get(row.id) ?? 0, client_phone: phones.get(row.id) ?? null, audit_off_at: offs.get(row.id) ?? null })),
+    orders: rows.map((row) => ({ ...row, steps_done: counts.get(row.id) ?? 0, client_phone: phones.get(row.id) ?? null, audit_off_at: offs.get(row.id) ?? null, followup_reason: follow.get(row.id)?.reason ?? null, followup_note: follow.get(row.id)?.note ?? null })),
     count: count ?? 0,
     page,
     pageSize,

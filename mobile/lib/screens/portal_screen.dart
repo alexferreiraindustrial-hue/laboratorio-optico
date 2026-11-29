@@ -142,12 +142,14 @@ class SellerDashboard extends StatefulWidget {
 
 class _SellerDashboardState extends State<SellerDashboard> {
   SellerFilter filter = SellerFilter.production;
+  SellerSub sub = SellerSub.all;
   String query = '';
   @override
   void didUpdateWidget(covariant SellerDashboard old) {
     super.didUpdateWidget(old);
     if (old.nav != widget.nav) {
       filter = widget.nav == 0 ? SellerFilter.production : SellerFilter.all;
+      sub = SellerSub.all;
     }
   }
 
@@ -158,7 +160,12 @@ class _SellerDashboardState extends State<SellerDashboard> {
         name: widget.name,
         rows: widget.rows,
         filter: filter,
-        onFilter: (value) => setState(() => filter = value),
+        sub: sub,
+        onSub: (value) => setState(() => sub = value),
+        onFilter: (value) => setState(() {
+          filter = value;
+          sub = SellerSub.all;
+        }),
         onOpen: widget.onOpen,
         onRefresh: () => widget.onRefresh(),
         onLogout: widget.onLogout,
@@ -172,8 +179,8 @@ class _SellerDashboardState extends State<SellerDashboard> {
       query,
     );
     final count = [
-      rows.where((r) => isSellerProduction('${r['status']}')).length,
-      rows.where((r) => isSellerReady('${r['status']}')).length,
+      rows.where(sellerInProduction).length,
+      rows.where(sellerReadyTab).length,
       rows.where(sellerNeedsAttention).length,
       rows.where((r) => isSellerClosed('${r['status']}')).length,
     ];
@@ -341,6 +348,7 @@ class _SellerDashboardState extends State<SellerDashboard> {
                               (SellerFilter.production, 'Produção'),
                               (SellerFilter.ready, 'Prontas'),
                               (SellerFilter.alerts, 'Atenção'),
+                              (SellerFilter.followup, 'Acompanhamento'),
                               (SellerFilter.closed, 'Encerrados'),
                             ])
                               Padding(
@@ -593,14 +601,7 @@ class SellerOrderCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    Text(
-                      sellerStageOf(status).label,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: color,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
+                    SellerStatusPill(row: row),
                     const SizedBox(height: 5),
                     Text(
                       conversation
@@ -814,6 +815,10 @@ class SellerOrderContent extends StatelessWidget {
         ),
         const SizedBox(height: 20),
         SellerTrackingHero(row: row),
+        if (sellerFollowupLabel(row) != null || sellerAtDoctor(row)) ...[
+          const SizedBox(height: 14),
+          SellerFollowupCard(row: row),
+        ],
         const SizedBox(height: 20),
         SellerAccordion(
           title: 'Conversa com o laboratório',
@@ -935,16 +940,6 @@ class SellerOrderContent extends StatelessWidget {
                   'Descrição ainda não informada.',
                   style: TextStyle(color: c.muted, fontSize: 13),
                 ),
-              if (sellerValue(row['laboratory_name']) != null)
-                _InfoLine(
-                  label: 'Laboratório externo',
-                  value: '${row['laboratory_name']}',
-                ),
-              if (sellerValue(row['lens_supplier_ref']) != null)
-                _InfoLine(
-                  label: 'Pedido no laboratório',
-                  value: '${row['lens_supplier_ref']}',
-                ),
               if (sellerValue(lens['frame']) != null)
                 _InfoLine(label: 'Armação', value: '${lens['frame']}'),
               if (lens.keys.any(
@@ -970,6 +965,13 @@ class SellerOrderContent extends StatelessWidget {
               ],
             ],
           ),
+        ),
+        const SizedBox(height: 10),
+        SellerAccordion(
+          title: 'Laboratório externo',
+          icon: Icons.factory_outlined,
+          subtitle: sellerSupplierSubtitle(row),
+          child: SellerSupplierInfo(row: row),
         ),
         const SizedBox(height: 10),
         SellerAccordion(
@@ -1157,6 +1159,183 @@ class _ChatBubble extends StatelessWidget {
           Text(date, style: TextStyle(fontSize: 10, color: c.muted)),
         ],
       ),
+    );
+  }
+}
+
+
+/// Aviso do acompanhamento (garantia, AR craquelado, atraso…) ou do médico.
+class SellerFollowupCard extends StatelessWidget {
+  const SellerFollowupCard({super.key, required this.row});
+  final Map<String, dynamic> row;
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    final follow = sellerFollowupLabel(row);
+    final note = sellerValueOf(row['followup_note']);
+    final origin = sellerValueOf(row['assistance_origin_number']);
+    final doctor = sellerAtDoctor(row);
+    final color = follow != null ? c.danger : c.accent;
+    return Semantics(
+      container: true,
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: .08),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: color.withValues(alpha: .45)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              follow != null
+                  ? Icons.visibility_outlined
+                  : Icons.medical_services_outlined,
+              color: color,
+              size: 22,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    follow != null
+                        ? 'Em acompanhamento · $follow'
+                        : 'Pronto, foi para o médico',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      color: color,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    note ??
+                        (follow != null
+                            ? 'O laboratório está acompanhando este serviço para resolver o problema.'
+                            : 'Assim que voltar liberado pelo médico, fica na gaveta para retirar.'),
+                    style: const TextStyle(fontSize: 12.5, height: 1.45),
+                  ),
+                  if (follow != null && doctor) ...[
+                    const SizedBox(height: 5),
+                    Text(
+                      'Também aguardando o retorno do médico.',
+                      style: TextStyle(fontSize: 11.5, color: c.muted),
+                    ),
+                  ],
+                  if (origin != null) ...[
+                    const SizedBox(height: 5),
+                    Text(
+                      'OS original: $origin',
+                      style: TextStyle(fontSize: 11.5, color: c.muted),
+                    ),
+                  ],
+                  if (sellerValueOf(row['followup_since']) != null) ...[
+                    const SizedBox(height: 5),
+                    Text(
+                      'Desde ${formatWhen(row['followup_since'])}',
+                      style: TextStyle(fontSize: 11, color: c.muted),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+String sellerSupplierSubtitle(Map<String, dynamic> row) {
+  final supplier = row['supplier'];
+  if (supplier is Map && sellerValueOf(supplier['last_stage']) != null) {
+    return '${supplier['last_stage']}';
+  }
+  return 'Etapa, previsão e envio do fornecedor';
+}
+
+/// Dados vindos do laboratório externo (integração). Sem dados, explica que chegam aqui.
+class SellerSupplierInfo extends StatelessWidget {
+  const SellerSupplierInfo({super.key, required this.row});
+  final Map<String, dynamic> row;
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    final supplier = row['supplier'] is Map
+        ? Map<String, dynamic>.from(row['supplier'] as Map)
+        : <String, dynamic>{};
+    final history = [
+      for (final item in supplier['history'] as List? ?? [])
+        if (item is Map) Map<String, dynamic>.from(item),
+    ];
+    final products = [
+      for (final item in supplier['products'] as List? ?? [])
+        if (sellerValueOf(item) != null) '$item',
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (sellerValueOf(row['laboratory_name']) != null)
+          _InfoLine(label: 'Laboratório', value: '${row['laboratory_name']}'),
+        if (sellerValueOf(row['lens_supplier_ref']) != null)
+          _InfoLine(
+            label: 'Pedido no laboratório',
+            value: '${row['lens_supplier_ref']}',
+          ),
+        if (supplier.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Text(
+              'Ainda sem informações do laboratório externo. Quando a integração receber o pedido, a etapa, a previsão e o envio aparecem aqui.',
+              style: TextStyle(color: c.muted, fontSize: 12, height: 1.45),
+            ),
+          )
+        else ...[
+          for (final item in [
+            ('Etapa no laboratório', supplier['last_stage']),
+            ('Data do pedido', supplier['ordered_at']),
+            ('Previsão de entrega', supplier['expected_delivery']),
+            ('Enviado', supplier['dispatched_at']),
+            ('Faturado', supplier['invoiced_at']),
+            ('Observação', supplier['observation']),
+          ])
+            if (sellerValueOf(item.$2) != null)
+              _InfoLine(label: item.$1, value: '${item.$2}'),
+          if (products.isNotEmpty)
+            _InfoLine(label: 'Produto', value: products.join(' · ')),
+          if (history.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            const Text(
+              'Últimas movimentações no laboratório',
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+            ),
+            const SizedBox(height: 8),
+            for (final h in history)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Text(
+                  [
+                    sellerValueOf(h['description']),
+                    sellerValueOf(h['local']),
+                    [
+                      sellerValueOf(h['date']),
+                      sellerValueOf(h['time']),
+                    ].whereType<String>().join(' '),
+                  ].whereType<String>().where((v) => v.isNotEmpty).join(' · '),
+                  style: const TextStyle(fontSize: 12, height: 1.4),
+                ),
+              ),
+          ],
+          if (sellerValueOf(supplier['collected_at']) != null)
+            Text(
+              'Consultado em ${formatWhen(supplier['collected_at'])}',
+              style: TextStyle(fontSize: 11, color: c.muted),
+            ),
+        ],
+      ],
     );
   }
 }

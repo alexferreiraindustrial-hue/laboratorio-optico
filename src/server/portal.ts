@@ -14,6 +14,27 @@ export type PortalOrder = {
   status: string;
   late: boolean;
   priority?: string | null;
+  frame_state?: string | null;
+  lens_arrived_at?: string | null;
+  medical_review_required?: boolean | null;
+  medical_review_approved_at?: string | null;
+  assistance_kind?: string | null;
+  followup_reason?: string | null;
+  followup_note?: string | null;
+  followup_since?: string | null;
+};
+
+export type PortalSupplier = {
+  provider?: string;
+  collected_at?: string;
+  last_stage?: string;
+  ordered_at?: string;
+  expected_delivery?: string;
+  dispatched_at?: string;
+  invoiced_at?: string;
+  observation?: string;
+  products?: string[];
+  history?: { local?: string; description?: string; date?: string; time?: string }[];
 };
 
 export type PortalDetail = {
@@ -28,6 +49,16 @@ export type PortalDetail = {
   status: string;
   service_description: string;
   late: boolean;
+  laboratory_name?: string | null;
+  lens_supplier_ref?: string | null;
+  medical_review_required?: boolean | null;
+  medical_review_approved_at?: string | null;
+  assistance_kind?: string | null;
+  assistance_origin_number?: string | null;
+  followup_reason?: string | null;
+  followup_note?: string | null;
+  followup_since?: string | null;
+  supplier?: PortalSupplier | null;
   history: { from_status: string | null; to_status: string; created_at: string }[];
   messages: {
     id: string;
@@ -97,12 +128,27 @@ export async function loadPortalOrders(
     p_ready: filters.ready === "1",
   });
   let orders = (data ?? []) as PortalOrder[];
-  // Esconde da vendedora as OS colocadas em off pela auditoria geral.
   if (orders.length) {
-    const hidden = await supabase.rpc("portal_hidden_orders", { p_ids: orders.map((order) => order.id) });
-    if (!hidden.error && Array.isArray(hidden.data) && hidden.data.length) {
-      const off = new Set((hidden.data as (string | { portal_hidden_orders: string })[]).map((item) => (typeof item === "string" ? item : item.portal_hidden_orders)));
-      orders = orders.filter((order) => !off.has(order.id));
+    // Dados extras (acompanhamento, médico) e OS em off escondidas.
+    const extra = await supabase.rpc("portal_orders_tracking", { p_token: token, p_ip_hash: await ipHash(), p_ids: orders.map((order) => order.id) });
+    if (!extra.error && Array.isArray(extra.data)) {
+      const byId = new Map<string, Record<string, unknown>>();
+      for (const item of extra.data as (Record<string, unknown> | { portal_orders_tracking: Record<string, unknown> })[]) {
+        const row = ("portal_orders_tracking" in item ? item.portal_orders_tracking : item) as Record<string, unknown>;
+        byId.set(String(row.id), row);
+      }
+      orders = orders.filter((order) => byId.get(order.id)?.hidden !== true).map((order) => {
+        const rest = { ...(byId.get(order.id) ?? {}) };
+        delete rest.hidden;
+        return { ...order, ...rest } as PortalOrder;
+      });
+    } else {
+      // Banco sem a função nova: filtro antigo de OS em off.
+      const hidden = await supabase.rpc("portal_hidden_orders", { p_ids: orders.map((order) => order.id) });
+      if (!hidden.error && Array.isArray(hidden.data) && hidden.data.length) {
+        const off = new Set((hidden.data as (string | { portal_hidden_orders: string })[]).map((item) => (typeof item === "string" ? item : item.portal_hidden_orders)));
+        orders = orders.filter((order) => !off.has(order.id));
+      }
     }
   }
   return {

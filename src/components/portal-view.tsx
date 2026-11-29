@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, CheckCircle2, ChevronDown, Clock3, MessageSquare, PackageCheck, RefreshCw, Search, TriangleAlert, Wrench } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ChevronDown, Clock3, Eye, Factory, MessageSquare, Stethoscope, PackageCheck, RefreshCw, Search, TriangleAlert, Wrench } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
@@ -15,6 +15,7 @@ import { sellerSignOut, submitSellerSessionMessage } from "@/server/seller-actio
 import { submitPortalMessage } from "@/server/portal-actions";
 import { SELLER_PRODUCTION, SELLER_STAGES, sellerStage, sellerStageInfo, type SellerStageKey } from "@/lib/domain/portal-stages";
 import { LensGauge, LensMark } from "./lens";
+import { atDoctor, trackingLabel } from "@/lib/domain/acompanhamento";
 import { Button, Feedback } from "./ui";
 
 /** No portal não temos as etapas internas; suavizamos o alerta durante a montagem. */
@@ -87,9 +88,11 @@ export function PortalHome({
   );
   if (error) return <PortalDenied message={error} />;
 
-  const ready = enriched.filter((item) => item.forecast.risk === "pronta");
+  const doctor = enriched.filter((item) => atDoctor(item.order));
+  const tracked = enriched.filter((item) => trackingLabel(item.order));
+  const ready = enriched.filter((item) => item.forecast.risk === "pronta" && !atDoctor(item.order));
   const active = enriched
-    .filter((item) => !["pronta", "entregue", "cancelada"].includes(item.forecast.risk))
+    .filter((item) => !["pronta", "entregue", "cancelada"].includes(item.forecast.risk) && !atDoctor(item.order))
     .sort((a, b) => (a.order.due_at ?? "9999").localeCompare(b.order.due_at ?? "9999"));
   const closed = enriched.filter((item) => item.forecast.risk === "entregue" || item.forecast.risk === "cancelada");
   const alerts = active.filter((item) => item.forecast.risk === "atrasada" || item.forecast.risk === "risco");
@@ -167,7 +170,9 @@ export function PortalHome({
 
       {active.length + ready.length > 0 ? <StageFlow items={[...active, ...ready]} /> : null}
 
-      <OrderSection id="etapa-pronta" title="Prontas para retirar" hint={sellerStageInfo("pronto").tip} icon={PackageCheck} items={ready} base={base} />
+      <OrderSection id="acompanhamento" title="Em acompanhamento" hint="Garantias e problemas que o laboratório está resolvendo." icon={Eye} items={tracked} base={base} />
+      <OrderSection id="etapa-pronta" title="Prontas · na gaveta" hint={sellerStageInfo("pronto").tip} icon={PackageCheck} items={ready} base={base} />
+      <OrderSection id="no-medico" title="Prontas · no médico" hint="Pronto, mas foi para a conferência do médico. Volta para a gaveta quando for liberado." icon={Stethoscope} items={doctor} base={base} />
       {SELLER_PRODUCTION.map((key) => {
         const stage = SELLER_STAGES.find((item) => item.key === key)!;
         return <OrderSection key={key} id={`etapa-${key}`} title={stage.label} hint={stage.now} icon={Wrench} items={active.filter((item) => sellerStage(item.order.status) === key)} base={base} />;
@@ -296,8 +301,14 @@ function OrderCard({ order, forecast, href, muted }: { order: PortalOrderRow; fo
         <LensGauge value={forecast.progress} risk={forecast.risk} size={58} />
       </div>
       <MiniJourney status={order.status} />
+      {trackingLabel(order) ? (
+        <span className="flex items-start gap-1.5 text-[13px] font-semibold text-[var(--danger)]">
+          <Eye size={15} className="mt-0.5 shrink-0" />
+          <span>Em acompanhamento · {trackingLabel(order)}{order.followup_note ? <span className="block font-normal text-[var(--muted)]">{order.followup_note}</span> : null}</span>
+        </span>
+      ) : null}
       <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
-        <span className="font-medium text-[var(--ink)]">{sellerStageInfo(order.status).label}</span>
+        <span className="font-medium text-[var(--ink)]">{atDoctor(order) ? "Pronto · no médico" : sellerStageInfo(order.status).label}</span>
         {urgent ? <span className="rounded-md bg-[var(--danger-soft)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--danger)]">Urgente</span> : null}
       </div>
       <span className={cn("flex items-start gap-1.5 text-[13px] font-medium", line.tone)}>
@@ -367,6 +378,20 @@ export function PortalOrder({
           <LineIcon size={18} className="mt-0.5 shrink-0" />
           {line.text}
         </div>
+        {trackingLabel(detail) ? (
+          <div role="status" className="flex items-start gap-2 rounded-xl border border-[var(--danger)] bg-[var(--danger-soft)] px-3.5 py-3 text-sm">
+            <Eye size={18} className="mt-0.5 shrink-0 text-[var(--danger)]" />
+            <p><b className="text-[var(--danger)]">Em acompanhamento · {trackingLabel(detail)}</b><span className="block">{detail.followup_note || "O laboratório está acompanhando este serviço para resolver o problema."}</span>
+              {detail.assistance_origin_number ? <span className="block text-xs text-[var(--muted)]">OS original: {detail.assistance_origin_number}</span> : null}
+              {detail.followup_since ? <span className="block text-xs text-[var(--muted)]">Desde {formatDateTime(detail.followup_since)}</span> : null}</p>
+          </div>
+        ) : null}
+        {atDoctor(detail) ? (
+          <div role="status" className="flex items-start gap-2 rounded-xl bg-[var(--accent-soft)] px-3.5 py-3 text-sm">
+            <Stethoscope size={18} className="mt-0.5 shrink-0 text-[var(--link)]" />
+            <p><b>Pronto, foi para o médico.</b> Assim que voltar liberado, fica na gaveta para retirar.</p>
+          </div>
+        ) : null}
 
         <ol className="flex flex-col">
           {JOURNEY.map((label, index) => {
@@ -408,8 +433,47 @@ export function PortalOrder({
         </dl>
       </section>
 
+      <SupplierBox detail={detail} />
       <MessageBox token={token} orderId={detail.id} kind={kind} messages={detail.messages} sessionAccess={sessionAccess} />
     </div>
+  );
+}
+
+/** Laboratório externo: etapa, previsão e envio vindos da integração com o fornecedor. */
+function SupplierBox({ detail }: { detail: PortalDetail }) {
+  const supplier = detail.supplier ?? null;
+  const rows: [string, string | null | undefined][] = [
+    ["Laboratório", detail.laboratory_name],
+    ["Pedido no laboratório", detail.lens_supplier_ref],
+    ["Etapa no laboratório", supplier?.last_stage],
+    ["Data do pedido", supplier?.ordered_at],
+    ["Previsão de entrega", supplier?.expected_delivery],
+    ["Enviado", supplier?.dispatched_at],
+    ["Faturado", supplier?.invoiced_at],
+    ["Observação", supplier?.observation],
+    ["Produto", supplier?.products?.join(" · ")],
+  ];
+  return (
+    <details className="group rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5">
+      <summary className="flex cursor-pointer list-none items-center gap-3">
+        <Factory size={18} className="text-[var(--link)]" aria-hidden />
+        <span className="flex-1"><b className="block text-[15px]">Laboratório externo</b><span className="text-xs text-[var(--muted)]">{supplier?.last_stage || "Etapa, previsão e envio do fornecedor"}</span></span>
+        <ChevronDown size={18} className="transition-transform group-open:rotate-180" aria-hidden />
+      </summary>
+      <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+        {rows.filter(([, value]) => value).map(([label, value]) => <Info key={label} label={label} value={value!} />)}
+      </dl>
+      {!supplier ? <p className="mt-3 text-sm text-[var(--muted)]">Ainda sem informações do laboratório externo. Quando a integração receber o pedido, a etapa, a previsão e o envio aparecem aqui.</p> : null}
+      {supplier?.history?.length ? (
+        <div className="mt-4">
+          <p className="text-sm font-semibold">Últimas movimentações no laboratório</p>
+          <ul className="mt-2 flex flex-col gap-1.5 text-sm">
+            {supplier.history.map((item, index) => <li key={index}>{[item.description, item.local, [item.date, item.time].filter(Boolean).join(" ")].filter(Boolean).join(" · ")}</li>)}
+          </ul>
+        </div>
+      ) : null}
+      {supplier?.collected_at ? <p className="mt-3 text-xs text-[var(--muted)]">Consultado em {formatDateTime(supplier.collected_at)}</p> : null}
+    </details>
   );
 }
 

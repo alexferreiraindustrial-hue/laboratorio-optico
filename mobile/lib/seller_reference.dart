@@ -19,11 +19,15 @@ class SellerReferenceHome extends StatelessWidget {
     required this.onOpen,
     required this.onRefresh,
     required this.onLogout,
+    this.sub = SellerSub.all,
+    this.onSub,
     this.error,
   });
   final String name;
   final List<Map<String, dynamic>> rows;
   final SellerFilter filter;
+  final SellerSub sub;
+  final void Function(SellerSub)? onSub;
   final void Function(SellerFilter) onFilter;
   final void Function(Map<String, dynamic>, bool) onOpen;
   final VoidCallback onRefresh, onLogout;
@@ -31,16 +35,11 @@ class SellerReferenceHome extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    final active = rows
-        .where((r) => isSellerProduction('${r['status']}'))
-        .length;
-    final visible = sellerPriorityList(rows, filter, '');
+    final active = rows.where(sellerInProduction).length;
+    final visible = sellerPriorityList(rows, filter, '', sub);
     final featured = visible.isEmpty ? null : visible.first;
     final counts = [
-      active,
-      rows.where((r) => isSellerReady('${r['status']}')).length,
-      rows.where(sellerNeedsAttention).length,
-      rows.where((r) => isSellerClosed('${r['status']}')).length,
+      for (final f in _tabs) filterSellerOrders(rows, f, '').length,
     ];
     return CustomScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
@@ -144,81 +143,67 @@ class SellerReferenceHome extends StatelessWidget {
                         const SizedBox(height: 25),
                         LayoutBuilder(
                           builder: (context, box) {
-                            final width = (box.maxWidth - 18) / 4;
-                            return Wrap(
-                              spacing: 6,
-                              runSpacing: 10,
+                            final width = (box.maxWidth - 16) / 5;
+                            return Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                for (var i = 0; i < 4; i++)
+                                for (var i = 0; i < _tabs.length; i++)
                                   SizedBox(
-                                    width: width,
-                                    child: Semantics(
-                                      button: true,
-                                      selected:
-                                          filter ==
-                                          [
-                                            SellerFilter.production,
-                                            SellerFilter.ready,
-                                            SellerFilter.alerts,
-                                            SellerFilter.closed,
-                                          ][i],
-                                      child: InkWell(
-                                        borderRadius: BorderRadius.circular(15),
-                                        onTap: () => onFilter(
-                                          [
-                                            SellerFilter.production,
-                                            SellerFilter.ready,
-                                            SellerFilter.alerts,
-                                            SellerFilter.closed,
-                                          ][i],
-                                        ),
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            vertical: 7,
+                                    width: width + (i < 4 ? 4 : 0),
+                                    child: Padding(
+                                      padding: EdgeInsets.only(
+                                        right: i < 4 ? 4 : 0,
+                                      ),
+                                      child: Semantics(
+                                        button: true,
+                                        selected: filter == _tabs[i],
+                                        label:
+                                            '${_tabLabels[i]}: ${counts[i]} serviços',
+                                        child: InkWell(
+                                          borderRadius: BorderRadius.circular(
+                                            15,
                                           ),
-                                          child: Column(
-                                            children: [
-                                              GoldParcel(
-                                                size: 58,
-                                                kind: i,
-                                                count: counts[i],
-                                              ),
-                                              const SizedBox(height: 7),
-                                              Text(
-                                                [
-                                                  'Produção',
-                                                  'Prontas',
-                                                  'Atenção',
-                                                  'Encerradas',
-                                                ][i],
-                                                textAlign: TextAlign.center,
-                                                style: TextStyle(
-                                                  color: c.ink,
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.w600,
+                                          onTap: () => onFilter(_tabs[i]),
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              vertical: 7,
+                                            ),
+                                            child: Column(
+                                              children: [
+                                                GoldParcel(
+                                                  size: width.clamp(40, 58),
+                                                  kind: _tabKinds[i],
+                                                  count: counts[i],
                                                 ),
-                                              ),
-                                              const SizedBox(height: 6),
-                                              Container(
-                                                width: 15,
-                                                height: 3,
-                                                decoration: BoxDecoration(
-                                                  color:
-                                                      filter ==
-                                                          [
-                                                            SellerFilter
-                                                                .production,
-                                                            SellerFilter.ready,
-                                                            SellerFilter.alerts,
-                                                            SellerFilter.closed,
-                                                          ][i]
-                                                      ? c.accent
-                                                      : Colors.transparent,
-                                                  borderRadius:
-                                                      BorderRadius.circular(3),
+                                                const SizedBox(height: 7),
+                                                Text(
+                                                  _tabLabels[i],
+                                                  textAlign: TextAlign.center,
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.fade,
+                                                  softWrap: false,
+                                                  style: TextStyle(
+                                                    color: c.ink,
+                                                    fontSize: 10.5,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
                                                 ),
-                                              ),
-                                            ],
+                                                const SizedBox(height: 6),
+                                                Container(
+                                                  width: 15,
+                                                  height: 3,
+                                                  decoration: BoxDecoration(
+                                                    color: filter == _tabs[i]
+                                                        ? c.accent
+                                                        : Colors.transparent,
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          3,
+                                                        ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
                                           ),
                                         ),
                                       ),
@@ -238,18 +223,54 @@ class SellerReferenceHome extends StatelessWidget {
                     ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(22, 0, 22, 12),
-                    child: Text(
-                      filter == SellerFilter.ready
-                          ? 'Prontas para retirar'
-                          : filter == SellerFilter.alerts
-                          ? 'Atenção aos prazos'
-                          : filter == SellerFilter.closed
-                          ? 'Serviços encerrados'
-                          : 'Em acompanhamento',
-                      style: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _tabTitle(filter),
+                          style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          _tabHint(filter),
+                          style: TextStyle(fontSize: 11.5, color: c.muted),
+                        ),
+                        if (_subs(filter).isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              children: [
+                                for (final item in _subs(filter))
+                                  Padding(
+                                    padding: const EdgeInsets.only(right: 7),
+                                    child: ChoiceChip(
+                                      label: Text(
+                                        '${item.$2} · ${filterSellerOrders(rows, filter, '', item.$1).length}',
+                                      ),
+                                      labelStyle: TextStyle(
+                                        color: c.ink,
+                                        fontSize: 12,
+                                      ),
+                                      selected: sub == item.$1,
+                                      selectedColor: c.glow,
+                                      side: BorderSide(
+                                        color: sub == item.$1
+                                            ? c.accent
+                                            : c.hairline,
+                                      ),
+                                      showCheckmark: false,
+                                      onSelected: (_) => onSub?.call(item.$1),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                   if (featured != null)
@@ -305,8 +326,7 @@ class SellerReferenceHome extends StatelessWidget {
                                           ),
                                         ),
                                         child: Text(
-                                          sellerStageOf('${featured['status']}')
-                                              .label,
+                                          sellerStageLabel(featured),
                                           style: TextStyle(
                                             color: c.accent,
                                             fontSize: 9,
@@ -318,7 +338,7 @@ class SellerReferenceHome extends StatelessWidget {
                                   ],
                                 ),
                                 const SizedBox(height: 20),
-                                _TrackingLine(status: '${featured['status']}'),
+                                _TrackingLine(row: featured),
                                 const SizedBox(height: 17),
                                 Wrap(
                                   spacing: 20,
@@ -344,9 +364,9 @@ class SellerReferenceHome extends StatelessWidget {
                     padding: const EdgeInsets.fromLTRB(22, 22, 22, 8),
                     child: Row(
                       children: [
-                        const Expanded(
+                        Expanded(
                           child: Text(
-                            'Seus serviços',
+                            visible.length > 1 ? 'Seus serviços' : 'Serviço',
                             style: TextStyle(
                               fontSize: 17,
                               fontWeight: FontWeight.w700,
@@ -383,9 +403,7 @@ class SellerReferenceHome extends StatelessWidget {
                                   children: [
                                     GoldParcel(
                                       size: 38,
-                                      kind: isSellerReady('${row['status']}')
-                                          ? 1
-                                          : 0,
+                                      kind: sellerReadyTab(row) ? 1 : 0,
                                     ),
                                     const SizedBox(width: 12),
                                     Expanded(
@@ -412,6 +430,31 @@ class SellerReferenceHome extends StatelessWidget {
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                           ),
+                                          const SizedBox(height: 6),
+                                          SellerStatusPill(row: row),
+                                          if (sellerValueOf(
+                                                    row['followup_note'],
+                                                  ) !=
+                                                  null &&
+                                              (filter ==
+                                                      SellerFilter.followup ||
+                                                  filter ==
+                                                      SellerFilter.alerts))
+                                            Padding(
+                                              padding: const EdgeInsets.only(
+                                                top: 5,
+                                              ),
+                                              child: Text(
+                                                '${row['followup_note']}',
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  color: c.muted,
+                                                  height: 1.35,
+                                                ),
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ),
                                         ],
                                       ),
                                     ),
@@ -473,47 +516,149 @@ class _Meta extends StatelessWidget {
 }
 
 class _TrackingLine extends StatelessWidget {
-  const _TrackingLine({required this.status});
-  final String status;
+  const _TrackingLine({required this.row});
+  final Map<String, dynamic> row;
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    final step = sellerJourneyStep(status);
-    return Column(
-      children: [
-        Row(
-          children: [
-            for (var i = 0; i < 4; i++) ...[
-              Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: i <= step ? c.accent : c.hairline,
+    final journey = sellerJourney(row);
+    final n = journey.labels.length;
+    final step = journey.step;
+    return Semantics(
+      label: step < 0
+          ? 'Serviço cancelado'
+          : 'Etapa atual: ${journey.labels[step.clamp(0, n - 1)]}',
+      child: Column(
+        children: [
+          Row(
+            children: [
+              for (var i = 0; i < n; i++) ...[
+                Container(
+                  width: i == step ? 11 : 8,
+                  height: i == step ? 11 : 8,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: i <= step ? c.accent : c.hairline,
+                    border: i == step
+                        ? Border.all(color: c.glow, width: 2)
+                        : null,
+                  ),
                 ),
-              ),
-              if (i < 3)
-                Expanded(
-                  child: Container(
-                    height: 2,
-                    color: i < step ? c.accent : c.hairline,
+                if (i < n - 1)
+                  Expanded(
+                    child: Container(
+                      height: 2,
+                      color: i < step ? c.accent : c.hairline,
+                    ),
+                  ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 7),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              for (var i = 0; i < n; i++)
+                Text(
+                  journey.labels[i],
+                  style: TextStyle(
+                    fontSize: 9,
+                    color: i == step ? c.ink : c.muted,
+                    fontWeight: i == step ? FontWeight.w700 : FontWeight.w400,
                   ),
                 ),
             ],
-          ],
-        ),
-        const SizedBox(height: 7),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            for (final s in ['Lentes', 'Montagem', 'Pronto', 'Entregue'])
-              Text(s, style: TextStyle(fontSize: 8, color: c.muted)),
-          ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Selo curto do cartão: acompanhamento, médico, gaveta ou etapa.
+class SellerStatusPill extends StatelessWidget {
+  const SellerStatusPill({super.key, required this.row});
+  final Map<String, dynamic> row;
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    final follow = sellerFollowupLabel(row);
+    final (text, color, icon) = follow != null
+        ? (follow, c.danger, Icons.visibility_outlined)
+        : sellerAtDoctor(row)
+        ? ('No médico', c.accent, Icons.medical_services_outlined)
+        : sellerInDrawer(row)
+        ? ('Na gaveta · pronta', c.ok, Icons.inventory_2_outlined)
+        : (sellerStageOf('${row['status']}').label, c.muted, Icons.schedule_rounded);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 12, color: color),
+        const SizedBox(width: 4),
+        Flexible(
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              color: color,
+            ),
+          ),
         ),
       ],
     );
   }
 }
+
+const _tabs = [
+  SellerFilter.production,
+  SellerFilter.ready,
+  SellerFilter.alerts,
+  SellerFilter.followup,
+  SellerFilter.closed,
+];
+const _tabLabels = [
+  'Produção',
+  'Prontas',
+  'Atenção',
+  'Acompanh.',
+  'Encerradas',
+];
+const _tabKinds = [0, 1, 2, 5, 3];
+
+String _tabTitle(SellerFilter filter) => switch (filter) {
+  SellerFilter.production => 'Em produção',
+  SellerFilter.ready => 'Prontas',
+  SellerFilter.alerts => 'Atenção aos prazos',
+  SellerFilter.followup => 'Em acompanhamento',
+  SellerFilter.closed => 'Encerradas',
+  SellerFilter.all => 'Todos os serviços',
+};
+
+String _tabHint(SellerFilter filter) => switch (filter) {
+  SellerFilter.production => 'Aguardando lentes ou na montagem do laboratório.',
+  SellerFilter.ready => 'Na sua gaveta para retirar, ou prontas que foram ao médico.',
+  SellerFilter.alerts => 'Prazos curtos. O motivo do atraso aparece quando o laboratório registra.',
+  SellerFilter.followup => 'Garantias e problemas que o laboratório está resolvendo.',
+  SellerFilter.closed => 'O cliente já retirou.',
+  SellerFilter.all => '',
+};
+
+List<(SellerSub, String)> _subs(SellerFilter filter) => switch (filter) {
+  SellerFilter.production => const [
+    (SellerSub.all, 'Todas'),
+    (SellerSub.lenses, 'Aguardando lentes'),
+    (SellerSub.assembly, 'Na montagem'),
+  ],
+  SellerFilter.ready => const [
+    (SellerSub.all, 'Todas'),
+    (SellerSub.drawer, 'Na gaveta'),
+    (SellerSub.doctor, 'No médico'),
+  ],
+  _ => const [],
+};
 
 class SellerTrackingHero extends StatelessWidget {
   const SellerTrackingHero({super.key, required this.row});
@@ -543,7 +688,7 @@ class SellerTrackingHero extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 23),
-        _TrackingLine(status: '${row['status']}'),
+        _TrackingLine(row: row),
         const SizedBox(height: 24),
         Container(
           clipBehavior: Clip.antiAlias,
@@ -631,7 +776,7 @@ class SellerTrackingHero extends StatelessWidget {
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            sellerStageOf('${row['status']}').label,
+                            sellerStageLabel(row),
                             style: TextStyle(
                               color: Theme.of(context).colorScheme.onPrimary,
                               fontSize: 16,
@@ -714,14 +859,16 @@ class _MedallionPainter extends CustomPainter {
   final int? count;
   @override
   void paint(Canvas canvas, Size size) {
-    final src = count != null
+    final src = count != null && kind == 5
+        ? const Rect.fromLTWH(34, 1019, 80, 82)
+        : count != null
         ? [
             const Rect.fromLTWH(65, 322, 103, 103),
             const Rect.fromLTWH(220, 322, 103, 103),
             const Rect.fromLTWH(380, 322, 103, 103),
             const Rect.fromLTWH(539, 322, 103, 103),
           ][kind.clamp(0, 3)]
-        : kind == 0 || kind == 4
+        : kind == 0 || kind == 4 || kind == 5
         ? const Rect.fromLTWH(34, 1019, 80, 82)
         : const Rect.fromLTWH(34, 1134, 80, 82);
     final rect = Offset.zero & size;

@@ -2,6 +2,7 @@
 import {StageNoteEditor} from "./stage-note-editor";
 import {ClientContact,type ClientContactInfo} from "./client-contact";
 import {OffBanner} from "./off-banner";
+import { FollowupBanner } from "./acompanhamento";
 import {SupplierOrderPanel} from "./supplier-order-panel";
 import type {SupplierOrderData} from "@/lib/domain/supplier-orders";
 
@@ -128,6 +129,7 @@ export function OrderWorkspace({
           {order.assistance_kind&&<p className="mt-3 text-sm font-semibold text-[var(--link)]">Assistência · {order.assistance_kind}{order.assistance_origin_order_id&&<> · <a className="underline" href={`/laboratorio/${order.assistance_origin_order_id}`}>Ver OS original</a></>}</p>}
           <MedicalReview key={`medical-${order.updated_at}`} id={order.id} order={order} status={order.status} editable={can(role,"orders.write")}/>
           {order.audit_off_at&&<OffBanner id={order.id} offAt={order.audit_off_at} editable={can(role,"orders.status")}/>}
+          {order.status!=="cancelado"&&<FollowupBanner orderId={order.id} number={osNumber} clientName={order.client_name} state={{reason:order.followup_reason??null,note:order.followup_note??null,since:order.followup_since??null}} editable={["admin","gestor","montador","estoquista"].includes(role)}/>}
           {clientContact&&order.status!=="cancelado"&&<ClientContact key={`contact-${order.updated_at}`} clientName={order.client_name} id={order.id} status={order.status} contact={clientContact} editable={can(role,"orders.write")}/>}
           <ExpressCountdown operations={order} nowIso={nowIso}/>
           {can(role,"orders.write")&&!["pronto","entregue","cancelado"].includes(order.status)&&<div className="mt-3"><OrderOperationsEditor key={order.updated_at} id={order.id} operations={order} status={order.status}/></div>}

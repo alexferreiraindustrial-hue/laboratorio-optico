@@ -70,6 +70,10 @@ export type OrderRow = OrderOperations & {
   client_name: string;
   client_phone?: string | null;
   audit_off_at?: string | null;
+  /** Etiqueta "Em acompanhamento" (fora da visão orders_enriched). */
+  followup_reason?: string | null;
+  followup_note?: string | null;
+  followup_since?: string | null;
   seller_id: string | null;
   seller_name: string | null;
   store_id?: string | null;

@@ -1,3 +1,4 @@
+import { FollowupChip } from "./acompanhamento";
 import { ClientWhatsApp } from "./client-whatsapp";
 import { OrderActionsButton, OrderContextMenu, OrderMenuRow } from "./order-context-menu";
 import { Fragment } from "react";
@@ -262,7 +263,7 @@ export function OrderScreen({
                         <span className="lg-os-avatar" data-tone={late ? "late" : soon ? "soon" : "ok"} aria-hidden>{order.client_name.trim().split(/\s+/).slice(0, 2).map((word) => word[0]).join("").toUpperCase()}</span>
                         <span className="lg-os-row-body">
                           <span className="flex items-baseline gap-2">
-                            <span className="min-w-0 flex-1 truncate text-[15.5px] font-semibold leading-snug">{order.client_name}{order.audit_off_at ? <OffChip /> : null}</span>
+                            <span className="min-w-0 flex-1 truncate text-[15.5px] font-semibold leading-snug">{order.client_name}{order.audit_off_at ? <OffChip /> : null}<FollowupChip reason={order.followup_reason} /></span>
                             <span className={cn("shrink-0 text-xs font-semibold", deadlineTone(order))}>{deltaLabel}</span>
                           </span>
                           <span className="flex items-center gap-2 text-[13px] text-[var(--muted)]">
@@ -328,7 +329,7 @@ export function OrderScreen({
                     <td className="px-3 py-2.5">
                       <div className="flex items-center gap-2">
                         <Link href={orderHref(order.id)} scroll={false} className="flex min-w-0 flex-1 flex-col gap-0.5">
-                          <span className="font-semibold leading-tight">{order.client_name}{order.audit_off_at ? <OffChip /> : null}</span>
+                          <span className="font-semibold leading-tight">{order.client_name}{order.audit_off_at ? <OffChip /> : null}<FollowupChip reason={order.followup_reason} /></span>
                           <span className="text-xs text-[var(--muted)]">{order.seller_name || order.store_name || "—"}</span>
                         </Link>
                         <ClientWhatsApp orderId={order.id} client={order.client_name} phone={order.client_phone} status={order.status} />

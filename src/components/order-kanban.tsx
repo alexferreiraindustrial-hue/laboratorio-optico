@@ -1,5 +1,6 @@
 "use client";
 
+import { FollowupChip } from "./acompanhamento";
 import { ClientWhatsApp } from "./client-whatsapp";
 import { awaitingDoctor, OrderActionsButton, StageArrows, useOrderMenu } from "./order-context-menu";
 import { DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
@@ -55,7 +56,7 @@ function Card({ order, href, role, pending, onMove, now }: { order: OrderRow; hr
         </div>
         <div className="flex items-center gap-2.5">
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="break-words text-sm font-semibold">{order.client_name}</span>
+            <span className="break-words text-sm font-semibold">{order.client_name}<FollowupChip reason={order.followup_reason} /></span>
             <span className="break-words text-xs text-[var(--muted)]">
               {order.laboratory_name || "Sem laboratório"} · {order.seller_name || "Sem vendedor"}
               {order.store_name ? ` · ${order.store_name}` : ""}

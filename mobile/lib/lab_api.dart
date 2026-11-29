@@ -1356,9 +1356,37 @@ class LabApi {
       },
     );
     if (data is! List) return [];
-    final rows = [for (final row in data) Map<String, dynamic>.from(row as Map)];
-    // Esconde da vendedora as OS colocadas em off pela auditoria geral.
+    var rows = [for (final row in data) Map<String, dynamic>.from(row as Map)];
     if (rows.isEmpty) return rows;
+    // Dados extras (acompanhamento, médico, VTA). Também esconde as OS em off.
+    try {
+      final extra = await supabase.rpc(
+        'portal_orders_tracking',
+        params: {
+          'p_token': token,
+          'p_ip_hash': ipHash,
+          'p_ids': [for (final row in rows) row['id']],
+        },
+      );
+      if (extra is List) {
+        final byId = <String, Map<String, dynamic>>{};
+        for (final item in extra) {
+          final map = item is Map && item['portal_orders_tracking'] is Map
+              ? Map<String, dynamic>.from(item['portal_orders_tracking'] as Map)
+              : item is Map
+              ? Map<String, dynamic>.from(item)
+              : null;
+          if (map != null) byId['${map['id']}'] = map;
+        }
+        return [
+          for (final row in rows)
+            if (byId['${row['id']}']?['hidden'] != true)
+              {...row, ...?byId['${row['id']}']}..remove('hidden'),
+        ];
+      }
+    } catch (_) {
+      // Sem a função nova no banco: segue com o filtro antigo de OS em off.
+    }
     try {
       final hidden = await supabase.rpc(
         'portal_hidden_orders',
@@ -1369,7 +1397,7 @@ class LabApi {
           for (final item in hidden)
             item is Map ? '${item['portal_hidden_orders']}' : '$item',
         };
-        return [for (final row in rows) if (!off.contains('${row['id']}')) row];
+        rows = [for (final row in rows) if (!off.contains('${row['id']}')) row];
       }
     } catch (_) {
       // Sem a função no banco: mostra a lista como veio.

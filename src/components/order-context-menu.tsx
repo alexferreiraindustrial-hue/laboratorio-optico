@@ -1,7 +1,7 @@
 "use client";
 // Menu de ações rápidas da OS: botão direito do mouse (ou toque longo no celular).
 // Usa só as ações que já existem no servidor: changeOrderStatus e confirmClientDelivery.
-import { ArrowLeft, ArrowRight, Check, ChevronDown, ChevronLeft, ChevronRight, ClipboardCopy, ExternalLink, ListPlus, ListX, MoveHorizontal, PackageCheck, Printer, Stethoscope, X, Zap } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Eye, ChevronDown, ChevronLeft, ChevronRight, ClipboardCopy, ExternalLink, ListPlus, ListX, MoveHorizontal, PackageCheck, Printer, Stethoscope, X, Zap } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
@@ -17,6 +17,7 @@ import { confirmClientDelivery } from "@/server/fast-operations-actions";
 import { approveMedicalReview } from "@/server/followup-actions";
 import { stageStyle } from "./production-visuals";
 import { createClient } from "@/lib/supabase/client";
+import { FollowupDialog } from "./acompanhamento";
 import { labelQueue, useLabelQueue } from "./label-queue";
 import { canReposition, REPOSITION_LABEL, REPOSITION_TARGETS, type RepositionTarget } from "@/lib/domain/reposition";
 import { repositionOrder } from "@/server/reposition-actions";
@@ -61,6 +62,7 @@ export function useOrderMenu(order: MenuOrder, role: AppRole, initialAt?: { x: n
   const [deliver, setDeliver] = useState(false);
   const [doctor, setDoctor] = useState(false);
   const [reposition, setReposition] = useState(false);
+  const [followup, setFollowup] = useState(false);
   const press = useRef<number | null>(null);
   function openAt(x: number, y: number) {
     setAt(clampMenu(x, y));
@@ -70,6 +72,7 @@ export function useOrderMenu(order: MenuOrder, role: AppRole, initialAt?: { x: n
   const closeDeliver = useCallback(() => setDeliver(false), []);
   const closeDoctor = useCallback(() => setDoctor(false), []);
   const closeReposition = useCallback(() => setReposition(false), []);
+  const closeFollowup = useCallback(() => setFollowup(false), []);
   const handlers = {
     onContextMenu: (event: React.MouseEvent) => {
       // O menu normal do navegador continua em campos de texto.
@@ -85,7 +88,8 @@ export function useOrderMenu(order: MenuOrder, role: AppRole, initialAt?: { x: n
     onTouchEnd: stop,
   };
   const element = <>
-    {at ? createPortal(<ActionsMenu order={order} role={role} at={at} onClose={close} onDeliver={() => { setAt(null); setDeliver(true); }} onDoctor={() => { setAt(null); setDoctor(true); }} onReposition={() => { setAt(null); setReposition(true); }} />, document.body) : null}
+    {at ? createPortal(<ActionsMenu order={order} role={role} at={at} onClose={close} onDeliver={() => { setAt(null); setDeliver(true); }} onDoctor={() => { setAt(null); setDoctor(true); }} onReposition={() => { setAt(null); setReposition(true); }} onFollowup={() => { setAt(null); setFollowup(true); }} />, document.body) : null}
+    {followup ? <FollowupDialog orderId={order.id} number={order.number} clientName={order.clientName} onClose={closeFollowup} /> : null}
     {reposition ? createPortal(<RepositionDialog order={order} onClose={closeReposition} />, document.body) : null}
     {doctor ? createPortal(<DoctorReturnDialog order={order} onClose={closeDoctor} />, document.body) : null}
     {deliver ? createPortal(<DeliverDialog order={order} onClose={closeDeliver} />, document.body) : null}
@@ -98,7 +102,7 @@ export function OrderContextMenu({ order, role, children, className }: { order: 
   return <div className={className} {...menu.handlers}>{children}{menu.element}</div>;
 }
 
-function ActionsMenu({ order, role, at, onClose, onDeliver, onDoctor, onReposition }: { order: MenuOrder; role: AppRole; at: { x: number; y: number }; onClose: () => void; onDeliver: () => void; onDoctor: () => void; onReposition: () => void }) {
+function ActionsMenu({ order, role, at, onClose, onDeliver, onDoctor, onReposition, onFollowup }: { order: MenuOrder; role: AppRole; at: { x: number; y: number }; onClose: () => void; onDeliver: () => void; onDoctor: () => void; onReposition: () => void; onFollowup: () => void }) {
   const router = useRouter();
   const box = useRef<HTMLDivElement>(null);
   const [pending, start] = useTransition();
@@ -157,6 +161,7 @@ function ActionsMenu({ order, role, at, onClose, onDeliver, onDoctor, onRepositi
       </> : null}
       {canReposition(role, order.status) ? <button type="button" role="menuitem" disabled={pending} onClick={onReposition} className="ocm-item"><MoveHorizontal size={16} />{order.status === "pronto" ? "Desfazer pronto · mudar posição…" : "Mudar posição (inclui VTA)…"}</button> : null}
       {!doctor && !ready && !forward.length && !back.length && !canConfirmClient(role, order.status) && !canReposition(role, order.status) ? <p className="ocm-note">Nenhuma mudança de etapa disponível para o seu perfil agora.</p> : null}
+      {["admin", "gestor", "montador", "estoquista"].includes(role) && order.status !== "cancelado" ? <button type="button" role="menuitem" disabled={pending} onClick={onFollowup} className="ocm-item"><Eye size={16} />Em acompanhamento…</button> : null}
       <hr className="ocm-sep" />
       <Link role="menuitem" href={`/laboratorio/etiquetas?ids=${order.id}`} onClick={onClose} className="ocm-item"><Printer size={16} />Imprimir etiqueta</Link>
       {queued ? <button type="button" role="menuitem" onClick={() => { labelQueue.remove([order.id]); toast.success("Tirada da lista de etiquetas."); onClose(); }} className="ocm-item"><ListX size={16} />Tirar da lista de etiquetas</button>

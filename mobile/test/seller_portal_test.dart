@@ -152,6 +152,41 @@ void main() {
       expect(sellerJourneyStep('cancelado'), -1);
     },
   );
+  test('abas da vendedora: produção, gaveta, médico, acompanhamento', () {
+    final rows = <Map<String, dynamic>>[
+      {'id': 'a', 'status': 'aguardando_lentes', 'due_at': null},
+      {'id': 'b', 'status': 'em_montagem', 'due_at': null},
+      {'id': 'c', 'status': 'pronto', 'due_at': null},
+      {
+        'id': 'd',
+        'status': 'em_conferencia',
+        'medical_review_required': true,
+        'medical_review_approved_at': null,
+      },
+      {
+        'id': 'e',
+        'status': 'em_montagem',
+        'followup_reason': 'ar_craquelado',
+        'followup_note': 'Garantia pedida',
+      },
+      {'id': 'f', 'status': 'entregue', 'followup_reason': 'atraso'},
+    ];
+    List<String> ids(SellerFilter f, [SellerSub s = SellerSub.all]) =>
+        filterSellerOrders(rows, f, '', s).map((r) => '${r['id']}').toList();
+    expect(ids(SellerFilter.production), ['a', 'b', 'e']);
+    expect(ids(SellerFilter.production, SellerSub.lenses), ['a']);
+    expect(ids(SellerFilter.production, SellerSub.assembly), ['b', 'e']);
+    expect(ids(SellerFilter.ready), ['c', 'd']);
+    expect(ids(SellerFilter.ready, SellerSub.drawer), ['c']);
+    expect(ids(SellerFilter.ready, SellerSub.doctor), ['d']);
+    expect(ids(SellerFilter.followup), ['e']);
+    expect(ids(SellerFilter.closed), ['f']);
+    expect(sellerFollowupLabel(rows[4]), 'Antirreflexo craquelado');
+    expect(sellerStageLabel(rows[3]), 'Pronto · no médico');
+    expect(sellerJourney(rows[3]).labels, contains('Médico'));
+    expect(sellerJourney(rows[3]).step, 3);
+    expect(sellerJourney(rows[0]).labels.length, 4);
+  });
   for (final dark in [false, true]) {
     test('contraste AA no acompanhamento ${dark ? 'escuro' : 'claro'}', () {
       final theme = SellerDesign.theme(labTheme(dark: dark));

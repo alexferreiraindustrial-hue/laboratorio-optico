@@ -73,6 +73,8 @@ export async function loadOrderDetail(id: string) {
 
   (order as { client_phone?: string | null }).client_phone = clientContact.phone;
   (order as { audit_off_at?: string | null }).audit_off_at = phoneRow.error ? null : ((phoneRow.data as { audit_off_at?: string | null } | null)?.audit_off_at ?? null);
+  const raw = (phoneRow.error ? null : phoneRow.data) as { followup_reason?: string | null; followup_note?: string | null; followup_since?: string | null } | null;
+  Object.assign(order, { followup_reason: raw?.followup_reason ?? null, followup_note: raw?.followup_note ?? null, followup_since: raw?.followup_since ?? null });
 
   return {
     clientContact,

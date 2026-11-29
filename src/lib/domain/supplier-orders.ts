@@ -76,7 +76,8 @@ export function normalizeSupplierReport(input:unknown, expected:{queryRef:string
 }
 
 export type SupplierSnapshotRecord={id:string;order_id:string;collected_at:string;received_at:string;data:SupplierSnapshot};
-export type SupplierOrderData={available:boolean;error?:string;snapshots:SupplierSnapshotRecord[]};
+export type SupplierOrderSync={agentId:string|null;paused:boolean;job:{id:string;status:string}|null};
+export type SupplierOrderData={available:boolean;error?:string;snapshots:SupplierSnapshotRecord[];sync?:SupplierOrderSync};
 
 export type SupplierCandidate={id:string;number:string;external_order_id?:string|null;store_id?:string|null;store_name:string|null;laboratory_id?:string|null;laboratory_code?:string|null;laboratory_name:string;lens_supplier_ref:string|null;lens_arrived_at?:string|null};
 /** Confirmed by the operator: a real company OS is the supplier purchase order fallback.

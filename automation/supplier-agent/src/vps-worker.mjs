@@ -1,0 +1,74 @@
+import {readFile,writeFile,rename,unlink,mkdir} from 'node:fs/promises';
+import {providerFor,recordingGate} from './config.mjs';
+import {activeSupplierPage,authenticationFields} from './browser-guards.mjs';
+import {extractApprovedOrder} from './essilor-extract.mjs';
+import {MIN_LOOKUP_INTERVAL_MS,retryAfterSeconds,workerOrigin} from './worker-policy.mjs';
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const outbox='/data/pending-result.json';
+export async function runWorker({context,update,isManualOpen=()=>false}){
+ const token=(await readFile('/data/worker-token','utf8')).trim();
+ if(!/^[a-f0-9]{64}$/.test(token))throw new Error('Chave local inválida.');
+ const origin=workerOrigin(process.env.LABGOLD_AGENT_ORIGIN??'https://lab.oticahub.com');
+ const provider=providerFor('essilor-grown');
+ if(provider.automationPermission!=='confirmed_by_account_owner')throw new Error('Permissão de automação não confirmada.');
+ let stopped=false;context.once('close',()=>{stopped=true;});let backoff=30000;let lastLookupEnded=0;
+ async function control(payload){
+  const response=await fetch(`${origin}/api/supplier-agent/control`,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},body:JSON.stringify(payload),redirect:'error',signal:AbortSignal.timeout(20000)});
+  if(!response.ok){const error=new Error('Control rejected');error.status=response.status;throw error;}
+  const body=await response.json();if(body.ok!==true)throw new Error('Control unavailable');return body;
+ }
+ async function heartbeat(phase,job){return control({action:'heartbeat',phase,...(job?{job_id:job.id,lease_id:job.lease_id}:{})});}
+ async function flush(){
+  let pending;try{pending=JSON.parse(await readFile(outbox,'utf8'));}catch(error){if(error.code==='ENOENT')return;throw error;}
+  try{await control(pending);await unlink(outbox);}
+  catch(error){
+   if(error.status===400){await control({action:'result',job_id:pending.job_id,lease_id:pending.lease_id,outcome:'inconclusive',error_code:'unsafe_payload'});await rename(outbox,`/data/reports/rejected-${Date.now()}.json`);return;}
+   if(error.status===409){await heartbeat('needs_review');await rename(outbox,`/data/reports/stale-${Date.now()}.json`);return;}
+   throw error;
+  }
+ }
+ await mkdir('/data/reports',{recursive:true,mode:0o700});
+ while(!stopped){
+  try{
+   await flush();
+   if(isManualOpen()){update({phase:'manual_login'});await heartbeat('paused');await sleep(15000);continue;}
+   const page=await activeSupplierPage(context,provider);
+   if(!page){update({phase:'browser_closed'});await heartbeat('needs_auth');await sleep(30000);continue;}
+   const auth=await authenticationFields(page);
+   if(auth.exposed>0){update({phase:'needs_auth'});await heartbeat('needs_auth');await sleep(30000);continue;}
+   const gap=MIN_LOOKUP_INTERVAL_MS-(Date.now()-lastLookupEnded);if(gap>0)await sleep(gap);
+   const claimed=await control({action:'claim'});backoff=30000;
+   if(!claimed.job){update({phase:claimed.paused?'paused':'waiting_jobs'});await sleep(Math.max(5000,Math.min(60000,(claimed.wait_seconds??30)*1000)));continue;}
+   const job=claimed.job;update({phase:'working'});
+   let rateLimited=null;let responseWatch;
+   const timer=setInterval(()=>{heartbeat('working',job).catch(()=>{});},20000);
+   let result={action:'result',job_id:job.id,lease_id:job.lease_id,outcome:'inconclusive',error_code:'navigation_unconfirmed'};
+   try{
+    responseWatch=response=>{if(response.status()===429&&new URL(response.url()).origin===new URL(provider.url).origin)rateLimited=retryAfterSeconds(response.headers()['retry-after']);};
+    page.on('response',responseWatch);
+    const url=new URL('/consultarapida',provider.url);url.searchParams.set('id',job.query_ref);
+    const navigation=await page.goto(url.href,{waitUntil:'domcontentloaded',timeout:30000});
+    if(rateLimited||navigation?.status()===429)result={...result,outcome:'rate_limited',error_code:'rate_limited',retry_after:rateLimited??retryAfterSeconds(navigation.headers()['retry-after'])};
+    else{
+     const fields=await authenticationFields(page);
+     const gate=recordingGate({currentUrl:page.url(),provider,sensitiveInputVisible:fields.exposed>0,humanConfirmed:true});
+     if(!gate.ok||[401,403].includes(navigation?.status()))result={...result,outcome:'needs_auth',error_code:'needs_auth'};
+     else if(!isManualOpen()){
+      await page.waitForSelector('[id^="collapse"].show',{state:'attached',timeout:15000});
+      if(isManualOpen())throw new Error('Manual control');
+      const collected=await extractApprovedOrder(page,{order:job.query_ref,account:job.account});
+      const current=new URL(page.url());
+      const report={provider:provider.name,requested_order:job.query_ref,labgold_order_id:job.order_id,collected_at:new Date().toISOString(),source:{origin:current.origin,path:current.pathname},financial_data_included:false,internal_order_status_changed:false,...collected};
+      result={action:'result',job_id:job.id,lease_id:job.lease_id,outcome:'found',report};
+     }
+    }
+   }catch{if(rateLimited)result={...result,outcome:'rate_limited',error_code:'rate_limited',retry_after:rateLimited};}
+   finally{clearInterval(timer);if(responseWatch)page.off('response',responseWatch);lastLookupEnded=Date.now();}
+   // A durable single-item outbox prevents re-querying the supplier if the app is temporarily unavailable.
+   await writeFile(`${outbox}.tmp`,JSON.stringify(result),{encoding:'utf8',mode:0o600});await rename(`${outbox}.tmp`,outbox);await flush();
+   update({phase:result.outcome==='found'?'waiting_jobs':result.outcome==='inconclusive'?'needs_review':result.outcome,last_lookup:new Date().toISOString()});
+   console.log(JSON.stringify({event:'lookup_finished',outcome:result.outcome}));
+   await sleep(MIN_LOOKUP_INTERVAL_MS);
+  }catch(error){update({phase:error.status===401?'awaiting_pairing':'connection_unavailable'});console.log('CONTROL_UNAVAILABLE: nenhuma nova consulta ao fornecedor iniciada.');await sleep(backoff);backoff=Math.min(300000,backoff*2);}
+ }
+}

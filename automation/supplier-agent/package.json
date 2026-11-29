@@ -12,6 +12,8 @@
     "smoke": "node src/smoke.mjs"
   },
   "dependencies": {
-    "playwright": "1.65.1"
+    "@novnc/novnc": "1.7.0",
+    "playwright": "1.65.1",
+    "ws": "8.23.1"
   }
 }

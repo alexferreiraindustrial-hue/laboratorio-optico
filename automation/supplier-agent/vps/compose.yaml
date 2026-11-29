@@ -1,0 +1,38 @@
+name: labgold-supplier
+services:
+  browser:
+    build:
+      context: ..
+      dockerfile: vps/Dockerfile
+    image: labgold-supplier-agent:0.2.0
+    restart: unless-stopped
+    init: true
+    user: "1000:1000"
+    cpus: 0.75
+    mem_limit: 1536m
+    pids_limit: 256
+    shm_size: 512m
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+      - seccomp=./seccomp_profile.json
+    cap_drop: [ALL]
+    ports:
+      - "127.0.0.1:6087:6080"
+    volumes:
+      - ../data:/data
+    environment:
+      LABGOLD_AGENT_ORIGIN: https://lab.oticahub.com
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:6080/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s

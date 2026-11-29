@@ -1,107 +1,49 @@
-# Agente local de fornecedores — preparação e validação
+# Agente Essilor — Lab Gold
 
-Estado: ambiente preparado; coleta e integração definitiva ainda não validadas. Nenhuma migração, fila, botão, deploy ou escrita no Supabase foi executada.
+## Estado e limites
 
-## Arquitetura encontrada
+O site mantém snapshots técnicos separados da montagem interna. Esta versão acrescenta uma fila Supabase, consulta individual e por lista e um agente Playwright isolado na VPS Hostinger existente. A ativação em produção exige aplicar a migração da fila, vincular o dispositivo, fazer login/2FA manual no navegador privado e validar uma consulta real. Testes automatizados não substituem essa validação.
 
-- Site Next.js/React publicado na Vercel; autenticação, catálogo, OS e arquivos no Supabase.
-- As OS já têm `number`, `external_order_id`, `laboratory_id`, `lens_supplier_ref`, `lens_expected_at`, `lens_arrived_at` e `due_at`.
-- A separação entre chegada das lentes e montagem já existe. Não sobrescrever o status interno com o status do fornecedor e não interpretar expedição como recebimento físico.
-- `src/lib/domain/flow.ts` calcula risco da lente com reserva padrão de 24 horas para montagem/conferência. Esta reserva é uma regra atual a confirmar com a operação; não é uma informação do fornecedor.
-- `src/server/queries.ts`, `src/server/quick-actions.ts` e `src/server/operations.ts` concentram leituras/escritas existentes. A nova coleta ainda não chama esses módulos.
-- O agente é um pacote Node separado. As dependências do site e do app permanecem intactas.
+A permissão de consultas automatizadas foi confirmada pelo responsável em 29/11/2026. O procedimento de leitura foi demonstrado na conta Goldfinger Cruzeiro. O sinal específico de pedido inexistente ainda precisa ser demonstrado: respostas inesperadas são inconclusivas e pausam a fila.
 
-## Ambiente
+## Operação
 
-Playwright 1.65.1, Chromium instalado e teste offline aprovado. Node 24 disponível. Instalação reprodutível: `npm ci` e `npm run install:chromium` dentro deste diretório.
+- Em Lentes → Pedidos por laboratório: **Sincronizar lista da loja** enfileira até 100 pedidos elegíveis da loja vinculada. Consultas recentes da mesma OS são preservadas e não repetidas pela lista por 30 minutos.
+- Nos detalhes de um serviço elegível: **Consultar esta OS** enfileira somente aquele pedido. A repetição manual é permitida após 5 segundos, sem duplicar trabalho já pendente/em andamento.
+- Um pedido por vez, globalmente para Essilor, com pelo menos **5 segundos após terminar cada consulta**. A navegação e a leitura também levam tempo. Respostas de limitação do fornecedor podem exigir uma pausa maior.
+- Serviços sem OS real, identificadores automáticos OS-ANO-SEQ, lentes recebidas e outros laboratórios ficam fora. Usa a referência explícita ou o número real da OS; não escreve a referência no cadastro.
+- Essilor/Grown e o cadastro explicitamente A definir são elegíveis. A regra provisória preserva o laboratório cadastrado. O dispositivo fica limitado a uma loja e uma conta; serviços sem loja precisam ter o cadastro conferido.
+- Falha, sessão expirada, identidade/conta divergente, autenticação, CAPTCHA ou resposta não reconhecida interrompem a execução para revisão. Não concluir que um pedido não foi feito porque não foi localizado.
+- Progresso e resultados ficam na página de fornecedores. A chegada física é confirmada pela equipe, nunca pelo robô.
 
-Portal informado: https://grownopticalpedidos.essilorluxottica.com/consulta
-Fornecedor inicial: Essilor / Grown Optical.
+## Arquitetura e preservação
 
-## Demonstração sem gravar o login
+A Vercel recebe comandos autenticados e enfileira no Supabase. O agente consulta a fila por HTTPS, assume um trabalho com lease e envia somente campos técnicos aprovados. Uma caixa de saída local durável evita consultar novamente por falha temporária na transmissão. A resposta concluída é idempotente. Tentativas por lease expirado são limitadas a duas.
 
-1. `npm run login:essilor` abre Chromium visível com um perfil dedicado em `.local/profiles/essilor-grown`.
-2. O usuário faz login e autenticação de dois fatores diretamente no navegador. Não há Codegen, trace, HAR, vídeo, captura de formulário ou exportação de cookies nessa fase.
-3. Após o usuário confirmar no chat que concluiu a autenticação, o operador envia `RECORD` ao processo. A ferramenta recusa iniciar em outra origem ou com campo de senha/código visível.
-4. O Playwright Inspector é aberto pelo método público `page.pause()` na mesma sessão autenticada, evitando reabrir o login. No Inspector, ativar Record apenas para demonstrar a pesquisa. Se surgir autenticação novamente, interromper a gravação antes de inserir credenciais.
-5. O código gerado deverá ser revisado e salvo somente em `.local/recordings/`. Remover dados de OS reais antes de transformar a gravação em código versionado. Credenciais nunca devem constar de seletores, scripts ou argumentos.
-6. `SAIR` no processo fecha a sessão. O perfil permanece somente local e não é exportado para armazenamento em nuvem. Excluir o perfil, se a política do fornecedor impedir sua persistência.
+`20261128160000_supplier_order_snapshots.sql` cria observações técnicas imutáveis e validação estrita. `20261129010000_supplier_agent_queue.sql` cria dispositivos, lotes, fila e semáforo. A segunda migração compara a impressão de todas as OS no início e no fim da transação e aborta se houver alteração. Não há atualização/backfill de serviços, posição no Kanban, receitas internas, prazos ou laboratórios. Escritas diretas na fila e nos snapshots são revogadas; funções autorizadas fazem a validação.
 
-Perfis, resultados e gravações são ignorados pelo Git. Não usar o perfil pessoal do Chrome. Não habilitar logs de rede, HAR ou tracing durante autenticação. A verificação de campos sensíveis é complementar à confirmação humana: não comprova sozinha que um fluxo de autenticação customizado terminou.
+Nenhum preço, condição de pagamento, solicitante, PDF/XML de nota ou JSON bruto da página é armazenado. Campos opcionais ausentes aparecem como não informados. A leitura preserva graus/sinais e textos de datas; não inventa previsões, etapas nem número de nota. Expedição não equivale ao recebimento físico.
 
-Referência oficial: https://playwright.dev/docs/codegen#record-using-custom-setup
+## VPS e login manual
 
-## Próxima validação — depende da demonstração
+O projeto Docker `labgold-supplier` fica em `/opt/labgold-supplier-agent`, separado dos containers, redes e dados do CRM. Limites: 0,75 CPU, 1536 MiB, raiz somente leitura, usuário sem privilégios, capabilities removidas, Chromium com sandbox e seccomp. A regra chroot do perfil upstream foi ajustada para permitir o sandbox dentro do namespace de usuário; as verificações de capacidades do kernel continuam aplicadas.
 
-- [ ] Confirmar permissão de automação do fornecedor e eventuais limites.
-- [ ] Observar o procedimento de busca, seletores reais e regra de identificação exata da OS/pedido.
-- [ ] Conferir paginação, listagens, filtros, exportações e o escopo permitido da conta.
-- [ ] Confirmar quais campos existem: OS, pedido, entrada, status/setor/etapa, movimentações com horários, conclusão, entrega, expedição, rastreamento, pendências e observações.
-- [ ] Diferenciar campos ausentes, vazios, inacessíveis e ainda não observados. Não inferir etapas de fabricação ou prazos.
-- [ ] Solicitar OS reais específicas autorizadas, consultar somente essas OS e validar a correspondência exata.
-- [ ] Gerar tabela e JSON locais para conferência, preservando rótulos e valores originais; datas sem fuso não podem receber fuso presumido silenciosamente.
-- [ ] Revisar LGPD/minimização, política de sessão e comportamento em CAPTCHA, expiração e 2FA. Não tentar contornar bloqueios.
-- [ ] Obter aprovação dos resultados antes de desenvolver ou aplicar integração definitiva no banco.
+O console noVNC escuta somente `127.0.0.1:6087` e exige túnel SSH. Não publicar essa porta. O WebSocket exige origem idêntica; arquivos estáticos têm lista permitida. Enquanto o console estiver conectado, o agente não começa consultas. Não há gravação de credenciais, trace, HAR, vídeo nem screenshot da página completa.
 
-## Integração futura proposta, ainda não implementada
+A chave privada aleatória fica apenas em `data/worker-token` (0600, usuário do container). Somente seu SHA-256 público é informado no formulário **Vincular robô da VPS**. O dispositivo começa pausado, com escopo da loja selecionada e sem chave service-role. É possível revogar o dispositivo sem apagar serviços ou consultas anteriores.
 
-O botão na Vercel não inicia um executável no computador do laboratório. Ele poderá criar uma solicitação no Supabase; um agente local já em execução buscará trabalhos pela conexão de saída e reportará progresso. Computador desligado/agente parado implica fila aguardando. Sessão expirada implica autenticação manual.
+Após vincular: abrir o console pelo túnel, fazer login/2FA manual e selecionar a conta correta. Clicar **Concluir login e desconectar**, depois **Liberar após login** no Lab Gold. Sessão expirada exige nova autenticação manual. Perfis e resultados privados nunca entram no Git nem são copiados do computador pessoal para a VPS.
 
-Após aprovação, usar fila com claim atômico, trava/lease, tentativas limitadas, idempotência e trilha de auditoria; autenticação restrita por dispositivo/perfil via RLS, sem distribuir chave service-role aos computadores. Adaptadores por fornecedor; snapshots/eventos de produção externa separados de `service_orders.status`. Homologar com credenciais e banco de teste antes de produção. Nenhuma dessas estruturas foi criada nesta etapa.
+Instalação: `docker compose -p labgold-supplier -f vps/compose.yaml build` e `up -d browser`. Nunca reiniciar a VPS ou o CRM para atualizar o robô. Preservar `data/` nas atualizações. Consultar `/health` pelo loopback de dentro do container para conferir o estado sem expor segredos.
 
-## Testes disponíveis
+## Leitura local e conferência
 
-`npm run check`: quatro verificações dos bloqueios de início da gravação e do isolamento de perfil.
-`npm run smoke`: inicia Chromium, interage com HTML fictício offline e fecha. Sem fornecedor ou Supabase.
+O modo local continua disponível: `npm run login:essilor` abre o perfil dedicado; login/2FA são manuais. Após confirmação, RECORD e Playwright Inspector permitem demonstrar apenas a consulta. `node src/reader-session.mjs <ordem>` exige consentimento específico local. `render-report.mjs` gera tabela HTML de conferência, sem ser captura da página.
 
-## Validação de leitura realizada
+`collect-manifest.mjs --manifest CAMINHO.json --supplier-permission-confirmed` consulta o manifesto aprovado de forma sequencial com a mesma pausa de 5 segundos. A importação manual nos detalhes da OS continua disponível. Resultados reais, perfis e gravações ficam exclusivamente em `.local/` ou `data/`, ignorados pelo Git.
 
-Uma ordem específica foi autorizada pelo usuário e consultada na conta demonstrada. A leitura validou identidade por ordem de compra, conta normalizada e ID interno antes de exportar. Foram observados 16 eventos de histórico, nove marcos, dois produtos, receita e informações logísticas. Resultados reais permanecem exclusivamente em `.local/reports/`, ignorados pelo Git.
+## Verificação e licenças
 
-A tabela de produtos usa TH para o código nas linhas do corpo; o leitor considera células TH/TD diretas, evitando deslocar a coluna e capturar preços. Apenas Código, Descrição, UN e Qtde. são aprovados. Histórico aprovado: LOCAL, DESCRIÇÃO, DATA, HORA, OBSERVAÇÃO. Nenhum valor financeiro, condição de pagamento, desconto, cupom ou solicitante é exportado. A política também bloqueia moedas nas colunas técnicas. Rótulos de movimentações administrativas são preservados, sem valores.
+`npm run check` verifica isolamento, autenticação, regras de OS, privacidade, ritmo e origem do console. `npm run smoke` testa Chromium com HTML fictício offline. No projeto principal, os testes incluem a API, permissões, RLS, leases, fila individual/lista, idempotência, limites e integridade das OS em PostgreSQL isolado (PGlite).
 
-`node src/reader-session.mjs <ordem>`: sessão local de leitura, com comandos STATUS, SCHEMA, READ e SAIR. READ exige consentimento específico em `.local/consent-<ordem>.json`, contendo order, account, approved_by_user e financial=exclude. O consentimento deve refletir autorização real do usuário, não ser criado automaticamente para outras ordens.
-
-`node src/render-report.mjs .local/reports/<arquivo>.json`: gera tabela HTML local para conferência, escapando conteúdo. Não é screenshot original do fornecedor.
-
-Permanecem pendentes: autorização do fornecedor para automação e persistência de sessão; limites de consulta; exploração de filtros/exportação em lote; confirmação semântica da previsão; vínculo com OS interna; validação do usuário. Não inferir status atual a partir da última posição visual do Kanban do fornecedor. Expedição não equivale a recebimento físico. Datas são textos originais, sem fuso presumido. Nenhuma estrutura do Supabase ou interface definitiva foi alterada.
-
-Atualização dos testes: `npm run check` executa oito verificações de segurança e privacidade. O smoke offline cobre visibilidade real dos campos sensíveis e interação sem fornecedor.
-
-## Recepção no Lab Gold — etapa implementada
-
-O sistema web tem uma área em `/lentes/fornecedores` e um painel “Laboratório fornecedor” nos detalhes da OS. O painel recebe exclusivamente o JSON técnico aprovado, confere conta e ordem de compra e exige confirmação do operador antes da gravação. Quando o arquivo vem de um lote, seu `labgold_order_id` também deve corresponder à OS aberta.
-
-Roteamento autorizado pelo usuário: Essilor/Grown Optical e cadastros explicitamente “A definir” entram na preparação Essilor; outro laboratório cadastrado permanece fora. A regra provisória não altera `laboratory_id`. Cadastros como “Lab Teste Centro” não são presumidos como ausentes. Manutenção e montagem internas ficam fora. A lista é separada por loja/conta do fornecedor e não inclui lentes já recebidas. Após confirmação da equipe, usa a referência explícita do fornecedor ou o número real da OS quando ela não estiver preenchida. Serviços sem OS da empresa ficam fora, mesmo com identificador automático ou referência externa preenchida.
-
-Estrutura nova: `supabase/migrations/20261128160000_supplier_order_snapshots.sql`. A migração cria apenas a tabela de consultas e funções de recepção/validação. Não atualiza serviços, receitas, prazos, posição no Kanban ou laboratórios existentes. RLS e grants impedem escrita direta; somente admin/gestor/montador autenticados podem receber uma consulta pela função validada. Uma mesma coleta é idempotente; conteúdo divergente com a mesma data é rejeitado. Consultas novas não apagam consultas anteriores. A UI exibe até dez consultas mais recentes.
-
-Campos opcionais: ID, emissão, previsão, expedição, faturamento, número de nota, romaneio, observação, receita por olho, produtos e movimentações. Ausência é exibida como “Não informado”; não é inventada uma nota a partir do faturamento. O número de nota é lido somente de metadados existentes; PDF/XML de nota não é baixado, porque pode conter preços. Não há campos de preço, pagamento ou solicitante no armazenamento. O JSON de origem completo não é persistido.
-
-### Uso após ativação da migração e publicação
-
-1. Em Lentes → Pedidos por laboratório, selecionar uma loja e confirmar a conta correspondente do portal.
-2. Preencher números de pedido ausentes nas respectivas OS e baixar a lista de consultas. Somente o formato numérico demonstrado, de até 20 dígitos, entra neste primeiro adaptador.
-3. Após obter permissão do fornecedor para execução em lote, fechar outro gravador/leitor que use o mesmo perfil e executar localmente:
-
-   `node src/collect-manifest.mjs --manifest "CAMINHO-DA-LISTA.json" --supplier-permission-confirmed`
-
-4. O agente reutiliza o perfil local, consulta sequencialmente, confere conta/ordem/ID e grava arquivos técnicos em `.local/batches/`. Não grava senha, cookie, token, HAR, vídeo ou screenshot de página completa. Há intervalo de três segundos; o limite definitivo ainda precisa ser acordado com o fornecedor. Interrompe no primeiro erro/resposta inesperada ou autenticação exposta, sem contornar CAPTCHA/2FA. O progresso local registra sucesso/erro por OS, sem conteúdo bruto de exceções.
-5. Na respectiva OS, expandir “Receber consulta Essilor”, informar a conta e ordem, escolher o arquivo, conferir e confirmar a vinculação.
-
-Esta é uma ponte local por arquivos, com conferência humana. Não há ainda fila Supabase, acionamento remoto pelo botão “Sincronizar pedidos”, transmissão automática dos resultados ou barra de progresso web. O progresso do coletor é local. Esses itens ficam para a próxima etapa, após permissão do fornecedor e validação em lote. Nenhuma consulta em lote real foi executada nesta implementação.
-
-### Verificação e ativação
-
-- Testes de domínio: campos ausentes, graus/sinais, preço excluído, correspondência de conta/ordem, data futura, nota e roteamento.
-- Testes de ação: permissões, confirmação, conta/OS/origem divergentes e migração ainda ausente.
-- Testes PostgreSQL isolados (PGlite): recepção sem mudar OS, idempotência, consultas anteriores, campos financeiros, laboratório incompatível, privilégios e reaplicação da migração.
-- Revisão visual local com dados fictícios em 390 e 1440 px, temas claro/escuro, sem overflow horizontal. Não equivale a um teste autenticado de produção.
-- Migração testada localmente e aplicada na instância de produção autorizada em 28/11/2026. Integridade dos serviços conferida antes e depois, sem alteração. A publicação web desta etapa é acompanhada no PR correspondente.
-
-
-## Regra confirmada: consulta por OS e serviços sem OS
-
-A ordem de compra Essilor corresponde ao número real da OS quando não há outra referência explícita. Isso é apenas uma chave de consulta: não grava nem substitui o pedido no cadastro. Registros antigos com OS real em external_order_id são reconhecidos. Números automáticos OS-ANO-SEQ identificam serviços sem OS e não são pesquisados, mesmo com referência de fornecedor. O manifesto versão 2 carrega order_number e reference_source para o agente conferir essa regra antes de abrir o navegador; listas antigas precisam ser exportadas novamente.
-
-Ausência na Essilor não comprova que o serviço não foi pedido: pode ainda não ter sido solicitado ou estar em outro laboratório, inclusive sem acesso disponível. Não atribuir automaticamente nenhuma dessas causas. Uma falha genérica de coleta é registrada localmente como inconclusive, sem concluir not_found por ausência de seletor e sem alterar serviço, laboratório, prazo ou dados coletados anteriormente. A confirmação do sinal específico de pedido não encontrado no portal continua pendente; a execução para diante de uma resposta inesperada ou autenticação.
+Playwright 1.65.1: Apache-2.0; noVNC 1.7.0: MPL-2.0; ws 8.23.1: MIT. Pacotes e licenças originais são preservados; as licenças do noVNC também são disponibilizadas no console. Perfil seccomp baseado no arquivo oficial do Playwright, tag v1.65.1. Referências: https://playwright.dev/docs/docker e https://github.com/novnc/noVNC.

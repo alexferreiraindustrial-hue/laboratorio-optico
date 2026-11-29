@@ -6,7 +6,8 @@ export const providers = Object.freeze({
     id: 'essilor-grown',
     name: 'Essilor / Grown Optical',
     url: 'https://grownopticalpedidos.essilorluxottica.com/consulta',
-    automationPermission: 'pending_confirmation',
+    automationPermission: 'confirmed_by_account_owner',
+    permissionConfirmedOn: '2026-11-29',
     selectorsValidated: false,
   }),
 });

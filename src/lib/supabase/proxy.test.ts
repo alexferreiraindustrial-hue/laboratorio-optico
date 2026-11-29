@@ -23,6 +23,11 @@ vi.mock("@supabase/ssr", () => ({
 afterEach(() => { vi.unstubAllEnvs(); session.user = null; session.refresh = false; session.secondWrite = false; });
 
 describe("sessão do LAB incorporado ao CRM", () => {
+  it("encaminha só o endpoint exato do agente para autenticação por token e mantém rotas vizinhas protegidas",async()=>{
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL","https://example.supabase.co");vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY","public-test-key");
+    expect((await updateSession(new NextRequest("https://lab.example.org/api/supplier-agent/control"))).headers.get("location")).toBeNull();
+    for(const path of ["/api/supplier-agent/admin","/api/supplier-agent/control-extra","/lentes/fornecedores"])expect((await updateSession(new NextRequest(`https://lab.example.org${path}`))).headers.get("location")).toBe("https://lab.example.org/login");
+  });
   it.each(["/vendedor", "/vendedor/login", "/vendedor/os/example"])("permite a área separada do vendedor sem conceder sessão da equipe em %s", async path => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "public-test-key");

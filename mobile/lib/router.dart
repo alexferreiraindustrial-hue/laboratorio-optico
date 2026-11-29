@@ -63,6 +63,7 @@ GoRouter createRouter(Session session) {
         builder: (context, state) => PortalOrderScreen(
           id: state.pathParameters['id']!,
           session: session,
+          conversation: state.uri.queryParameters['tab'] == 'recados',
         ),
       ),
       ShellRoute(

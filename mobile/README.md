@@ -1,3 +1,17 @@
+# Lab Gold Android 1.8.0 (12)
+
+Área da vendedora com o visual aprovado: dourado e creme, medalhões ópticos fornecidos pelo proprietário do projeto, cartões brancos e navegação flutuante Início / Serviços / Recados. Totais e conteúdo são lidos da sessão real; a imagem de referência é usada somente para renderizar os medalhões, com contadores dinâmicos.
+
+Serviços organizados por prioridade e prazo, busca, filtros, resumo das etapas, histórico real e conversa por OS. Os recados mostram também a resposta do laboratório. Sugestões de texto apenas preenchem o campo: o envio continua dependendo da ação da vendedora. Dados adicionais ficam recolhidos. Temas claro/escuro e fontes ampliadas preservados.
+
+A migração `20261129160000_seller_portal_tracking.sql` acrescenta somente campos de leitura à função existente do portal: previsão/chegada das lentes, laboratório, referência e receita por lista permitida. A autorização pelo token e o vínculo da vendedora continuam obrigatórios. Não muda os serviços, cadastros, prazos ou montagem e confere sua integridade na transação. Campos sem valor permanecem não informados. Sem preços.
+
+Validação: 87 testes Flutter, incluindo 320/390/1024 px, fonte ampliada, contraste AA e recados; três testes PostgreSQL isolados sobre escopo do token, campos permitidos, respostas e preservação das OS. Prévia aprovada pelo usuário antes da geração do APK. Pacote Android e assinatura de teste existentes mantidos.
+
+As capturas opcionais dos testes podem ser regeneradas com `flutter test test/seller_portal_test.dart --dart-define=SELLER_PREVIEWS=true --update-goldens`; usam exclusivamente dados fictícios em `build/seller-preview`.
+
+---
+
 # LabGold Android
 
 ## APK 1.7.0 (10) · PDV da produção e bipe

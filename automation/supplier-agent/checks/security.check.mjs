@@ -14,7 +14,8 @@ test('gravação depende de confirmação manual e origem correta',()=>{
 test('bloqueia o início enquanto houver senha ou código de autenticação visível',()=>{
   assert.equal(recordingGate({currentUrl:provider.url,provider,sensitiveInputVisible:true,humanConfirmed:true}).ok,false);
 });
-test('não considera permissão ou seletores do fornecedor confirmados por antecipação',()=>{
-  assert.equal(provider.automationPermission,'pending_confirmation');
+test('registra a confirmação do responsável e não presume todos os seletores validados',()=>{
+  assert.equal(provider.automationPermission,'confirmed_by_account_owner');
+  assert.equal(provider.permissionConfirmedOn,'2026-11-29');
   assert.equal(provider.selectorsValidated,false);
 });

@@ -6,6 +6,7 @@ import {FileCheck2,FileUp,FlaskConical} from "lucide-react";
 import {normalizeSupplierReport,supplierRouting,supplierReference,type SupplierOrderData,type SupplierSnapshot} from "@/lib/domain/supplier-orders";
 import {importSupplierReport} from "@/server/supplier-actions";
 import {Button,Feedback,Field,Input,Panel} from "./ui";
+import {SupplierSingleSync} from "./supplier-single-sync";
 
 const show=(value?:string|null)=>value||"Não informado";
 export function SupplierOrderPanel({orderId,orderNumber,supplierRef,laboratory,data,editable}:{orderId:string;orderNumber:string;supplierRef:string|null;laboratory:{id?:string|null;code?:string|null;name?:string|null};data:SupplierOrderData;editable:boolean}){
@@ -24,6 +25,7 @@ export function SupplierOrderPanel({orderId,orderNumber,supplierRef,laboratory,d
       {data.snapshots.length>1&&<details className="border-t border-[var(--line)] pt-2"><summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">Consultas anteriores · até 10 mais recentes</summary><p className="text-xs text-[var(--muted)]">Cada consulta preserva o que estava disponível naquele momento. Campos ausentes na consulta atual não apagam as consultas anteriores.</p>{data.snapshots.slice(1).map(item=><details key={item.id} className="mt-3"><summary className="min-h-11 cursor-pointer py-2 text-sm">{new Date(item.collected_at).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})}</summary><SnapshotSummary snapshot={item.data}/><Prescription snapshot={item.data}/></details>)}</details>}
     </>:<p className="mt-3 text-sm text-[var(--muted)]">Nenhuma consulta recebida. ID, lente, dioptria, datas, nota e movimentações aparecerão aqui quando disponíveis.</p>}
     {routing==="essilor_provisorio"&&<p className="mt-3 text-xs text-[var(--muted)]">Sem laboratório definido: consulta provisória na Essilor. O cadastro original será mantido.</p>}
+    {editable&&eligible&&reference.hasOrderNumber&&data.sync&&<SupplierSingleSync key={data.sync.agentId??"unpaired"} orderId={orderId} initial={data.sync}/>}
     {editable&&eligible&&reference.hasOrderNumber&&data.available&&<details className="mt-4 border-t border-[var(--line)] pt-2"><summary className="flex min-h-11 cursor-pointer items-center gap-2 py-2 text-sm font-semibold text-[var(--link)]"><FileUp size={16}/>Receber consulta Essilor</summary>
       <p className="my-3 text-xs leading-relaxed text-[var(--muted)]">Use o JSON técnico do coletor local. Confira a ordem de compra e a conta da loja antes de vincular. A consulta não substitui a receita da OS nem confirma o recebimento das lentes.</p>
       <div className="grid gap-3 sm:grid-cols-2"><Field label="Ordem de compra no fornecedor"><Input value={queryRef} maxLength={80} readOnly={Boolean(supplierRef?.trim())} onChange={event=>{setQueryRef(event.target.value);setPreview(null);setConfirmed(false);}}/></Field><Field label="Conta/loja no portal Essilor"><Input value={account} maxLength={2000} placeholder="Ex.: Goldfinger Cruzeiro" onChange={event=>{setAccount(event.target.value);setPreview(null);setConfirmed(false);}}/></Field></div>

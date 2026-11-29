@@ -15,6 +15,9 @@ function redirectWithSession(request: NextRequest, response: NextResponse, pathn
 }
 
 export async function updateSession(request: NextRequest) {
+  // This exact machine endpoint validates a scoped device token in its handler.
+  // It never uses browser cookies or grants access to any other route.
+  if(request.nextUrl.pathname==="/api/supplier-agent/control")return NextResponse.next({request});
   let response = NextResponse.next({ request });
   const refreshedCookies = new Map<string, Parameters<SetAllCookies>[0][number]>();
   const refreshHeaders = new Headers();

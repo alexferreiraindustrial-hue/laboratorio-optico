@@ -76,7 +76,7 @@ export async function loadOrderDetail(id: string) {
 
   return {
     clientContact,
-    supplierOrder:await loadSupplierOrder(supabase,id),
+    supplierOrder:await loadSupplierOrder(supabase,id,order.store_id),
     clientDelivery:await loadClientDelivery(id),
     nowIso:new Date().toISOString(),
     role,

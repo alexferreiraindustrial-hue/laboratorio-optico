@@ -5,6 +5,7 @@ import {providerFor,profileFor,root,recordingGate} from './config.mjs';
 import {authenticationFields} from './browser-guards.mjs';
 import {extractApprovedOrder} from './essilor-extract.mjs';
 import {parseManifest} from './manifest.mjs';
+import {MIN_LOOKUP_INTERVAL_MS} from './worker-policy.mjs';
 
 const args=process.argv.slice(2);
 if(!args.includes('--supplier-permission-confirmed')){
@@ -43,7 +44,7 @@ if(!args.includes('--supplier-permission-confirmed')){
     break;
    }
    console.log(JSON.stringify({completed:progress.completed,failed:progress.failed,total:progress.total}));
-   await new Promise(resolve=>setTimeout(resolve,3000));
+   await new Promise(resolve=>setTimeout(resolve,MIN_LOOKUP_INTERVAL_MS));
   }
  }catch{
   console.log('Não foi possível iniciar ou continuar a sessão. Feche outro gravador/leitor antes de usar este perfil. Nenhuma credencial foi registrada.');

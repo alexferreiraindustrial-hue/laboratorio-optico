@@ -1,0 +1,7 @@
+node_modules
+.local
+data
+.env*
+*.log
+*.tar
+.git

@@ -35,10 +35,10 @@ if(!args.includes('--supplier-permission-confirmed')){
     const current=new URL(page.url());
     const report={provider:provider.name,requested_order:item.query_ref,collected_at:new Date().toISOString(),source:{origin:current.origin,path:current.pathname},financial_data_included:false,internal_order_status_changed:false,labgold_order_id:item.order_id,...collected};
     await writeFile(path.join(dir,`${item.order_id}.json`),JSON.stringify(report,null,2),'utf8');
-    progress.completed++;progress.results.push({order_id:item.order_id,ok:true,file:`${item.order_id}.json`});
+    progress.completed++;progress.results.push({order_id:item.order_id,ok:true,outcome:'found',file:`${item.order_id}.json`});
    }catch{
     // Do not log raw exceptions: they can contain page text or request details.
-    progress.failed++;progress.results.push({order_id:item.order_id,ok:false,reason:'Consulta não confirmada. Revise autenticação, conta, número e disponibilidade do pedido.'});
+    progress.failed++;progress.results.push({order_id:item.order_id,ok:false,outcome:'inconclusive',reason:'Consulta não confirmada. Confira acesso, conta e número. A ausência na Essilor não comprova que não foi pedido: pode estar em outro laboratório. Nenhuma OS foi alterada.'});
     // Pause the batch at the first unexpected response (including security challenges).
     break;
    }

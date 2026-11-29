@@ -72,7 +72,7 @@ Atualização dos testes: `npm run check` executa oito verificações de seguran
 
 O sistema web tem uma área em `/lentes/fornecedores` e um painel “Laboratório fornecedor” nos detalhes da OS. O painel recebe exclusivamente o JSON técnico aprovado, confere conta e ordem de compra e exige confirmação do operador antes da gravação. Quando o arquivo vem de um lote, seu `labgold_order_id` também deve corresponder à OS aberta.
 
-Roteamento autorizado pelo usuário: Essilor/Grown Optical e cadastros explicitamente “A definir” entram na preparação Essilor; outro laboratório cadastrado permanece fora. A regra provisória não altera `laboratory_id`. Cadastros como “Lab Teste Centro” não são presumidos como ausentes. Manutenção e montagem internas ficam fora. A lista é separada por loja/conta do fornecedor, não presume o número da OS como ordem de compra e não inclui lentes já recebidas.
+Roteamento autorizado pelo usuário: Essilor/Grown Optical e cadastros explicitamente “A definir” entram na preparação Essilor; outro laboratório cadastrado permanece fora. A regra provisória não altera `laboratory_id`. Cadastros como “Lab Teste Centro” não são presumidos como ausentes. Manutenção e montagem internas ficam fora. A lista é separada por loja/conta do fornecedor e não inclui lentes já recebidas. Após confirmação da equipe, usa a referência explícita do fornecedor ou o número real da OS quando ela não estiver preenchida. Serviços sem OS da empresa ficam fora, mesmo com identificador automático ou referência externa preenchida.
 
 Estrutura nova: `supabase/migrations/20261128160000_supplier_order_snapshots.sql`. A migração cria apenas a tabela de consultas e funções de recepção/validação. Não atualiza serviços, receitas, prazos, posição no Kanban ou laboratórios existentes. RLS e grants impedem escrita direta; somente admin/gestor/montador autenticados podem receber uma consulta pela função validada. Uma mesma coleta é idempotente; conteúdo divergente com a mesma data é rejeitado. Consultas novas não apagam consultas anteriores. A UI exibe até dez consultas mais recentes.
 
@@ -98,3 +98,10 @@ Esta é uma ponte local por arquivos, com conferência humana. Não há ainda fi
 - Testes PostgreSQL isolados (PGlite): recepção sem mudar OS, idempotência, consultas anteriores, campos financeiros, laboratório incompatível, privilégios e reaplicação da migração.
 - Revisão visual local com dados fictícios em 390 e 1440 px, temas claro/escuro, sem overflow horizontal. Não equivale a um teste autenticado de produção.
 - Migração testada localmente e aplicada na instância de produção autorizada em 28/11/2026. Integridade dos serviços conferida antes e depois, sem alteração. A publicação web desta etapa é acompanhada no PR correspondente.
+
+
+## Regra confirmada: consulta por OS e serviços sem OS
+
+A ordem de compra Essilor corresponde ao número real da OS quando não há outra referência explícita. Isso é apenas uma chave de consulta: não grava nem substitui o pedido no cadastro. Registros antigos com OS real em external_order_id são reconhecidos. Números automáticos OS-ANO-SEQ identificam serviços sem OS e não são pesquisados, mesmo com referência de fornecedor. O manifesto versão 2 carrega order_number e reference_source para o agente conferir essa regra antes de abrir o navegador; listas antigas precisam ser exportadas novamente.
+
+Ausência na Essilor não comprova que o serviço não foi pedido: pode ainda não ter sido solicitado ou estar em outro laboratório, inclusive sem acesso disponível. Não atribuir automaticamente nenhuma dessas causas. Uma falha genérica de coleta é registrada localmente como inconclusive, sem concluir not_found por ausência de seletor e sem alterar serviço, laboratório, prazo ou dados coletados anteriormente. A confirmação do sinal específico de pedido não encontrado no portal continua pendente; a execução para diante de uma resposta inesperada ou autenticação.

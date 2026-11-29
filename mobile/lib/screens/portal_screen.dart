@@ -1,44 +1,60 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../design/la_design.dart';
 import '../domain.dart';
-import '../floor_format.dart';
 import '../lab_api.dart';
 import '../session.dart';
-import '../theme.dart';
+import '../seller_design.dart';
+import '../seller_reference.dart';
 import '../seller_stages.dart';
+import '../seller_tracking.dart';
+import '../theme.dart';
 import '../widgets.dart';
 
 class PortalHomeScreen extends StatefulWidget {
   const PortalHomeScreen({super.key, required this.session});
   final Session session;
-
   @override
   State<PortalHomeScreen> createState() => _PortalHomeScreenState();
 }
 
-class _PortalHomeScreenState extends State<PortalHomeScreen> {
+class _PortalHomeScreenState extends State<PortalHomeScreen>
+    with WidgetsBindingObserver {
   final api = LabApi();
-  final search = TextEditingController();
   List<Map<String, dynamic>> rows = [];
-  SellerFilter filter = SellerFilter.all;
-  bool loading = true;
+  bool loading = true, busy = false;
   String? error;
-
+  DateTime? updated;
+  int nav = 0;
+  Timer? timer;
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     load();
+    timer = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed)
+        load();
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) load();
   }
 
   @override
   void dispose() {
-    search.dispose();
+    timer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   Future<void> load() async {
+    if (busy) return;
+    busy = true;
     try {
       final next = await api.portalOrders(
         widget.session.portalToken!,
@@ -49,6 +65,7 @@ class _PortalHomeScreenState extends State<PortalHomeScreen> {
           rows = next;
           loading = false;
           error = null;
+          updated = DateTime.now();
         });
     } catch (e) {
       if (mounted)
@@ -56,316 +73,450 @@ class _PortalHomeScreenState extends State<PortalHomeScreen> {
           error = friendlyError(e);
           loading = false;
         });
+    } finally {
+      busy = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Theme(
+    data: SellerDesign.theme(Theme.of(context)),
+    child: Builder(
+      builder: (context) => Scaffold(
+        extendBody: true,
+        bottomNavigationBar: SellerBottomBar(
+          selected: nav,
+          onChanged: (value) => setState(() => nav = value),
+        ),
+        body: SafeArea(
+          child: loading
+              ? const Center(child: CircularProgressIndicator())
+              : RefreshIndicator(
+                  onRefresh: load,
+                  child: SellerDashboard(
+                    name: widget.session.portalName ?? 'Colaborador',
+                    rows: rows,
+                    nav: nav,
+                    error: error,
+                    updated: updated,
+                    onRefresh: load,
+                    onLogout: () => widget.session.signOut(),
+                    onOpen: (row, conversation) async {
+                      await context.push(
+                        '/portal/os/${row['id']}${conversation ? '?tab=recados' : ''}',
+                      );
+                      if (mounted) load();
+                    },
+                  ),
+                ),
+        ),
+      ),
+    ),
+  );
+}
+
+// Conteúdo independente da sessão para validar o layout com dados fictícios.
+class SellerDashboard extends StatefulWidget {
+  const SellerDashboard({
+    super.key,
+    required this.name,
+    required this.rows,
+    required this.nav,
+    required this.onOpen,
+    required this.onLogout,
+    required this.onRefresh,
+    this.updated,
+    this.error,
+  });
+  final String name;
+  final List<Map<String, dynamic>> rows;
+  final int nav;
+  final void Function(Map<String, dynamic>, bool) onOpen;
+  final VoidCallback onLogout;
+  final Future<void> Function() onRefresh;
+  final DateTime? updated;
+  final String? error;
+  @override
+  State<SellerDashboard> createState() => _SellerDashboardState();
+}
+
+class _SellerDashboardState extends State<SellerDashboard> {
+  SellerFilter filter = SellerFilter.production;
+  String query = '';
+  @override
+  void didUpdateWidget(covariant SellerDashboard old) {
+    super.didUpdateWidget(old);
+    if (old.nav != widget.nav) {
+      filter = widget.nav == 0 ? SellerFilter.production : SellerFilter.all;
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final production = rows
-        .where((row) => isSellerProduction('${row['status']}'))
-        .length;
-    final ready = rows.where((row) => isSellerReady('${row['status']}')).length;
-    final alerts = rows.where(sellerNeedsAttention).length;
-    final closed = rows
-        .where((row) => isSellerClosed('${row['status']}'))
-        .length;
-    final visible = filterSellerOrders(rows, filter, search.text);
-    final readyRows = visible
-        .where((row) => isSellerReady('${row['status']}'))
-        .toList();
-    final productionRows = visible
-        .where((row) => isSellerProduction('${row['status']}'))
-        .toList();
-    final closedRows = visible
-        .where((row) => isSellerClosed('${row['status']}'))
-        .toList();
-
-    return Scaffold(
-      backgroundColor: LaColors.adapt(context, LaColors.piso),
-      body: SafeArea(
-        child: loading
-            ? Center(
-                child: error == null
-                    ? CircularProgressIndicator()
-                    : LabError(message: error!, onRetry: load),
-              )
-            : RefreshIndicator(
-                onRefresh: load,
-                child: CustomScrollView(
-                  slivers: [
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          AppSpace.md,
-                          AppSpace.sm,
-                          AppSpace.md,
-                          0,
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      LaMonogram(size: 44),
-                                      SizedBox(height: 8),
-                                      Text(
-                                        widget.session.portalName ?? 'Vendedor',
-                                        style: LaType.tituloSecao,
-                                      ),
-                                      Text(
-                                        'Suas OS no Lab Gold',
-                                        style: LaType.apoio,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                IconButton(
-                                  tooltip: 'Sair',
-                                  onPressed: () => widget.session.signOut(),
-                                  icon: Icon(Icons.logout),
-                                ),
-                              ],
-                            ),
-                            SizedBox(height: AppSpace.md),
-                            Row(
-                              children: [
-                                _SummaryChip(
-                                  label: 'Produção',
-                                  value: production,
-                                  selected: filter == SellerFilter.production,
-                                  onTap: () => setState(
-                                    () => filter = SellerFilter.production,
-                                  ),
-                                ),
-                                SizedBox(width: 8),
-                                _SummaryChip(
-                                  label: 'Prontas',
-                                  value: ready,
-                                  tone: LaColors.adapt(context, LaColors.noPrazo),
-                                  selected: filter == SellerFilter.ready,
-                                  onTap: () => setState(
-                                    () => filter = SellerFilter.ready,
-                                  ),
-                                ),
-                                SizedBox(width: 8),
-                                _SummaryChip(
-                                  label: 'Atenção',
-                                  value: alerts,
-                                  tone: LaColors.adapt(context, LaColors.perigo),
-                                  selected: filter == SellerFilter.alerts,
-                                  onTap: () => setState(
-                                    () => filter = SellerFilter.alerts,
-                                  ),
-                                ),
-                                SizedBox(width: 8),
-                                _SummaryChip(
-                                  label: 'Encerradas',
-                                  value: closed,
-                                  tone: LaColors.adapt(context, LaColors.regua),
-                                  selected: filter == SellerFilter.closed,
-                                  onTap: () => setState(
-                                    () => filter = SellerFilter.closed,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            if (alerts > 0 && filter != SellerFilter.closed)
-                              Container(
-                                margin: EdgeInsets.only(top: AppSpace.sm),
-                                padding: EdgeInsets.all(AppSpace.md),
-                                decoration: BoxDecoration(
-                                  color: LaColors.adapt(context, LaColors.perigoFundo),
-                                  borderRadius: BorderRadius.circular(
-                                    AppRadius.control,
-                                  ),
-                                ),
-                                child: Text(
-                                  '$alerts serviço${alerts == 1 ? '' : 's'} no prazo apertado. O laboratório já prioriza. Abra a OS para mandar recado.',
-                                  style: LaType.rotulo.copyWith(
-                                    color: LaColors.adapt(context, LaColors.perigo),
-                                    height: 1.35,
-                                  ),
-                                ),
-                              ),
-                            SizedBox(height: AppSpace.md),
-                            TextField(
-                              controller: search,
-                              onChanged: (_) => setState(() {}),
-                              decoration: InputDecoration(
-                                labelText: 'Buscar OS, pedido ou cliente',
-                                prefixIcon: Icon(Icons.search),
-                              ),
-                            ),
-                            SizedBox(height: AppSpace.sm),
-                            Align(
-                              alignment: Alignment.centerLeft,
-                              child: TextButton(
-                                onPressed:
-                                    filter == SellerFilter.all &&
-                                        search.text.isEmpty
-                                    ? null
-                                    : () => setState(() {
-                                        filter = SellerFilter.all;
-                                        search.clear();
-                                      }),
-                                child: Text('Ver todas'),
-                              ),
-                            ),
-                            if (error != null) LabError(message: error!),
-                          ],
-                        ),
-                      ),
-                    ),
-                    if (visible.isEmpty)
-                      SliverToBoxAdapter(
-                        child: LabEmpty(title: 'Nenhum serviço neste filtro.'),
-                      ),
-                    if (filter != SellerFilter.closed && readyRows.isNotEmpty)
-                      ..._section(
-                        context,
-                        'Prontas para retirar',
-                        readyRows,
-                        LaColors.adapt(context, LaColors.acentoSuave),
-                        hint: sellerStageOf('pronto').tip,
-                      ),
-                    if (filter != SellerFilter.ready &&
-                        filter != SellerFilter.closed)
-                      for (final key in sellerProduction)
-                        if (productionRows.any((row) => sellerStageKey('${row['status']}') == key))
-                          ..._section(
-                            context,
-                            sellerStages.firstWhere((stage) => stage.key == key).label,
-                            productionRows.where((row) => sellerStageKey('${row['status']}') == key).toList(),
-                            null,
-                            hint: sellerStages.firstWhere((stage) => stage.key == key).now,
-                          ),
-                    if (filter != SellerFilter.production &&
-                        filter != SellerFilter.ready &&
-                        filter != SellerFilter.alerts &&
-                        closedRows.isNotEmpty)
-                      ..._section(
-                        context,
-                        'Encerradas',
-                        closedRows.take(40).toList(),
-                        null,
-                      ),
-                    SliverToBoxAdapter(child: SizedBox(height: 32)),
-                  ],
-                ),
-              ),
-      ),
+    if (widget.nav == 0)
+      return SellerReferenceHome(
+        name: widget.name,
+        rows: widget.rows,
+        filter: filter,
+        onFilter: (value) => setState(() => filter = value),
+        onOpen: widget.onOpen,
+        onRefresh: () => widget.onRefresh(),
+        onLogout: widget.onLogout,
+        error: widget.error,
+      );
+    final c = AppColors.of(context);
+    final rows = widget.rows;
+    final visible = sellerPriorityList(
+      rows,
+      widget.nav == 2 ? SellerFilter.all : filter,
+      query,
     );
-  }
-
-  List<Widget> _section(
-    BuildContext context,
-    String title,
-    List<Map<String, dynamic>> items,
-    Color? fill, {
-    String? hint,
-  }) {
-    return [
-      SliverToBoxAdapter(
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            AppSpace.md,
-            AppSpace.md,
-            AppSpace.md,
-            AppSpace.xs,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('$title · ${items.length}', style: Theme.of(context).textTheme.titleMedium),
-              if (hint != null && hint.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Text(hint, style: LaType.apoio.copyWith(color: LaColors.adapt(context, LaColors.regua))),
-                ),
-            ],
-          ),
-        ),
-      ),
-      SliverPadding(
-        padding: EdgeInsets.symmetric(horizontal: AppSpace.md),
-        sliver: SliverList.separated(
-          itemCount: items.length,
-          separatorBuilder: (_, _) => SizedBox(height: 8),
-          itemBuilder: (context, index) => ColoredBox(
-            color: Colors.transparent,
-            child: _SellerOrderCard(row: items[index], fill: fill),
-          ),
-        ),
-      ),
+    final count = [
+      rows.where((r) => isSellerProduction('${r['status']}')).length,
+      rows.where((r) => isSellerReady('${r['status']}')).length,
+      rows.where(sellerNeedsAttention).length,
+      rows.where((r) => isSellerClosed('${r['status']}')).length,
     ];
-  }
-}
-
-class _SummaryChip extends StatelessWidget {
-  const _SummaryChip({
-    required this.label,
-    required this.value,
-    required this.onTap,
-    this.tone = LaColors.grafite,
-    this.selected = false,
-  });
-  final String label;
-  final int value;
-  final VoidCallback onTap;
-  final Color tone;
-  final bool selected;
-
-  @override
-  Widget build(BuildContext context) {
-    final bg = selected ? Theme.of(context).colorScheme.primary : LaColors.surface(context);
-    final fg = selected ? Theme.of(context).colorScheme.onPrimary : LaColors.adapt(context, LaColors.grafite);
-    final number = selected ? Theme.of(context).colorScheme.onPrimary : LaColors.adapt(context, tone);
-    return Expanded(
-      child: Semantics(
-        button: true,
-        selected: selected,
-        label: '$label $value',
-        child: Material(
-          color: bg,
-          borderRadius: LaRadius.rCartao,
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
+    return CustomScrollView(
+      key: PageStorageKey('seller-${widget.nav}'),
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: [
+        SliverToBoxAdapter(
+          child: Center(
             child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: 76),
+              constraints: const BoxConstraints(maxWidth: 760),
               child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 10,
-                ),
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Row(
+                      children: [
+                        const SellerSymbol(
+                          size: 40,
+                          icon: Icons.diamond_outlined,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'LAB GOLD',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 1.6,
+                                  color: c.ink,
+                                ),
+                              ),
+                              Text(
+                                'Seu laboratório, mais perto',
+                                style: TextStyle(fontSize: 11, color: c.muted),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Atualizar serviços',
+                          onPressed: widget.onRefresh,
+                          icon: const Icon(Icons.refresh_rounded),
+                        ),
+                        IconButton(
+                          tooltip: 'Sair da conta',
+                          onPressed: widget.onLogout,
+                          icon: const Icon(Icons.logout_rounded, size: 21),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 26),
                     Text(
-                      '$value',
-                      style: LaType.numeroLista.copyWith(
-                        color: number,
+                      widget.nav == 0
+                          ? 'Olá, ${widget.name.split(' ').first}.'
+                          : widget.nav == 1
+                          ? 'Meus serviços'
+                          : 'Fale com o laboratório',
+                      style: const TextStyle(
                         fontSize: 28,
-                        height: 1,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -1,
+                        height: 1.2,
                       ),
                     ),
+                    const SizedBox(height: 7),
                     Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: LaType.apoio.copyWith(
-                        color: fg,
-                        fontWeight: FontWeight.w600,
+                      widget.nav == 0
+                          ? 'Tudo o que você precisa acompanhar, em um só lugar.'
+                          : widget.nav == 1
+                          ? 'Prazos, etapas e informações dos seus serviços.'
+                          : 'Selecione um serviço para ler respostas ou enviar um recado.',
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.5,
+                        color: c.muted,
                       ),
                     ),
+                    if (widget.updated != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          'Atualizado às ${widget.updated!.hour.toString().padLeft(2, '0')}:${widget.updated!.minute.toString().padLeft(2, '0')} · puxe para atualizar',
+                          style: TextStyle(fontSize: 11, color: c.muted),
+                        ),
+                      ),
+                    if (widget.error != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: LabError(
+                          message:
+                              '${widget.error} Os dados abaixo podem estar desatualizados.',
+                          onRetry: widget.onRefresh,
+                        ),
+                      ),
+                    const SizedBox(height: 22),
+                    if (widget.nav == 0) ...[
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final width = (constraints.maxWidth - 12) / 2;
+                          const labels = [
+                            'Em produção',
+                            'Prontas p/ retirar',
+                            'Precisam de atenção',
+                            'Encerradas',
+                          ];
+                          const filters = [
+                            SellerFilter.production,
+                            SellerFilter.ready,
+                            SellerFilter.alerts,
+                            SellerFilter.closed,
+                          ];
+                          const icons = [
+                            Icons.inventory_2_outlined,
+                            Icons.shopping_bag_outlined,
+                            Icons.error_outline_rounded,
+                            Icons.task_alt_rounded,
+                          ];
+                          return Wrap(
+                            spacing: 12,
+                            runSpacing: 12,
+                            children: [
+                              for (var i = 0; i < 4; i++)
+                                SizedBox(
+                                  width: width,
+                                  child: _SummaryTile(
+                                    label: labels[i],
+                                    value: count[i],
+                                    icon: icons[i],
+                                    selected: filter == filters[i],
+                                    color: i == 1
+                                        ? c.ok
+                                        : i == 2
+                                        ? c.danger
+                                        : c.accent,
+                                    onTap: () =>
+                                        setState(() => filter = filters[i]),
+                                  ),
+                                ),
+                            ],
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 24),
+                    ],
+                    TextField(
+                      onChanged: (value) => setState(() => query = value),
+                      decoration: const InputDecoration(
+                        hintText: 'Buscar OS ou cliente',
+                        prefixIcon: Icon(Icons.search_rounded),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    if (widget.nav != 2)
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            for (final entry in const [
+                              (SellerFilter.all, 'Todos'),
+                              (SellerFilter.production, 'Produção'),
+                              (SellerFilter.ready, 'Prontas'),
+                              (SellerFilter.alerts, 'Atenção'),
+                              (SellerFilter.closed, 'Encerrados'),
+                            ])
+                              Padding(
+                                padding: const EdgeInsets.only(right: 7),
+                                child: ChoiceChip(
+                                  label: Text(entry.$2),
+                                  labelStyle: TextStyle(color: c.ink),
+                                  selected: filter == entry.$1,
+                                  selectedColor: c.glow,
+                                  side: BorderSide(
+                                    color: filter == entry.$1
+                                        ? c.accent
+                                        : c.hairline,
+                                  ),
+                                  showCheckmark: false,
+                                  onSelected: (_) =>
+                                      setState(() => filter = entry.$1),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    const SizedBox(height: 18),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            widget.nav == 2
+                                ? 'Conversas por serviço'
+                                : filter == SellerFilter.alerts
+                                ? 'Atenção aos prazos'
+                                : filter == SellerFilter.ready
+                                ? 'Prontas para retirar'
+                                : 'Seus serviços',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 16,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '${visible.length}',
+                          style: TextStyle(
+                            color: c.muted,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (widget.nav == 0 && filter == SellerFilter.production)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 5),
+                        child: Text(
+                          'Prazos mais próximos aparecem primeiro.',
+                          style: TextStyle(fontSize: 12, color: c.muted),
+                        ),
+                      ),
                   ],
                 ),
               ),
+            ),
+          ),
+        ),
+        if (visible.isEmpty)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.all(32),
+              child: Column(
+                children: [
+                  Icon(Icons.search_off_rounded, color: c.muted, size: 36),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Nenhum serviço por aqui.',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    'Tente outra busca ou escolha outro filtro.',
+                    style: TextStyle(color: c.muted),
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        SliverList.builder(
+          itemCount: visible.length,
+          itemBuilder: (context, index) => Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 760),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+                child: SellerOrderCard(
+                  row: visible[index],
+                  conversation: widget.nav == 2,
+                  onTap: () => widget.onOpen(visible[index], widget.nav == 2),
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SliverToBoxAdapter(child: SizedBox(height: 90)),
+      ],
+    );
+  }
+}
+
+class _SummaryTile extends StatelessWidget {
+  const _SummaryTile({
+    required this.label,
+    required this.value,
+    required this.icon,
+    required this.color,
+    required this.selected,
+    required this.onTap,
+  });
+  final String label;
+  final int value;
+  final IconData icon;
+  final Color color;
+  final bool selected;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: c.paper,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+          side: BorderSide(
+            color: selected ? c.accent : c.hairline,
+            width: selected ? 1.5 : 1,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    SellerSymbol(icon: icon, color: color, size: 34),
+                    const Spacer(),
+                    if (selected)
+                      Icon(
+                        Icons.check_circle_rounded,
+                        size: 16,
+                        color: c.accent,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 13),
+                Text(
+                  '$value',
+                  style: const TextStyle(
+                    fontSize: 32,
+                    fontWeight: FontWeight.w800,
+                    height: 1.1,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: c.muted,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -374,48 +525,99 @@ class _SummaryChip extends StatelessWidget {
   }
 }
 
-class _SellerOrderCard extends StatelessWidget {
-  const _SellerOrderCard({required this.row, this.fill});
+class SellerOrderCard extends StatelessWidget {
+  const SellerOrderCard({
+    super.key,
+    required this.row,
+    required this.onTap,
+    this.conversation = false,
+  });
   final Map<String, dynamic> row;
-  final Color? fill;
-
+  final VoidCallback onTap;
+  final bool conversation;
   @override
   Widget build(BuildContext context) {
+    final c = AppColors.of(context);
     final status = '${row['status']}';
+    final color = sellerNeedsAttention(row)
+        ? c.danger
+        : isSellerReady(status)
+        ? c.ok
+        : c.accent;
     return Material(
-      color: fill ?? LaColors.surface(context),
-      borderRadius: LaRadius.rCartao,
+      color: c.paper,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: c.hairline),
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () => context.push('/portal/os/${row['id']}'),
+        onTap: onTap,
         child: Padding(
-          padding: EdgeInsets.all(LaSpace.interno),
-          child: Column(
+          padding: const EdgeInsets.all(16),
+          child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Text(visibleOrderNumber(row), style: LaType.numeroLista),
-                  SizedBox(width: LaSpace.m),
-                  Expanded(
-                    child: Text(
-                      '${row['client_name'] ?? ''}',
-                      style: LaType.corpoForte,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
+              SellerSymbol(
+                size: 42,
+                icon: conversation
+                    ? Icons.forum_outlined
+                    : isSellerReady(status)
+                    ? Icons.shopping_bag_outlined
+                    : Icons.inventory_2_outlined,
+                color: color,
               ),
-              SizedBox(height: 4),
-              Text(sellerStageOf(status).label, style: LaType.rotulo),
-              SizedBox(height: 6),
-              LaPrazoTag(status: prazoDe(row), texto: prazoCurto(row)),
-              SizedBox(height: 8),
-              LaStageBar(
-                etapaAtual: flowEtapa(status),
-                encerrada: flowEncerrada(status),
-                altura: 5,
+              const SizedBox(width: 13),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      visibleOrderNumber(row),
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: c.accent,
+                        letterSpacing: .4,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${row['client_name'] ?? 'Cliente não informado'}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        height: 1.35,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      sellerStageOf(status).label,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: color,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      conversation
+                          ? 'Abrir conversa do serviço'
+                          : 'Prazo: ${formatWhen(row['due_at'])}',
+                      style: TextStyle(fontSize: 11, color: c.muted),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 18),
+                child: Icon(
+                  Icons.chevron_right_rounded,
+                  size: 20,
+                  color: c.muted,
+                ),
               ),
             ],
           ),
@@ -426,34 +628,48 @@ class _SellerOrderCard extends StatelessWidget {
 }
 
 class PortalOrderScreen extends StatefulWidget {
-  const PortalOrderScreen({super.key, required this.session, required this.id});
+  const PortalOrderScreen({
+    super.key,
+    required this.session,
+    required this.id,
+    this.conversation = false,
+  });
   final Session session;
   final String id;
-
+  final bool conversation;
   @override
   State<PortalOrderScreen> createState() => _PortalOrderScreenState();
 }
 
-class _PortalOrderScreenState extends State<PortalOrderScreen> {
+class _PortalOrderScreenState extends State<PortalOrderScreen>
+    with WidgetsBindingObserver {
   final api = LabApi();
   final message = TextEditingController();
   Map<String, dynamic>? detail;
   String? error;
-  bool pending = false;
-
+  bool pending = false, loading = false;
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     load();
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) load();
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     message.dispose();
     super.dispose();
   }
 
   Future<void> load() async {
+    if (loading) return;
+    loading = true;
     try {
       final next = await api.portalOrderDetail(
         widget.session.portalToken!,
@@ -467,23 +683,34 @@ class _PortalOrderScreenState extends State<PortalOrderScreen> {
         });
     } catch (e) {
       if (mounted) setState(() => error = friendlyError(e));
+    } finally {
+      loading = false;
     }
   }
 
   Future<void> send() async {
-    if (message.text.trim().length < 5) {
-      setState(() => error = 'Escreva um recado com pelo menos 5 letras.');
+    if (pending) return;
+    final body = message.text.trim();
+    if (body.length < 5 || body.length > 800) {
+      setState(() => error = 'Escreva de 5 a 800 caracteres.');
       return;
     }
-    setState(() => pending = true);
+    setState(() {
+      pending = true;
+      error = null;
+    });
     try {
       await api.portalSendMessage(
         widget.session.portalToken!,
         widget.session.deviceHash,
         widget.id,
-        message.text.trim(),
+        body,
       );
+      if (!mounted) return;
       message.clear();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Recado enviado ao laboratório.')),
+      );
       await load();
     } catch (e) {
       if (mounted) setState(() => error = friendlyError(e));
@@ -493,94 +720,442 @@ class _PortalOrderScreenState extends State<PortalOrderScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final row = detail;
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      appBar: AppBar(title: Text(row == null ? 'OS' : visibleOrderNumber(row))),
-      body: LensSafeBody(
-        child: row == null
+  Widget build(BuildContext context) => Theme(
+    data: SellerDesign.theme(Theme.of(context)),
+    child: Builder(
+      builder: (context) => Scaffold(
+        appBar: AppBar(
+          title: Text(
+            detail == null ? 'Serviço' : visibleOrderNumber(detail!),
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+          ),
+          actions: [
+            IconButton(
+              tooltip: 'Atualizar serviço',
+              onPressed: load,
+              icon: const Icon(Icons.refresh_rounded),
+            ),
+          ],
+        ),
+        body: detail == null
             ? Center(
                 child: error == null
-                    ? CircularProgressIndicator()
+                    ? const CircularProgressIndicator()
                     : LabError(message: error!, onRetry: load),
               )
-            : ListView(
-                padding: EdgeInsets.all(AppSpace.md),
-                children: [
-                  if (error != null) LabError(message: error!),
-                  Container(
-                    padding: EdgeInsets.all(AppSpace.md),
-                    decoration: BoxDecoration(
-                      color: LaColors.surface(context),
-                      borderRadius: LaRadius.rCartao,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${row['client_name']}',
-                          style: LaType.corpoForte.copyWith(fontSize: 22),
-                        ),
-                        SizedBox(height: 6),
-                        Text(
-                          statusLabel['${row['status']}'] ?? '${row['status']}',
-                          style: LaType.rotulo,
-                        ),
-                        SizedBox(height: 8),
-                        LaStageBar(
-                          etapaAtual: flowEtapa('${row['status']}'),
-                          encerrada: flowEncerrada('${row['status']}'),
-                          altura: 5,
-                        ),
-                        SizedBox(height: 8),
-                        LaPrazoTag(
-                          status: prazoDe(row),
-                          texto: prazoCurto(row),
-                        ),
-                        Text('Loja: ${row['store_name'] ?? '—'}'),
-                        Text('Prazo ${formatWhen(row['due_at'])}'),
-                        if (row['service_description'] != null)
-                          Padding(
-                            padding: EdgeInsets.only(top: 8),
-                            child: Text('${row['service_description']}'),
-                          ),
-                      ],
-                    ),
-                  ),
-                  SizedBox(height: AppSpace.lg),
-                  Text(
-                    'Recado para o laboratório',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  SizedBox(height: AppSpace.sm),
-                  TextField(
-                    controller: message,
-                    maxLines: 3,
-                    decoration: InputDecoration(labelText: 'Mensagem'),
-                  ),
-                  SizedBox(height: AppSpace.sm),
-                  FilledButton(
-                    onPressed: pending ? null : send,
-                    child: Text(pending ? 'Enviando...' : 'Enviar recado'),
-                  ),
-                  SizedBox(height: AppSpace.lg),
-                  Text(
-                    'Histórico',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  for (final item in List<Map<String, dynamic>>.from(
-                    row['history'] as List? ?? [],
-                  ))
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
-                        '${statusLabel[item['to_status']] ?? item['to_status']}',
+            : RefreshIndicator(
+                onRefresh: load,
+                child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 110),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 720),
+                      child: SellerOrderContent(
+                        row: detail!,
+                        message: message,
+                        pending: pending,
+                        error: error,
+                        onSend: send,
+                        conversation: widget.conversation,
                       ),
-                      subtitle: Text(formatWhen(item['created_at'])),
+                    ),
+                  ),
+                ),
+              ),
+      ),
+    ),
+  );
+}
+
+class SellerOrderContent extends StatelessWidget {
+  const SellerOrderContent({
+    super.key,
+    required this.row,
+    required this.message,
+    required this.pending,
+    required this.onSend,
+    this.error,
+    this.conversation = false,
+  });
+  final Map<String, dynamic> row;
+  final TextEditingController message;
+  final bool pending, conversation;
+  final String? error;
+  final VoidCallback onSend;
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    final messages = sellerMessageList(row);
+    final history = [
+      for (final item in row['history'] as List? ?? [])
+        if (item is Map) Map<String, dynamic>.from(item),
+    ];
+    final lens = row['lens_spec'] is Map
+        ? Map<String, dynamic>.from(row['lens_spec'])
+        : <String, dynamic>{};
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (error != null) LabError(message: error!),
+        Text(
+          '${row['client_name'] ?? 'Cliente não informado'}',
+          style: const TextStyle(
+            fontSize: 27,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -.7,
+            height: 1.2,
+          ),
+        ),
+        const SizedBox(height: 7),
+        Text(
+          '${row['store_name'] ?? 'Loja não informada'} · ${row['seller_name'] ?? 'Seu serviço'}',
+          style: TextStyle(fontSize: 12, color: c.muted),
+        ),
+        const SizedBox(height: 20),
+        SellerTrackingHero(row: row),
+        const SizedBox(height: 20),
+        SellerAccordion(
+          title: 'Conversa com o laboratório',
+          icon: Icons.forum_outlined,
+          subtitle: messages.isEmpty
+              ? 'Envie um recado sobre este serviço'
+              : '${messages.length} recado${messages.length == 1 ? '' : 's'} · toque para ler',
+          initiallyExpanded: conversation,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Divider(height: 1),
+              const SizedBox(height: 16),
+              if (messages.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 14),
+                  child: Text(
+                    'Ainda não há recados neste serviço.',
+                    style: TextStyle(color: c.muted, fontSize: 12),
+                  ),
+                ),
+              for (final item in messages) ...[
+                _ChatBubble(
+                  label: '${item['sender_label'] ?? 'Colaborador'}',
+                  body: '${item['body'] ?? ''}',
+                  date: formatWhen(item['created_at']),
+                  lab: false,
+                ),
+                if (sellerValue(item['reply_body']) != null)
+                  _ChatBubble(
+                    label: 'Laboratório',
+                    body: '${item['reply_body']}',
+                    date: formatWhen(item['replied_at']),
+                    lab: true,
+                  )
+                else
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 14),
+                    child: Text(
+                      item['status'] == 'resolvido'
+                          ? 'Conversa encerrada'
+                          : 'Aguardando resposta do laboratório',
+                      style: TextStyle(fontSize: 11, color: c.muted),
+                    ),
+                  ),
+              ],
+              const SizedBox(height: 8),
+              Text(
+                'Recado rápido',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: c.muted,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final text in const [
+                    'Qual a previsão deste serviço?',
+                    'Cliente aguarda retorno hoje.',
+                    'Cliente vai trazer a armação.',
+                  ])
+                    ActionChip(
+                      label: Text(text, style: const TextStyle(fontSize: 11)),
+                      onPressed: pending
+                          ? null
+                          : () {
+                              message.text = text;
+                              message.selection = TextSelection.collapsed(
+                                offset: text.length,
+                              );
+                            },
                     ),
                 ],
               ),
+              const SizedBox(height: 12),
+              TextField(
+                key: const PageStorageKey('seller-message-editor'),
+                controller: message,
+                minLines: 2,
+                maxLines: 5,
+                maxLength: 800,
+                enabled: !pending,
+                decoration: const InputDecoration(
+                  labelText: 'Seu recado',
+                  hintText: 'O que o laboratório precisa saber?',
+                ),
+              ),
+              const SizedBox(height: 8),
+              FilledButton.icon(
+                onPressed: pending ? null : onSend,
+                icon: Icon(
+                  pending ? Icons.hourglass_top_rounded : Icons.send_rounded,
+                  size: 18,
+                ),
+                label: Text(pending ? 'Enviando…' : 'Enviar ao laboratório'),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        SellerAccordion(
+          title: 'Lentes e armação',
+          icon: Icons.remove_red_eye_outlined,
+          subtitle: 'Descrição e informações cadastradas',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (sellerValue(row['service_description']) != null)
+                Text(
+                  '${row['service_description']}',
+                  style: const TextStyle(fontSize: 13, height: 1.6),
+                )
+              else
+                Text(
+                  'Descrição ainda não informada.',
+                  style: TextStyle(color: c.muted, fontSize: 13),
+                ),
+              if (sellerValue(row['laboratory_name']) != null)
+                _InfoLine(
+                  label: 'Laboratório externo',
+                  value: '${row['laboratory_name']}',
+                ),
+              if (sellerValue(row['lens_supplier_ref']) != null)
+                _InfoLine(
+                  label: 'Pedido no laboratório',
+                  value: '${row['lens_supplier_ref']}',
+                ),
+              if (sellerValue(lens['frame']) != null)
+                _InfoLine(label: 'Armação', value: '${lens['frame']}'),
+              if (lens.keys.any(
+                (k) => ['od_sphere', 'oe_sphere', 'addition'].contains(k),
+              )) ...[
+                const SizedBox(height: 16),
+                const Text(
+                  'Receita cadastrada',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                ),
+                const SizedBox(height: 10),
+                for (final eye in const [
+                  ('od', 'Olho direito'),
+                  ('oe', 'Olho esquerdo'),
+                ])
+                  _InfoLine(
+                    label: eye.$2,
+                    value:
+                        'Esf. ${sellerValue(lens['${eye.$1}_sphere']) ?? '—'} · Cil. ${sellerValue(lens['${eye.$1}_cylinder']) ?? '—'} · Eixo ${sellerValue(lens['${eye.$1}_axis']) ?? '—'}',
+                  ),
+                if (sellerValue(lens['addition']) != null)
+                  _InfoLine(label: 'Adição', value: '${lens['addition']}'),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        SellerAccordion(
+          title: 'Datas e movimentações',
+          icon: Icons.route_outlined,
+          subtitle: 'Histórico real do acompanhamento',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _InfoLine(
+                label: 'Entrada no laboratório',
+                value: formatWhen(row['entered_at']),
+              ),
+              _InfoLine(
+                label: 'Prazo do cliente',
+                value: formatWhen(row['due_at']),
+              ),
+              _InfoLine(
+                label: 'Previsão das lentes',
+                value: sellerValue(row['lens_expected_at']) == null
+                    ? 'Não informada'
+                    : formatWhen(row['lens_expected_at']),
+              ),
+              if (sellerValue(row['lens_ordered_at']) != null)
+                _InfoLine(
+                  label: 'Pedido das lentes',
+                  value: formatWhen(row['lens_ordered_at']),
+                ),
+              if (sellerValue(row['lens_arrived_at']) != null)
+                _InfoLine(
+                  label: 'Lentes recebidas',
+                  value: formatWhen(row['lens_arrived_at']),
+                ),
+              const SizedBox(height: 16),
+              if (history.isEmpty)
+                Text(
+                  'Sem movimentações registradas.',
+                  style: TextStyle(color: c.muted, fontSize: 12),
+                ),
+              for (final item in history.reversed)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Icon(Icons.circle, size: 8, color: c.accent),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              statusLabel['${item['to_status']}'] ??
+                                  'Atualização do serviço',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              formatWhen(item['created_at']),
+                              style: TextStyle(fontSize: 11, color: c.muted),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class SellerJourney extends StatelessWidget {
+  const SellerJourney({super.key, required this.status});
+  final String status;
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    final step = sellerJourneyStep(status);
+    return Semantics(
+      label: 'Etapa atual: ${sellerStageOf(status).label}',
+      child: Column(
+        children: [
+          Row(
+            children: [
+              for (var i = 0; i < 4; i++)
+                Expanded(
+                  child: Container(
+                    height: 5,
+                    margin: EdgeInsets.only(right: i == 3 ? 0 : 5),
+                    decoration: BoxDecoration(
+                      color: i <= step
+                          ? (status == 'pronto' || status == 'entregue'
+                                ? c.ok
+                                : c.accent)
+                          : c.hairline,
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 9),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('Lentes', style: TextStyle(fontSize: 10, color: c.muted)),
+              Text('Montagem', style: TextStyle(fontSize: 10, color: c.muted)),
+              Text('Entrega', style: TextStyle(fontSize: 10, color: c.muted)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _InfoLine extends StatelessWidget {
+  const _InfoLine({required this.label, required this.value});
+  final String label, value;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: TextStyle(fontSize: 11, color: AppColors.of(context).muted),
+        ),
+        const SizedBox(height: 3),
+        Text(value, style: const TextStyle(fontSize: 13, height: 1.5)),
+      ],
+    ),
+  );
+}
+
+class _ChatBubble extends StatelessWidget {
+  const _ChatBubble({
+    required this.label,
+    required this.body,
+    required this.date,
+    required this.lab,
+  });
+  final String label, body, date;
+  final bool lab;
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    return Container(
+      width: double.infinity,
+      margin: EdgeInsets.only(
+        bottom: 10,
+        left: lab ? 0 : 14,
+        right: lab ? 14 : 0,
+      ),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: lab ? c.glow : c.canvas,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              color: c.accent,
+            ),
+          ),
+          const SizedBox(height: 7),
+          Text(body, style: TextStyle(fontSize: 13, color: c.ink, height: 1.5)),
+          const SizedBox(height: 7),
+          Text(date, style: TextStyle(fontSize: 10, color: c.muted)),
+        ],
       ),
     );
   }

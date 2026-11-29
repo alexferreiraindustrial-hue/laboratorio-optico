@@ -55,18 +55,36 @@ begin
       where h.order_id = v_order.id
     ), '[]'::jsonb),
     'messages', coalesce((
-      select jsonb_agg(jsonb_build_object(
-        'id', m.id,
-        'sender_kind', m.sender_kind,
-        'sender_label', m.sender_label,
-        'body', m.body,
-        'status', m.status,
-        'created_at', m.created_at,
-        'reply_body', m.reply_body,
-        'replied_at', m.replied_at
-      ) order by m.created_at)
-      from public.order_messages m
-      where m.order_id = v_order.id
+      select jsonb_agg(item order by created_at)
+      from (
+        select jsonb_build_object(
+          'id', m.id,
+          'sender_kind', m.sender_kind,
+          'sender_label', m.sender_label,
+          'body', m.body,
+          'status', m.status,
+          'created_at', m.created_at,
+          'reply_body', m.reply_body,
+          'replied_at', m.replied_at
+        ) as item,
+        m.created_at
+        from public.order_messages m
+        where m.order_id = v_order.id
+        union all
+        select jsonb_build_object(
+          'id', c.id,
+          'sender_kind', c.author_kind,
+          'sender_label', c.author_label,
+          'body', coalesce(nullif(btrim(c.body), ''), 'Áudio'),
+          'status', 'chat',
+          'created_at', c.created_at,
+          'reply_body', null,
+          'replied_at', null
+        ),
+        c.created_at
+        from public.order_chat_messages c
+        where c.order_id = v_order.id
+      ) thread
     ), '[]'::jsonb)
   );
 end;

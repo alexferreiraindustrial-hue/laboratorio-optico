@@ -10,6 +10,7 @@ beforeEach(async()=>{
  create table sellers(id uuid,name text);create table stores(id uuid,trade_name text);create table laboratories(id uuid,name text);
  create table service_orders(id uuid primary key,number text,client_name text,external_order_id text,seller_id uuid,store_id uuid,laboratory_id uuid,entered_at timestamptz,due_at timestamptz,status text,service_description text,priority text,lens_supplier_ref text,lens_expected_at timestamptz,lens_arrived_at timestamptz,frame_state text,lens_spec jsonb,audit_off_at timestamptz);
  create table order_status_history(order_id uuid,from_status text,to_status text,created_at timestamptz);
+ create table order_chat_messages(id uuid,order_id uuid,author_kind text,author_label text,body text,created_at timestamptz);
  create table order_messages(id uuid,order_id uuid,sender_kind text,sender_label text,body text,status text,created_at timestamptz,reply_body text,replied_at timestamptz);
  create function portal_credential(text,text) returns portal_credentials language plpgsql as $$begin if $1<>'authorized' then raise exception 'Acesso inválido';end if;return row(1)::portal_credentials;end;$$;
  create function portal_can_see(portal_credentials,service_orders) returns boolean language sql as $$select $2.id='${owned}'::uuid$$;
@@ -28,7 +29,8 @@ it('expõe previsão opcional e receita por lista permitida sem valores extras',
 });
 it('mantém respostas e histórico e reaplica sem alterar nenhuma OS',async()=>{
  await db.exec(`insert into order_messages(order_id,sender_label,body,reply_body,status) values('${owned}','Ana','Confirmar prazo','Previsão registrada','respondido')`);
+ await db.exec(`insert into order_chat_messages(order_id,author_kind,author_label,body,created_at) values('${owned}','lab','Laboratório','Resposta do chat','2026-11-29T12:00:00Z')`);
  const before=(await db.query('select to_jsonb(o) row from service_orders o order by id')).rows;
  await db.exec(migration);expect((await db.query('select to_jsonb(o) row from service_orders o order by id')).rows).toEqual(before);
- const data=await detail();expect((data.messages as {reply_body:string}[])[0].reply_body).toBe('Previsão registrada');
+ const data=await detail();expect((data.messages as {reply_body:string}[]).some(m=>m.reply_body==='Previsão registrada')).toBe(true);expect((data.messages as {body:string}[]).some(m=>m.body==='Resposta do chat')).toBe(true);
 });

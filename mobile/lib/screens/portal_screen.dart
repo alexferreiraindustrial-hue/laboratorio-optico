@@ -840,7 +840,7 @@ class SellerOrderContent extends StatelessWidget {
                   label: '${item['sender_label'] ?? 'Colaborador'}',
                   body: '${item['body'] ?? ''}',
                   date: formatWhen(item['created_at']),
-                  lab: false,
+                  lab: item['sender_kind'] == 'lab',
                 ),
                 if (sellerValue(item['reply_body']) != null)
                   _ChatBubble(
@@ -849,7 +849,7 @@ class SellerOrderContent extends StatelessWidget {
                     date: formatWhen(item['replied_at']),
                     lab: true,
                   )
-                else
+                else if (item['status'] != 'chat')
                   Padding(
                     padding: const EdgeInsets.only(bottom: 14),
                     child: Text(

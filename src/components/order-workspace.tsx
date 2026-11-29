@@ -159,7 +159,7 @@ export function OrderWorkspace({
 
         {can(role,"orders.write") && <Panel className="p-4"><OrderLaboratory orderId={order.id}/></Panel>}
         <ForecastPanel order={order} steps={steps} seller={seller} messages={messages} role={role} />
-        {supplierOrder&&<SupplierOrderPanel orderId={order.id} supplierRef={order.lens_supplier_ref??null} laboratory={{id:order.laboratory_id,code:order.laboratory_code,name:order.laboratory_name}} data={supplierOrder} editable={can(role,"orders.write")}/>}
+        {supplierOrder&&<SupplierOrderPanel orderId={order.id} orderNumber={visibleOrderNumber(order)} supplierRef={order.lens_supplier_ref??null} laboratory={{id:order.laboratory_id,code:order.laboratory_code,name:order.laboratory_name}} data={supplierOrder} editable={can(role,"orders.write")}/>}
 
         <div id="fotos" className="scroll-mt-24"><AttachmentBox
           title="Fotos do serviço"

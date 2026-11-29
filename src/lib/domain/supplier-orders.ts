@@ -1,5 +1,6 @@
 import {z} from "zod";
 import {PENDING_LABORATORY_CODE, INTERNAL_ASSEMBLY_CODE, INTERNAL_MAINTENANCE_CODE} from "./laboratories";
+import {AUTO_NUMBER,visibleOrderNumber} from "./orders";
 
 export const ESSILOR_PROVIDER = "essilor-grown" as const;
 export const SUPPLIER_READ_LIMIT = 500;
@@ -77,14 +78,23 @@ export function normalizeSupplierReport(input:unknown, expected:{queryRef:string
 export type SupplierSnapshotRecord={id:string;order_id:string;collected_at:string;received_at:string;data:SupplierSnapshot};
 export type SupplierOrderData={available:boolean;error?:string;snapshots:SupplierSnapshotRecord[]};
 
-export type SupplierCandidate={id:string;number:string;store_id?:string|null;store_name:string|null;laboratory_id?:string|null;laboratory_code?:string|null;laboratory_name:string;lens_supplier_ref:string|null;lens_arrived_at?:string|null};
+export type SupplierCandidate={id:string;number:string;external_order_id?:string|null;store_id?:string|null;store_name:string|null;laboratory_id?:string|null;laboratory_code?:string|null;laboratory_name:string;lens_supplier_ref:string|null;lens_arrived_at?:string|null};
+/** Confirmed by the operator: a real company OS is the supplier purchase order fallback.
+ * Generated service IDs never authorize a supplier lookup, even with a supplier reference. */
+export function supplierReference(row:{number:string;external_order_id?:string|null;lens_supplier_ref?:string|null}){
+  const orderNumber=visibleOrderNumber(row).trim();
+  const hasOrderNumber=Boolean(orderNumber)&&!AUTO_NUMBER.test(orderNumber.toUpperCase());
+  if(!hasOrderNumber)return {hasOrderNumber:false,orderNumber,queryRef:null,source:null};
+  const explicit=row.lens_supplier_ref?.trim();
+  return {hasOrderNumber:true,orderNumber,queryRef:normalizePurchaseOrder(explicit||orderNumber),source:explicit?"supplier_ref" as const:"os_number" as const};
+}
 export function candidateRouting(row:SupplierCandidate){return supplierRouting({id:row.laboratory_id,code:row.laboratory_code,name:row.laboratory_name});}
 export const candidateStoreKey=(row:SupplierCandidate)=>row.store_id??"sem_loja";
 export function createSupplierManifest(rows:SupplierCandidate[],input:{account:string;storeKey:string}){
   if(!input.account.trim()||!input.storeKey)throw new Error("Selecione a loja e confirme a conta no portal Essilor.");
   const candidates=rows.filter(row=>candidateStoreKey(row)===input.storeKey&&!row.lens_arrived_at&&["essilor","essilor_provisorio"].includes(candidateRouting(row)));
-  const withRef=candidates.filter(row=>row.lens_supplier_ref?.trim());
-  const ready=withRef.filter(row=>/^\d{1,20}$/.test(normalizePurchaseOrder(row.lens_supplier_ref!)));
-  if(!ready.length)throw new Error("Nenhuma ordem de compra numérica válida neste filtro. Informe o número do fornecedor na OS.");
-  return {version:1,provider:ESSILOR_PROVIDER,created_at:new Date().toISOString(),supplier_account:input.account.trim(),orders:ready.map(row=>({order_id:row.id,query_ref:normalizePurchaseOrder(row.lens_supplier_ref!),routing:candidateRouting(row)})),missing_reference:candidates.length-withRef.length,unsupported_reference:withRef.length-ready.length};
+  const withOS=candidates.map(row=>({row,ref:supplierReference(row)})).filter(item=>item.ref.hasOrderNumber);
+  const ready=withOS.filter(item=>/^\d{1,20}$/.test(item.ref.queryRef??""));
+  if(!ready.length)throw new Error("Nenhum serviço com OS e referência numérica válida neste filtro. Serviços sem OS não são pesquisados.");
+  return {version:2,provider:ESSILOR_PROVIDER,created_at:new Date().toISOString(),supplier_account:input.account.trim(),orders:ready.map(({row,ref})=>({order_id:row.id,order_number:ref.orderNumber,query_ref:ref.queryRef!,reference_source:ref.source!,routing:candidateRouting(row)})),without_os:candidates.length-withOS.length,using_os:ready.filter(item=>item.ref.source==="os_number").length,unsupported_reference:withOS.length-ready.length};
 }

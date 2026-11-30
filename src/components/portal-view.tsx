@@ -281,6 +281,17 @@ function MiniJourney({ status }: { status: string }) {
   );
 }
 
+/** Frente do cartão: prazo do cliente, previsão do laboratório (ou chegada da lente) e pedido no laboratório. */
+function frontFacts(order: { status: string; due_at: string | null; lens_arrived_at?: string | null; lens_expected_at?: string | null; supplier_ref?: string | null }) {
+  const open = !["entregue", "cancelado"].includes(order.status);
+  const day = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" }) : "—");
+  const facts: [string, string][] = [["Prazo cliente", day(order.due_at)]];
+  if (open && order.lens_arrived_at) facts.push(["Lente chegou", day(order.lens_arrived_at)]);
+  else if (open && order.status === "aguardando_lentes") facts.push(["Previsão lab", order.lens_expected_at ? day(order.lens_expected_at) : "sem data"]);
+  if (order.supplier_ref) facts.push(["Pedido lab", order.supplier_ref]);
+  return facts;
+}
+
 function OrderCard({ order, forecast, href, muted }: { order: PortalOrderRow; forecast: Forecast; href: string; muted?: boolean }) {
   const line = forecastLine(order, forecast);
   const LineIcon = line.icon;
@@ -304,6 +315,11 @@ function OrderCard({ order, forecast, href, muted }: { order: PortalOrderRow; fo
         <LensGauge value={forecast.progress} risk={forecast.risk} size={58} />
       </div>
       <MiniJourney status={order.status} />
+      <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+        {frontFacts(order).map(([label, value]) => (
+          <div key={label} className="flex gap-1"><dt className="text-[var(--muted)]">{label}</dt><dd className="font-semibold text-[var(--ink)]">{value}</dd></div>
+        ))}
+      </dl>
       {order.frame_state === "vta" && !["pronto", "entregue", "cancelado"].includes(order.status) ? (
         <span className="w-fit rounded-full bg-[#b7791f] px-2.5 py-1 text-xs font-bold text-white">{order.lens_arrived_at ? "Lente chegou · trazer armação" : "Cliente vai trazer a armação"}</span>
       ) : null}
@@ -456,7 +472,9 @@ function SupplierBox({ detail }: { detail: PortalDetail }) {
   const supplier = detail.supplier ?? null;
   const rows: [string, string | null | undefined][] = [
     ["Laboratório", detail.laboratory_name],
-    ["Pedido no laboratório", detail.lens_supplier_ref],
+    ["Pedido no laboratório", detail.lens_supplier_ref || supplier?.order_ref],
+    ["Previsão do laboratório", detail.lens_expected_at ? formatDateTime(detail.lens_expected_at) : null],
+    ["Envio", supplier?.shipment_number],
     ["Etapa no laboratório", supplier?.last_stage],
     ["Data do pedido", supplier?.ordered_at],
     ["Previsão de entrega", supplier?.expected_delivery],

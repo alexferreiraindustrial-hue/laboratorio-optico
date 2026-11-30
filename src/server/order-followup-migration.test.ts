@@ -30,12 +30,13 @@ beforeAll(async () => {
     create table order_messages(id uuid, order_id uuid, sender_kind text, sender_label text, body text, status text, created_at timestamptz, reply_body text, replied_at timestamptz);
     create table order_chat_messages(id uuid, order_id uuid, author_kind text, author_label text, body text, created_at timestamptz);
     create table supplier_order_snapshots(order_id uuid, provider text, collected_at timestamptz, data jsonb);
-    insert into supplier_order_snapshots values('${order}','essilor-grown',now(),'{"last_stage":"Expedido","account":"x","history":[{"local":"Fábrica","description":"Surfaçagem"},{"local":"Expedição","description":"Despachado"}],"products":[{"description":"Varilux"}]}');
+    insert into supplier_order_snapshots values('${order}','essilor-grown',now(),'{"last_stage":"Expedido","account":"x","history":[{"local":"Fábrica","description":"Surfaçagem"},{"local":"Expedição","description":"Despachado"}],"products":[{"description":"Varilux"}],"supplier_id":"24474427","shipment_number":"3519007"}');
     create table portal_credentials(id uuid, subject_type text);
     create function public.portal_credential(p_token text, p_ip_hash text) returns portal_credentials language sql as $$select null::portal_credentials$$;
     create function public.portal_can_see(c portal_credentials, o service_orders) returns boolean language sql as $$select true$$;
   `);
   await db.exec(readFileSync("supabase/migrations/20261129180000_order_followup_tag.sql", "utf8"));
+  await db.exec(readFileSync("supabase/migrations/20261130180000_seller_supplier_front.sql", "utf8"));
 }, 30000);
 afterAll(async () => { await db?.close(); });
 
@@ -57,6 +58,9 @@ it("marca e tira a OS do acompanhamento guardando o histórico, sem mudar o stat
   const list = (await db.query<{ t: Record<string, any> }>("select portal_orders_tracking('t','i',array[$1]::uuid[]) t", [order])).rows;
   expect(list[0].t.followup_reason).toBe("ar_craquelado");
   expect(list[0].t.hidden).toBe(false);
+  expect(list[0].t.supplier_ref).toBe("24474427");
+  expect(detail.supplier.order_ref).toBe("24474427");
+  expect(detail.supplier.shipment_number).toBe("3519007");
 
   await db.query("select clear_order_followup($1,null)", [order]);
   const cleared = (await db.query<Record<string, unknown>>("select status, followup_reason from service_orders where id=$1", [order])).rows[0];

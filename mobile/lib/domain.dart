@@ -373,6 +373,36 @@ String stockTone(int quantity, int minQty, int? idealQty) {
   return 'verde';
 }
 
+/// Data curta "dd/mm" para os cartões.
+String formatDay(Object? iso) {
+  final date = DateTime.tryParse('${iso ?? ''}')?.toLocal();
+  if (date == null) return '—';
+  return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}';
+}
+
+/// Número do pedido no laboratório externo (robô do fornecedor ou digitado).
+String? sellerSupplierRef(Map<String, dynamic> row) {
+  final direct = sellerValueOf(row['supplier_ref']) ?? sellerValueOf(row['lens_supplier_ref']);
+  if (direct != null) return direct;
+  final supplier = row['supplier'];
+  return supplier is Map ? sellerValueOf(supplier['order_ref']) : null;
+}
+
+/// Linha da frente do cartão: prazo do cliente, previsão do laboratório
+/// (ou chegada da lente) e o número do pedido no laboratório.
+List<(String, String)> sellerFrontFacts(Map<String, dynamic> row) {
+  final status = '${row['status']}';
+  final open = !isSellerClosed(status);
+  return [
+    ('Prazo cliente', formatDay(row['due_at'])),
+    if (open && sellerValueOf(row['lens_arrived_at']) != null)
+      ('Lente chegou', formatDay(row['lens_arrived_at']))
+    else if (open && status == 'aguardando_lentes')
+      ('Previsão lab', sellerValueOf(row['lens_expected_at']) == null ? 'sem data' : formatDay(row['lens_expected_at'])),
+    if (sellerSupplierRef(row) != null) ('Pedido lab', sellerSupplierRef(row)!),
+  ];
+}
+
 String formatWhen(Object? iso) {
   if (iso == null) return '—';
   final date = DateTime.tryParse('$iso')?.toLocal();

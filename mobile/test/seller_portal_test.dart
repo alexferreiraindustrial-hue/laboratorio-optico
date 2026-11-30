@@ -207,6 +207,23 @@ void main() {
     expect(sellerNeedsFrame({...row, 'lens_arrived_at': null}), isTrue);
     expect(sellerNeedsFrame({...row, 'frame_state': 'present'}), isFalse);
   });
+  test('frente do cartão: prazo do cliente, previsão do lab e pedido', () {
+    final row = <String, dynamic>{
+      'status': 'aguardando_lentes',
+      'due_at': '2026-12-11T12:00:00Z',
+      'lens_expected_at': '2026-12-04T12:00:00Z',
+      'supplier_ref': '24474427',
+    };
+    expect(sellerFrontFacts(row), [
+      ('Prazo cliente', '11/12'),
+      ('Previsão lab', '04/12'),
+      ('Pedido lab', '24474427'),
+    ]);
+    expect(
+      sellerFrontFacts({...row, 'lens_arrived_at': '2026-12-02T12:00:00Z'})[1],
+      ('Lente chegou', '02/12'),
+    );
+  });
   for (final dark in [false, true]) {
     test('contraste AA no acompanhamento ${dark ? 'escuro' : 'claro'}', () {
       final theme = SellerDesign.theme(labTheme(dark: dark));

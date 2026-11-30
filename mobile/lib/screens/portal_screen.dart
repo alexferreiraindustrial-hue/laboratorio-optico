@@ -607,12 +607,13 @@ class SellerOrderCard extends StatelessWidget {
                       SellerFrameTag(row: row, compact: true),
                     ],
                     const SizedBox(height: 5),
-                    Text(
-                      conversation
-                          ? 'Abrir conversa do serviço'
-                          : 'Prazo: ${formatWhen(row['due_at'])}',
-                      style: TextStyle(fontSize: 11, color: c.muted),
-                    ),
+                    if (conversation)
+                      Text(
+                        'Abrir conversa do serviço',
+                        style: TextStyle(fontSize: 11, color: c.muted),
+                      )
+                    else
+                      SellerFrontFacts(row: row),
                   ],
                 ),
               ),
@@ -1288,11 +1289,13 @@ class SellerSupplierInfo extends StatelessWidget {
       children: [
         if (sellerValueOf(row['laboratory_name']) != null)
           _InfoLine(label: 'Laboratório', value: '${row['laboratory_name']}'),
-        if (sellerValueOf(row['lens_supplier_ref']) != null)
+        if (sellerSupplierRef({...row, 'supplier': supplier}) != null)
           _InfoLine(
             label: 'Pedido no laboratório',
-            value: '${row['lens_supplier_ref']}',
+            value: sellerSupplierRef({...row, 'supplier': supplier})!,
           ),
+        if (row['lens_expected_at'] != null)
+          _InfoLine(label: 'Previsão do laboratório', value: formatWhen(row['lens_expected_at'])),
         if (supplier.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 10),
@@ -1308,6 +1311,7 @@ class SellerSupplierInfo extends StatelessWidget {
             ('Previsão de entrega', supplier['expected_delivery']),
             ('Enviado', supplier['dispatched_at']),
             ('Faturado', supplier['invoiced_at']),
+            ('Envio', supplier['shipment_number']),
             ('Observação', supplier['observation']),
           ])
             if (sellerValueOf(item.$2) != null)

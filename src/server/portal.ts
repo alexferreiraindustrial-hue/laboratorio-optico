@@ -16,6 +16,8 @@ export type PortalOrder = {
   priority?: string | null;
   frame_state?: string | null;
   lens_arrived_at?: string | null;
+  lens_expected_at?: string | null;
+  supplier_ref?: string | null;
   medical_review_required?: boolean | null;
   medical_review_approved_at?: string | null;
   assistance_kind?: string | null;
@@ -26,6 +28,8 @@ export type PortalOrder = {
 
 export type PortalSupplier = {
   provider?: string;
+  order_ref?: string;
+  shipment_number?: string;
   collected_at?: string;
   last_stage?: string;
   ordered_at?: string;
@@ -51,6 +55,7 @@ export type PortalDetail = {
   late: boolean;
   laboratory_name?: string | null;
   lens_supplier_ref?: string | null;
+  lens_expected_at?: string | null;
   frame_state?: string | null;
   lens_arrived_at?: string | null;
   medical_review_required?: boolean | null;

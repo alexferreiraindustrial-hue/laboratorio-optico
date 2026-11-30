@@ -352,10 +352,8 @@ class SellerReferenceHome extends StatelessWidget {
                                       'Cliente',
                                       '${featured['client_name'] ?? 'Não informado'}',
                                     ),
-                                    _Meta(
-                                      'Prazo',
-                                      formatWhen(featured['due_at']),
-                                    ),
+                                    for (final f in sellerFrontFacts(featured))
+                                      _Meta(f.$1, f.$2),
                                   ],
                                 ),
                               ],
@@ -426,7 +424,7 @@ class SellerReferenceHome extends StatelessWidget {
                                           ),
                                           const SizedBox(height: 5),
                                           Text(
-                                            '${visibleOrderNumber(row)} · ${formatWhen(row['due_at'])}',
+                                            'OS ${visibleOrderNumber(row)}',
                                             style: TextStyle(
                                               fontSize: 10,
                                               color: c.muted,
@@ -435,6 +433,9 @@ class SellerReferenceHome extends StatelessWidget {
                                             overflow: TextOverflow.ellipsis,
                                           ),
                                           const SizedBox(height: 6),
+                                          const SizedBox(height: 4),
+                                          SellerFrontFacts(row: row, size: 10.5),
+                                          const SizedBox(height: 4),
                                           SellerStatusPill(row: row),
                                           if (sellerNeedsFrame(row)) ...[
                                             const SizedBox(height: 5),
@@ -579,6 +580,31 @@ class _TrackingLine extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Frente do cartão: prazo do cliente, previsão do laboratório e pedido.
+class SellerFrontFacts extends StatelessWidget {
+  const SellerFrontFacts({super.key, required this.row, this.size = 11});
+  final Map<String, dynamic> row;
+  final double size;
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    final facts = sellerFrontFacts(row);
+    return Wrap(
+      spacing: 12,
+      runSpacing: 4,
+      children: [
+        for (final f in facts)
+          Text.rich(
+            TextSpan(children: [
+              TextSpan(text: '${f.$1} ', style: TextStyle(color: c.muted, fontSize: size - 1)),
+              TextSpan(text: f.$2, style: TextStyle(color: c.ink, fontSize: size, fontWeight: FontWeight.w700)),
+            ]),
+          ),
+      ],
     );
   }
 }
@@ -729,11 +755,13 @@ class SellerTrackingHero extends StatelessWidget {
           children: [
             _Meta('Prazo do cliente', formatWhen(row['due_at'])),
             _Meta(
-              'Previsão das lentes',
+              'Previsão do laboratório',
               row['lens_expected_at'] == null
                   ? 'Não informada'
                   : formatWhen(row['lens_expected_at']),
             ),
+            if (sellerSupplierRef(row) != null)
+              _Meta('Pedido no laboratório', sellerSupplierRef(row)!),
           ],
         ),
         const SizedBox(height: 23),

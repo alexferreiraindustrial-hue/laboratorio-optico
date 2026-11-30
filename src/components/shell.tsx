@@ -406,7 +406,7 @@ export function Shell({
   const rail = (
     <aside id="desktop-sidebar" aria-label="Menu principal" className={cn("lab-rail no-print fixed inset-y-0 left-0 z-30 hidden w-[84px] flex-col items-center gap-0.5 border-r border-[var(--line)] bg-[var(--sidebar-bg,var(--surface))] py-3 lg:flex")}>
       <Link href={hasProductionOverview(role) || !visibleGroups[0] ? "/dashboard" : visibleGroups[0].items[0].href} aria-label="LabGold · início" className="mb-3 grid h-10 w-10 place-items-center"><LensMark size={34} /></Link>
-      <nav aria-label="Áreas do laboratório" className="flex w-full flex-col items-center gap-0.5">
+      <nav aria-label="Áreas do laboratório" tabIndex={0} className="lab-rail-nav flex w-full flex-col items-center gap-0.5">
         {simple ? simpleNav.map((item) => {
           const Icon = item.icon;
           const active = current?.href === item.href || (hasProductionOverview(role) && item.href === "/inicio" && pathname === "/dashboard");
@@ -432,7 +432,7 @@ export function Shell({
           );
         })}
       </nav>
-      <div className="mt-auto flex flex-col items-center gap-1.5">
+      <div className="lab-rail-footer mt-auto flex flex-col items-center gap-1.5">
         <ModeSwitchIcon simple={simple} />
         {canSettings ? <Link href={RAIL_FOOTER} aria-label="Configurações" title="Configurações" aria-current={current?.href === RAIL_FOOTER ? "page" : undefined} className="lab-rail-round"><Settings size={20} /></Link> : null}
         <span className="grid h-10 w-10 place-items-center rounded-full bg-[var(--sidebar-active)] text-[13px] font-bold text-[var(--sidebar-active-text)]" title={`${name} · ${ROLE_LABEL[role]}`}>{initials(name)}</span>

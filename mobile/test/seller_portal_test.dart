@@ -203,6 +203,9 @@ void main() {
     expect(sellerStageLabel(row), 'Na gaveta · aguardando armação');
     expect(rowUrgency(row), 'cinza');
     expect(rowUrgency({...row, 'lens_arrived_at': null}), 'vermelho');
+    expect(sellerNeedsFrame(row), isTrue);
+    expect(sellerNeedsFrame({...row, 'lens_arrived_at': null}), isTrue);
+    expect(sellerNeedsFrame({...row, 'frame_state': 'present'}), isFalse);
   });
   for (final dark in [false, true]) {
     test('contraste AA no acompanhamento ${dark ? 'escuro' : 'claro'}', () {

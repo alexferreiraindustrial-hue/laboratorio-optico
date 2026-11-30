@@ -602,6 +602,10 @@ class SellerOrderCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 8),
                     SellerStatusPill(row: row),
+                    if (sellerNeedsFrame(row)) ...[
+                      const SizedBox(height: 6),
+                      SellerFrameTag(row: row, compact: true),
+                    ],
                     const SizedBox(height: 5),
                     Text(
                       conversation
@@ -815,6 +819,10 @@ class SellerOrderContent extends StatelessWidget {
         ),
         const SizedBox(height: 20),
         SellerTrackingHero(row: row),
+        if (sellerNeedsFrame(row)) ...[
+          const SizedBox(height: 14),
+          SellerFrameCard(row: row),
+        ],
         if (sellerFollowupLabel(row) != null || sellerAtDoctor(row)) ...[
           const SizedBox(height: 14),
           SellerFollowupCard(row: row),
@@ -1336,6 +1344,54 @@ class SellerSupplierInfo extends StatelessWidget {
             ),
         ],
       ],
+    );
+  }
+}
+
+
+/// Aviso da OS VTA: o cliente precisa trazer a armação para o óculos ser montado.
+class SellerFrameCard extends StatelessWidget {
+  const SellerFrameCard({super.key, required this.row});
+  final Map<String, dynamic> row;
+  @override
+  Widget build(BuildContext context) {
+    const tone = Color(0xFFB7791F);
+    final arrived = sellerWaitingFrame(row);
+    return Semantics(
+      container: true,
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: tone.withValues(alpha: .10),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: tone.withValues(alpha: .55)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Icon(Icons.assignment_return_outlined, color: tone, size: 22),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    arrived ? 'Lente na gaveta · cliente precisa trazer a armação' : 'Cliente vai trazer a armação',
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: tone),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    arrived
+                        ? 'A lente já chegou. Avise o cliente para trazer a armação; quando ela chegar ao laboratório, o óculos vai direto para a montagem.'
+                        : 'Serviço com armação do cliente (VTA). Lembre o cliente de trazer a armação para o laboratório montar.',
+                    style: const TextStyle(fontSize: 12.5, height: 1.45),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -304,6 +304,9 @@ function OrderCard({ order, forecast, href, muted }: { order: PortalOrderRow; fo
         <LensGauge value={forecast.progress} risk={forecast.risk} size={58} />
       </div>
       <MiniJourney status={order.status} />
+      {order.frame_state === "vta" && !["pronto", "entregue", "cancelado"].includes(order.status) ? (
+        <span className="w-fit rounded-full bg-[#b7791f] px-2.5 py-1 text-xs font-bold text-white">{order.lens_arrived_at ? "Lente chegou · trazer armação" : "Cliente vai trazer a armação"}</span>
+      ) : null}
       {trackingLabel(order) ? (
         <span className="flex items-start gap-1.5 text-[13px] font-semibold text-[var(--danger)]">
           <Eye size={15} className="mt-0.5 shrink-0" />
@@ -387,6 +390,12 @@ export function PortalOrder({
             <p><b className="text-[var(--danger)]">Em acompanhamento · {trackingLabel(detail)}</b><span className="block">{detail.followup_note || "O laboratório está acompanhando este serviço para resolver o problema."}</span>
               {detail.assistance_origin_number ? <span className="block text-xs text-[var(--muted)]">OS original: {detail.assistance_origin_number}</span> : null}
               {detail.followup_since ? <span className="block text-xs text-[var(--muted)]">Desde {formatDateTime(detail.followup_since)}</span> : null}</p>
+          </div>
+        ) : null}
+        {detail.frame_state === "vta" && !["pronto", "entregue", "cancelado"].includes(detail.status) ? (
+          <div role="status" className="flex items-start gap-2 rounded-xl border border-[#b7791f] bg-[#fdf3e2] px-3.5 py-3 text-sm text-[#5c3d0a]">
+            <PackageCheck size={18} className="mt-0.5 shrink-0 text-[#b7791f]" />
+            <p><b>{detail.lens_arrived_at ? "Lente na gaveta · cliente precisa trazer a armação" : "Cliente vai trazer a armação"}</b><span className="block">{detail.lens_arrived_at ? "A lente já chegou. Avise o cliente para trazer a armação; quando ela chegar, o óculos vai direto para a montagem." : "Serviço com armação do cliente (VTA). Lembre o cliente de trazer a armação para o laboratório montar."}</span></p>
           </div>
         ) : null}
         {atDoctor(detail) ? (

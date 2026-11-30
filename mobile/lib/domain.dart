@@ -448,6 +448,12 @@ bool sellerWaitingFrame(Map<String, dynamic> row) =>
     row['frame_state'] == 'vta' &&
     sellerValueOf(row['lens_arrived_at']) != null;
 
+/// VTA ainda aberto: o cliente precisa trazer a armação (com ou sem a lente
+/// já na gaveta). Some quando a armação chega (bipe F1 "Chegou").
+bool sellerNeedsFrame(Map<String, dynamic> row) =>
+    row['frame_state'] == 'vta' && !isSellerClosed('${row['status']}') &&
+    '${row['status']}' != 'pronto';
+
 /// Gaveta: pronta para o cliente retirar (não está no médico).
 bool sellerInDrawer(Map<String, dynamic> row) =>
     isSellerReady('${row['status']}') && !sellerAtDoctor(row);

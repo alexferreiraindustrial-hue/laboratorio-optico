@@ -337,6 +337,10 @@ class SellerReferenceHome extends StatelessWidget {
                                     ),
                                   ],
                                 ),
+                                if (sellerNeedsFrame(featured)) ...[
+                                  const SizedBox(height: 10),
+                                  SellerFrameTag(row: featured),
+                                ],
                                 const SizedBox(height: 20),
                                 _TrackingLine(row: featured),
                                 const SizedBox(height: 17),
@@ -432,6 +436,10 @@ class SellerReferenceHome extends StatelessWidget {
                                           ),
                                           const SizedBox(height: 6),
                                           SellerStatusPill(row: row),
+                                          if (sellerNeedsFrame(row)) ...[
+                                            const SizedBox(height: 5),
+                                            SellerFrameTag(row: row, compact: true),
+                                          ],
                                           if (sellerValueOf(
                                                     row['followup_note'],
                                                   ) !=
@@ -570,6 +578,44 @@ class _TrackingLine extends StatelessWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Etiqueta forte "Trazer armação" para os serviços VTA.
+class SellerFrameTag extends StatelessWidget {
+  const SellerFrameTag({super.key, required this.row, this.compact = false});
+  final Map<String, dynamic> row;
+  final bool compact;
+  @override
+  Widget build(BuildContext context) {
+    if (!sellerNeedsFrame(row)) return const SizedBox.shrink();
+    final arrived = sellerWaitingFrame(row);
+    final text = arrived ? 'Lente chegou · trazer armação' : 'Cliente vai trazer a armação';
+    return Semantics(
+      label: text,
+      child: Container(
+        padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 10, vertical: compact ? 3 : 5),
+        decoration: BoxDecoration(
+          color: const Color(0xFFB7791F),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.assignment_return_outlined, size: compact ? 11 : 13, color: Colors.white),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text(
+                text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: Colors.white, fontSize: compact ? 9.5 : 11, fontWeight: FontWeight.w800),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

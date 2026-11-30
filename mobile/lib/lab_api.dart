@@ -1600,8 +1600,28 @@ class LabApi {
       'id,number,external_order_id,client_name,seller_name,status,due_at,priority,lens_expected_at,entered_at,completed_at,medical_review_required,medical_review_approved_at,updated_at';
 
   /// OS abertas e prontas, para o radar e os avisos do PDV.
-  Future<List<Map<String, dynamic>>> pdvOrders() =>
-      _readOrderPages([...queueStatuses, 'pronto'].toSet().toList(), columns: _pdvColumns);
+  Future<List<Map<String, dynamic>>> pdvOrders() async {
+    final rows = await _readOrderPages([...queueStatuses, 'pronto'].toSet().toList(), columns: _pdvColumns);
+    // VTA (lente na gaveta, aguardando a armação do cliente) fica fora do radar:
+    // a situação da armação está na tabela da OS, não na visão.
+    final waiting = [for (final row in rows) if (row['status'] == 'aguardando_lentes') row['id']];
+    if (waiting.isEmpty) return rows;
+    try {
+      final frames = <String, Map<String, dynamic>>{};
+      for (var i = 0; i < waiting.length; i += 150) {
+        final part = await supabase
+            .from('service_orders')
+            .select('id,frame_state,lens_arrived_at')
+            .inFilter('id', waiting.sublist(i, (i + 150).clamp(0, waiting.length)));
+        for (final item in part as List) {
+          frames['${item['id']}'] = Map<String, dynamic>.from(item as Map);
+        }
+      }
+      return [for (final row in rows) {...row, ...?frames['${row['id']}']}];
+    } catch (_) {
+      return rows;
+    }
+  }
 
   Future<int> unreadMessageCount() async {
     try {

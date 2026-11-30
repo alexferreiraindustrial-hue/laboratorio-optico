@@ -1,8 +1,9 @@
 // PDV da produção: agrupa as OS abertas pelo risco de prazo para o radar da tela de bipe.
+import { drawerWaitingFrame } from "./operations";
 import type { OrderStatus } from "./constants";
 import { forecastOrder, formatHoursShort } from "./forecast";
 
-export type RadarOrder = { id: string; number: string; external_order_id: string | null; client_name: string; status: OrderStatus; due_at: string | null; lens_expected_at: string | null; seller_name?: string | null; entered_at?: string | null; completed_at?: string | null; medical_review_required?: boolean | null; medical_review_approved_at?: string | null };
+export type RadarOrder = { id: string; number: string; external_order_id: string | null; client_name: string; status: OrderStatus; due_at: string | null; lens_expected_at: string | null; seller_name?: string | null; entered_at?: string | null; completed_at?: string | null; medical_review_required?: boolean | null; medical_review_approved_at?: string | null; frame_state?: string | null; lens_arrived_at?: string | null };
 export type RadarLane = "atrasada" | "risco" | "atencao";
 
 export const RADAR_STATUSES: OrderStatus[] = ["aguardando_lentes", "aguardando_montagem", "em_montagem", "em_correcao", "em_conferencia", "pronto"];
@@ -13,6 +14,8 @@ export function radarGroups(orders: RadarOrder[], now: Date) {
   for (const order of orders) {
     counts[order.status] = (counts[order.status] ?? 0) + 1;
     if (order.status === "pronto") continue;
+    // VTA com a lente na gaveta: aguarda a armação do cliente, fora do radar de atraso.
+    if (drawerWaitingFrame(order)) continue;
     const forecast = forecastOrder({ status: order.status, dueAt: order.due_at, lensExpectedAt: order.lens_expected_at, now });
     if (forecast.risk === "atrasada" || forecast.risk === "risco" || forecast.risk === "atencao") lanes[forecast.risk].push({ order, reason: forecast.reason });
   }
@@ -34,7 +37,7 @@ export type PdvAlert = { key: string; tone: "late" | "risk" | "info"; count: num
 export function pdvAlerts(orders: RadarOrder[], now: Date, extra: { unreadMessages?: number } = {}): PdvAlert[] {
   const { lanes } = radarGroups(orders, now);
   const t = now.getTime();
-  const lensLate = orders.filter((o) => o.status === "aguardando_lentes" && o.lens_expected_at && Date.parse(o.lens_expected_at) < t).length;
+  const lensLate = orders.filter((o) => o.status === "aguardando_lentes" && !o.lens_arrived_at && o.lens_expected_at && Date.parse(o.lens_expected_at) < t).length;
   const noForecast = orders.filter((o) => o.status === "aguardando_lentes" && !o.lens_expected_at && o.entered_at && t - Date.parse(o.entered_at) > 24 * 36e5).length;
   const doctor = orders.filter((o) => o.status === "em_conferencia" && o.medical_review_required && !o.medical_review_approved_at).length;
   const readyOld = orders.filter((o) => o.status === "pronto" && (o.completed_at ?? o.due_at) && t - Date.parse((o.completed_at ?? o.due_at)!) > 3 * 864e5).length;

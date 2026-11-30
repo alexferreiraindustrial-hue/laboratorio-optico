@@ -247,7 +247,7 @@ class QueueOrderCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    final urgency = orderUrgency(status: '${row['status']}', priority: row['priority'] as String?, dueAt: row['due_at'] as String?);
+    final urgency = rowUrgency(row);
     final tone = switch (urgency) {
       'vermelho' => (colors.danger, colors.dangerFill, 'Atrasada'),
       'amarelo' => (colors.warn, colors.warnFill, 'Próximo'),

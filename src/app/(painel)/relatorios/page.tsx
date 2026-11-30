@@ -1,3 +1,4 @@
+import { drawerWaitingFrame } from "@/lib/domain/operations";
 import Link from "next/link";
 import { DownloadCsv } from "@/components/download-csv";
 import { PrintButton } from "@/components/print-button";
@@ -10,7 +11,7 @@ import { averageLeadHours, countCompleted, goalPercent, isOpenLate, type Product
 import { countByKey, qualityRate } from "@/lib/domain/quality";
 import { stockTone } from "@/lib/domain/stock";
 import { formatDateTime, formatDiopter, formatHours, formatPercent } from "@/lib/format";
-import { loadCatalogs } from "@/server/queries";
+import { followupMarks, loadCatalogs } from "@/server/queries";
 import { requireProfile } from "@/server/session";
 
 export default async function ReportsPage({
@@ -50,7 +51,9 @@ export default async function ReportsPage({
   }));
   const completed = countCompleted(production, start, end);
   const received = production.filter((order) => order.enteredAt && new Date(order.enteredAt) >= start && new Date(order.enteredAt) < end);
-  const late = production.filter((order) => isOpenLate(order, now));
+  // VTA com a lente na gaveta aguarda o cliente trazer a armação: não é atraso do laboratório.
+  const marks = await followupMarks(production.filter((order) => order.status === "aguardando_lentes").map((order) => order.id));
+  const late = production.filter((order) => isOpenLate(order, now) && !drawerWaitingFrame({ status: order.status, frame_state: marks.get(order.id)?.frame, lens_arrived_at: marks.get(order.id)?.lensArrived }));
   const waiting = production.filter((order) => order.status === "aguardando_lentes");
   const monthlyGoal = (goalsResult.data ?? []).find((goal) => goal.scope === "monthly" && (!filters.laboratory || goal.laboratory_id === filters.laboratory || !goal.laboratory_id));
   const occurrences = qualityResult.data ?? [];

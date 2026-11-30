@@ -1,5 +1,6 @@
 import type { OrderRow } from "@/lib/types";
 import { forecastOrder, type Risk } from "./forecast";
+import { drawerWaitingFrame } from "./operations";
 import { visibleOrderNumber } from "./orders";
 
 export type BoardFocus = "all" | "risk" | "critical" | "missing_eta";
@@ -7,11 +8,11 @@ export type BoardSort = "risk" | "deadline" | "oldest";
 
 const RISK_RANK: Record<Risk, number> = {
   atrasada: 0, risco: 1, atencao: 2, sem_prazo: 3, no_prazo: 4,
-  pronta: 5, entregue: 6, cancelada: 7,
+  pronta: 5, aguardando_armacao: 5, entregue: 6, cancelada: 7,
 };
 
 export function orderForecast(order: OrderRow, now: Date) {
-  return forecastOrder({ status: order.status, dueAt: order.due_at, lensExpectedAt: order.lens_expected_at, stepsDone: order.steps_done, now });
+  return forecastOrder({ status: order.status, dueAt: order.due_at, lensExpectedAt: order.lens_expected_at, stepsDone: order.steps_done, now, waitingFrame: drawerWaitingFrame(order) });
 }
 
 function searchable(value: string) {

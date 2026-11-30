@@ -16,12 +16,13 @@ import { submitPortalMessage } from "@/server/portal-actions";
 import { SELLER_PRODUCTION, SELLER_STAGES, sellerStage, sellerStageInfo, type SellerStageKey } from "@/lib/domain/portal-stages";
 import { LensGauge, LensMark } from "./lens";
 import { atDoctor, trackingLabel } from "@/lib/domain/acompanhamento";
+import { drawerWaitingFrame } from "@/lib/domain/operations";
 import { Button, Feedback } from "./ui";
 
 /** No portal não temos as etapas internas; suavizamos o alerta durante a montagem. */
-function portalForecast(order: { status: string; due_at: string | null }): Forecast & { risk: Risk } {
+function portalForecast(order: { status: string; due_at: string | null; frame_state?: string | null; lens_arrived_at?: string | null }): Forecast & { risk: Risk } {
   const status = order.status as OrderStatus;
-  const result = forecastOrder({ status, dueAt: order.due_at, stepsDone: status === "em_montagem" ? 2 : 0 });
+  const result = forecastOrder({ status, dueAt: order.due_at, stepsDone: status === "em_montagem" ? 2 : 0, waitingFrame: drawerWaitingFrame(order) });
   if (result.risk === "risco" && (status === "em_montagem" || status === "em_correcao" || status === "em_conferencia")) {
     return { ...result, risk: "atencao" };
   }
@@ -32,6 +33,8 @@ function forecastLine(order: { status: string; due_at: string | null }, forecast
   switch (forecast.risk) {
     case "pronta":
       return { text: "Pronta para retirada", tone: "text-[var(--ok)]", icon: CheckCircle2 };
+    case "aguardando_armacao":
+      return { text: "Lente na gaveta · peça ao cliente para trazer a armação", tone: "text-[var(--link)]", icon: PackageCheck };
     case "entregue":
       return { text: "Entregue", tone: "text-[var(--fg-3b4650)]", icon: PackageCheck };
     case "cancelada":
@@ -90,9 +93,9 @@ export function PortalHome({
 
   const doctor = enriched.filter((item) => atDoctor(item.order));
   const tracked = enriched.filter((item) => trackingLabel(item.order));
-  const ready = enriched.filter((item) => item.forecast.risk === "pronta" && !atDoctor(item.order));
+  const ready = enriched.filter((item) => (item.forecast.risk === "pronta" || item.forecast.risk === "aguardando_armacao") && !atDoctor(item.order));
   const active = enriched
-    .filter((item) => !["pronta", "entregue", "cancelada"].includes(item.forecast.risk) && !atDoctor(item.order))
+    .filter((item) => !["pronta", "aguardando_armacao", "entregue", "cancelada"].includes(item.forecast.risk) && !atDoctor(item.order))
     .sort((a, b) => (a.order.due_at ?? "9999").localeCompare(b.order.due_at ?? "9999"));
   const closed = enriched.filter((item) => item.forecast.risk === "entregue" || item.forecast.risk === "cancelada");
   const alerts = active.filter((item) => item.forecast.risk === "atrasada" || item.forecast.risk === "risco");

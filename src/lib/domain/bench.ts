@@ -70,7 +70,7 @@ export function benchForecast(order: BenchOrder, now: Date) {
 
 export type BenchFocus = "all" | "risk" | "mine" | "unassigned" | "critical";
 export type BenchSort = "risk" | "deadline" | "oldest";
-const RANK: Record<Risk, number> = { atrasada: 0, risco: 1, atencao: 2, sem_prazo: 3, no_prazo: 4, pronta: 5, entregue: 6, cancelada: 7 };
+const RANK: Record<Risk, number> = { atrasada: 0, risco: 1, atencao: 2, sem_prazo: 3, no_prazo: 4, pronta: 5, aguardando_armacao: 5, entregue: 6, cancelada: 7 };
 const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
 
 export function selectBenchOrders(orders: BenchOrder[], options: { query: string; focus: BenchFocus; assigneeId: string; sort: BenchSort; userId: string }, now: Date) {

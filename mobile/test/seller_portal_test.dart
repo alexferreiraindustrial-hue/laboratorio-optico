@@ -187,6 +187,23 @@ void main() {
     expect(sellerJourney(rows[3]).step, 3);
     expect(sellerJourney(rows[0]).labels.length, 4);
   });
+  test('VTA com lente na gaveta: Prontas, aguardando armação, sem atraso', () {
+    final row = <String, dynamic>{
+      'id': 'v',
+      'status': 'aguardando_lentes',
+      'frame_state': 'vta',
+      'lens_arrived_at': '2026-11-29T10:00:00Z',
+      'due_at': '2020-01-01T00:00:00Z',
+    };
+    expect(sellerWaitingFrame(row), isTrue);
+    expect(sellerInProduction(row), isFalse);
+    expect(sellerNeedsAttention(row), isFalse);
+    expect(sellerReadyTab(row), isTrue);
+    expect(filterSellerOrders([row], SellerFilter.ready, '', SellerSub.frame), hasLength(1));
+    expect(sellerStageLabel(row), 'Na gaveta · aguardando armação');
+    expect(rowUrgency(row), 'cinza');
+    expect(rowUrgency({...row, 'lens_arrived_at': null}), 'vermelho');
+  });
   for (final dark in [false, true]) {
     test('contraste AA no acompanhamento ${dark ? 'escuro' : 'claro'}', () {
       final theme = SellerDesign.theme(labTheme(dark: dark));

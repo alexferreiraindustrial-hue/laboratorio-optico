@@ -1,3 +1,4 @@
+import { drawerWaitingFrame } from "@/lib/domain/operations";
 import {ClientFollowupNotice} from "./client-followup-notice";
 import Link from "next/link";
 import {hasProductionOverview} from "@/lib/domain/simple-nav";
@@ -17,7 +18,7 @@ import type { StockRow } from "@/lib/types";
 import { NotifySeller, ProgressBar, RiskChip } from "@/components/forecast-ui";
 import { forecastOrder, formatForecastDate, sellerUpdateMessage, whatsappLink } from "@/lib/domain/forecast";
 import { visibleOrderNumber } from "@/lib/domain/orders";
-import { loadCatalogs, stepsDoneByOrder } from "@/server/queries";
+import { followupMarks, loadCatalogs, stepsDoneByOrder } from "@/server/queries";
 import { redirect } from "next/navigation";
 import { requireProfile } from "@/server/session";
 import { isSimpleMode } from "@/server/view-mode";
@@ -124,21 +125,25 @@ export default async function ProductionDashboard({
   const periodGoal = period === "hoje" ? dailyGoal : period === "semana" ? weeklyGoal : period === "mes" ? monthlyGoal : null;
   const projection = projectProduction({ completed: donePeriod, goal: periodGoal, periodStart, periodEnd, now, weekdays });
 
-  const isLate = (order: OpenOrder) => !!order.due_at && new Date(order.due_at).getTime() < now.getTime();
-  const isToday = (order: OpenOrder) => !!order.due_at && !isLate(order) && zonedYmd(new Date(order.due_at)) === todayYmd;
+  // VTA com a lente na gaveta: só falta o cliente trazer a armação; não conta atraso e aparece como pronto.
+  const marks = await followupMarks(open.map((order) => order.id));
+  const waitingFrame = (order: OpenOrder) => drawerWaitingFrame({ status: order.status, frame_state: marks.get(order.id)?.frame, lens_arrived_at: marks.get(order.id)?.lensArrived });
+  const boardStatus = (order: OpenOrder): OrderStatus => (waitingFrame(order) ? "pronto" : order.status);
+  const isLate = (order: OpenOrder) => !waitingFrame(order) && !!order.due_at && new Date(order.due_at).getTime() < now.getTime();
+  const isToday = (order: OpenOrder) => !waitingFrame(order) && !!order.due_at && !isLate(order) && zonedYmd(new Date(order.due_at)) === todayYmd;
 
   const quality = qualityResult.data ?? [];
   const openQuality = quality.filter((item) => item.status === "aberta" || item.status === "em_tratamento");
   const openQualityOrders = new Set(openQuality.map((item) => item.order_id));
 
   const pipeline = QUEUE_STATUSES.map((status) => {
-    const list = open.filter((order) => order.status === status);
+    const list = open.filter((order) => boardStatus(order) === status);
     const late = list.filter(isLate).length;
     const note =
       status === "em_correcao"
         ? `${list.length} em correção`
         : status === "pronto"
-          ? "Aguardando retirada"
+          ? list.some(waitingFrame) ? `Aguardando retirada · ${list.filter(waitingFrame).length} aguardando armação` : "Aguardando retirada"
           : late
             ? `${late} atrasada${late > 1 ? "s" : ""}`
             : "No prazo";
@@ -149,7 +154,7 @@ export default async function ProductionDashboard({
   const sellerById = new Map(catalogs.sellers.map((seller) => [seller.id, seller]));
   const RISK_ORDER: Record<string, number> = { atrasada: 0, risco: 1, atencao: 2 };
   const radar = open
-    .map((order) => ({ order, forecast: forecastOrder({ status: order.status, dueAt: order.due_at, lensExpectedAt: order.lens_expected_at, stepsDone: stepsDone.get(order.id) ?? 0, now }) }))
+    .map((order) => ({ order, forecast: forecastOrder({ status: order.status, dueAt: order.due_at, lensExpectedAt: order.lens_expected_at, stepsDone: stepsDone.get(order.id) ?? 0, now, waitingFrame: waitingFrame(order) }) }))
     .filter(({ order, forecast }) => forecast.risk in RISK_ORDER || openQualityOrders.has(order.id) || isToday(order))
     .sort((a, b) => (RISK_ORDER[a.forecast.risk] ?? 3) - (RISK_ORDER[b.forecast.risk] ?? 3) || (a.forecast.slackHours ?? 0) - (b.forecast.slackHours ?? 0));
   const riskCount = radar.filter(({ forecast }) => forecast.risk === "risco").length;

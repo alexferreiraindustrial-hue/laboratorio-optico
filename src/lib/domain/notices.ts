@@ -15,7 +15,8 @@ export function noticeOrders(orders:NoticeOrder[],kind:NoticeKind,from:string,to
   if(kind==="lenses")return order.status!=="cancelado"&&within(order.lens_arrived_at);
   if(kind==="vta")return open&&order.frame_state==="vta"&&Boolean(order.lens_arrived_at);
   if(kind==="missing_ref")return order.status==="aguardando_lentes"&&!order.lens_arrived_at&&!order.lens_supplier_ref?.trim();
-  return open&&Boolean(order.due_at&&Date.parse(order.due_at)<=now.getTime()+24*36e5);
+  // VTA com a lente na gaveta não entra em "prazos/atrasados": já tem o aviso próprio "VTA · pedir armação".
+ return open&&!(order.status==="aguardando_lentes"&&order.frame_state==="vta"&&Boolean(order.lens_arrived_at))&&Boolean(order.due_at&&Date.parse(order.due_at)<=now.getTime()+24*36e5);
  }).sort((a,b)=>(Date.parse(a.due_at||"")||Infinity)-(Date.parse(b.due_at||"")||Infinity)||a.id.localeCompare(b.id));
 }
 export function groupNoticeMessages(orders:NoticeOrder[],kind:NoticeKind){

@@ -11,8 +11,8 @@ beforeEach(()=>{
  mocks.from.mockImplementation(()=>{
   const result={count:0,error:null};
   const promise=Promise.resolve(result);
-  const builder={select:vi.fn(),eq:vi.fn(),in:vi.fn(),lt:vi.fn(),then:promise.then.bind(promise)};
-  for(const method of [builder.select,builder.eq,builder.in,builder.lt]) method.mockReturnValue(builder);
+  const builder={select:vi.fn(),eq:vi.fn(),in:vi.fn(),lt:vi.fn(),is:vi.fn(),or:vi.fn(),then:promise.then.bind(promise)};
+  for(const method of [builder.select,builder.eq,builder.in,builder.lt,builder.is,builder.or]) method.mockReturnValue(builder);
   return builder;
  });
 });

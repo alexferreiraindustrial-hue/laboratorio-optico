@@ -24,7 +24,7 @@ export const FORECAST_HOURS = {
 
 export const TOTAL_STEPS = 5;
 
-export type Risk = "no_prazo" | "atencao" | "risco" | "atrasada" | "sem_prazo" | "pronta" | "entregue" | "cancelada";
+export type Risk = "no_prazo" | "atencao" | "risco" | "atrasada" | "sem_prazo" | "pronta" | "aguardando_armacao" | "entregue" | "cancelada";
 
 export const RISK_LABEL: Record<Risk, string> = {
   no_prazo: "No prazo",
@@ -33,6 +33,7 @@ export const RISK_LABEL: Record<Risk, string> = {
   atrasada: "Atrasada",
   sem_prazo: "Sem prazo",
   pronta: "Pronta",
+  aguardando_armacao: "Gaveta · aguardando armação",
   entregue: "Entregue",
   cancelada: "Cancelada",
 };
@@ -44,6 +45,7 @@ export const RISK_TONE: Record<Risk, { fg: string; bg: string; dot: string }> = 
   atrasada: { fg: "#ffffff", bg: "var(--danger-solid)", dot: "#ffffff" },
   sem_prazo: { fg: "var(--muted)", bg: "var(--surface-secondary)", dot: "#c9d0d4" },
   pronta: { fg: "var(--ok)", bg: "var(--ok-soft)", dot: "var(--ok)" },
+  aguardando_armacao: { fg: "var(--link)", bg: "var(--accent-soft)", dot: "var(--link)" },
   entregue: { fg: "var(--ink)", bg: "var(--surface-secondary)", dot: "var(--ink)" },
   cancelada: { fg: "var(--muted)", bg: "var(--surface-secondary)", dot: "#a0a8b0" },
 };
@@ -107,6 +109,8 @@ export function forecastOrder(input: {
   stepsDone?: number;
   lensExpectedAt?: string | null;
   now?: Date;
+  /** VTA: a lente já chegou e só falta o cliente trazer a armação. Não conta atraso. */
+  waitingFrame?: boolean;
 }): Forecast {
   const now = input.now ?? new Date();
   const steps = input.stepsDone ?? 0;
@@ -115,6 +119,7 @@ export function forecastOrder(input: {
   if (input.status === "entregue") return { risk: "entregue", progress, projectedReadyAt: null, slackHours: null, reason: "Serviço entregue." };
   if (input.status === "cancelado") return { risk: "cancelada", progress, projectedReadyAt: null, slackHours: null, reason: "OS cancelada." };
   if (input.status === "pronto") return { risk: "pronta", progress, projectedReadyAt: null, slackHours: null, reason: "Pronta para retirada." };
+  if (input.waitingFrame) return { risk: "aguardando_armacao", progress, projectedReadyAt: null, slackHours: null, reason: "Lente na gaveta. Aguardando o cliente trazer a armação." };
 
   const eta = input.lensExpectedAt ? new Date(input.lensExpectedAt).getTime() : NaN;
   const hours = input.status === "aguardando_lentes" && Number.isFinite(eta)

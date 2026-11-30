@@ -441,17 +441,27 @@ bool sellerAtDoctor(Map<String, dynamic> row) {
       (status == 'em_conferencia' || status == 'pronto');
 }
 
+/// VTA: a lente chegou e está na gaveta; só falta o cliente trazer a armação.
+/// Não conta atraso e aparece em Prontas com a etiqueta "aguardando armação".
+bool sellerWaitingFrame(Map<String, dynamic> row) =>
+    '${row['status']}' == 'aguardando_lentes' &&
+    row['frame_state'] == 'vta' &&
+    sellerValueOf(row['lens_arrived_at']) != null;
+
 /// Gaveta: pronta para o cliente retirar (não está no médico).
 bool sellerInDrawer(Map<String, dynamic> row) =>
     isSellerReady('${row['status']}') && !sellerAtDoctor(row);
 
-/// Em produção de verdade: ainda no laboratório e não está no médico.
+/// Em produção de verdade: ainda no laboratório, não está no médico nem
+/// aguardando a armação do cliente.
 bool sellerInProduction(Map<String, dynamic> row) =>
-    isSellerProduction('${row['status']}') && !sellerAtDoctor(row);
+    isSellerProduction('${row['status']}') &&
+    !sellerAtDoctor(row) &&
+    !sellerWaitingFrame(row);
 
-/// Aba Prontas = gaveta + no médico.
+/// Aba Prontas = gaveta + aguardando armação + no médico.
 bool sellerReadyTab(Map<String, dynamic> row) =>
-    sellerInDrawer(row) || sellerAtDoctor(row);
+    sellerInDrawer(row) || sellerWaitingFrame(row) || sellerAtDoctor(row);
 
 /// Etiqueta "Em acompanhamento" do laboratório ou assistência em aberto.
 bool sellerFollowup(Map<String, dynamic> row) {
@@ -503,7 +513,7 @@ bool sellerNeedsAttention(Map<String, dynamic> row) {
 enum SellerFilter { all, production, ready, alerts, followup, closed }
 
 /// Divisão dentro da aba: Produção (lentes/montagem) e Prontas (gaveta/médico).
-enum SellerSub { all, lenses, assembly, drawer, doctor }
+enum SellerSub { all, lenses, assembly, drawer, frame, doctor }
 
 bool sellerMatchesSub(Map<String, dynamic> row, SellerSub sub) {
   final status = '${row['status']}';
@@ -513,6 +523,7 @@ bool sellerMatchesSub(Map<String, dynamic> row, SellerSub sub) {
     SellerSub.assembly =>
       sellerInProduction(row) && status != 'aguardando_lentes',
     SellerSub.drawer => sellerInDrawer(row),
+    SellerSub.frame => sellerWaitingFrame(row),
     SellerSub.doctor => sellerAtDoctor(row),
   };
 }
@@ -689,6 +700,16 @@ int partyColorValue(String key, {required bool store}) {
   return palette[hash.abs() % palette.length];
 }
 
+/// Urgência de uma linha: VTA com a lente na gaveta (aguarda a armação do
+/// cliente) não entra em atraso.
+String rowUrgency(Map<String, dynamic> row) => sellerWaitingFrame(row)
+    ? 'cinza'
+    : orderUrgency(
+        status: '${row['status']}',
+        priority: row['priority'] as String?,
+        dueAt: row['due_at'] as String?,
+      );
+
 String orderUrgency({
   required String status,
   String? priority,
@@ -738,11 +759,7 @@ String sellerNameOf(Map<String, dynamic> row) {
 }
 
 int _urgencyRank(Map<String, dynamic> row) {
-  switch (orderUrgency(
-    status: '${row['status']}',
-    priority: row['priority'] as String?,
-    dueAt: row['due_at'] as String?,
-  )) {
+  switch (rowUrgency(row)) {
     case 'vermelho':
       return 0;
     case 'amarelo':

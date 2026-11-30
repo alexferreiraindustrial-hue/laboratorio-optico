@@ -5,10 +5,8 @@ String sellerCurrentMessage(Map<String, dynamic> row) {
   if (sellerAtDoctor(row)) {
     return 'Pronto, mas foi para a conferência do médico. Assim que voltar liberado, fica na gaveta para retirar.';
   }
-  if (row['frame_state'] == 'vta' &&
-      row['lens_arrived_at'] != null &&
-      isSellerProduction('${row['status']}')) {
-    return 'Lentes recebidas. Aguardando a armação do cliente para montar.';
+  if (sellerWaitingFrame(row)) {
+    return 'A lente chegou e está na gaveta. Peça ao cliente para trazer a armação; assim que ela chegar, o óculos vai para a montagem.';
   }
   return switch ('${row['status']}') {
     'aguardando_lentes' => 'Aguardando a chegada das lentes. Confira abaixo as informações do pedido, quando cadastradas.',
@@ -98,4 +96,6 @@ String? sellerValue(dynamic value) =>
 /// Nome da etapa para a vendedora, considerando o médico.
 String sellerStageLabel(Map<String, dynamic> row) => sellerAtDoctor(row)
     ? 'Pronto · no médico'
+    : sellerWaitingFrame(row)
+    ? 'Na gaveta · aguardando armação'
     : sellerStageOf('${row['status']}').label;

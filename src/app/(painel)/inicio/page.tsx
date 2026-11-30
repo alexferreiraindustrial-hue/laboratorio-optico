@@ -41,10 +41,11 @@ export default async function InicioPage({searchParams}:{searchParams?:Promise<D
       .from("service_orders")
       .select("id", { count: "exact", head: true })
       .eq("status", "aguardando_lentes")
+      .is("lens_arrived_at", null)
       .lt("lens_expected_at", nowIso),
     count(["aguardando_montagem", "em_montagem", "em_correcao", "em_conferencia"]),
     count(["pronto"]),
-    supabase.from("service_orders").select("id", { count: "exact", head: true }).in("status", ["aguardando_lentes", "aguardando_montagem", "em_montagem", "em_correcao", "em_conferencia"]).lt("due_at", nowIso),
+    supabase.from("service_orders").select("id", { count: "exact", head: true }).in("status", ["aguardando_lentes", "aguardando_montagem", "em_montagem", "em_correcao", "em_conferencia"]).lt("due_at", nowIso).or("frame_state.is.null,frame_state.neq.vta,lens_arrived_at.is.null,status.neq.aguardando_lentes"),
   ]);
 
   const countError = [lenses, lensLate, bench, ready, late].some((result) => Boolean(result.error));

@@ -1,4 +1,5 @@
 import { FollowupChip } from "./acompanhamento";
+import { drawerWaitingFrame } from "@/lib/domain/operations";
 import { ClientWhatsApp } from "./client-whatsapp";
 import { OrderActionsButton, OrderContextMenu, OrderMenuRow } from "./order-context-menu";
 import { Fragment } from "react";
@@ -21,6 +22,7 @@ import { ORDER_TABS, ORDER_TAB_LABEL, type OrderTab } from "@/server/queries";
 
 function deadlineTone(order: OrderRow) {
   if (order.status === "entregue" || order.status === "pronto") return "text-[var(--ok)] font-medium";
+  if (drawerWaitingFrame(order)) return "text-[var(--link)] font-medium";
   if (!order.due_at || order.status === "cancelado") return "text-[var(--muted)]";
   if (new Date(order.due_at).getTime() < Date.now()) return "text-[var(--danger)] font-semibold";
   if (order.urgency === "amarelo") return "text-[var(--warning)] font-semibold";
@@ -250,8 +252,9 @@ export function OrderScreen({
                     {sellerGroup.seller} · {sellerGroup.orders.length} OS
                   </summary>
                   {sellerGroup.orders.map((order) => {
-                    const deltaLabel = dueDeltaLabel(order.due_at, new Date(), order.status);
-                    const late = order.urgency === "vermelho" || (order.due_at && new Date(order.due_at).getTime() < Date.now());
+                    const waitingFrame = drawerWaitingFrame(order);
+                    const deltaLabel = waitingFrame ? "Na gaveta · aguardando armação" : dueDeltaLabel(order.due_at, new Date(), order.status);
+                    const late = !waitingFrame && (order.urgency === "vermelho" || (order.due_at && new Date(order.due_at).getTime() < Date.now()));
                     const soon = order.urgency === "amarelo";
                     return (
                       <OrderContextMenu key={order.id} role={role} order={{ id: order.id, number: visibleOrderNumber(order), status: order.status, clientName: order.client_name, detailsHref: orderHref(order.id), medicalRequired: order.medical_review_required, medicalApproved: order.medical_review_approved_at, updatedAt: order.updated_at }}>

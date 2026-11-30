@@ -151,12 +151,12 @@ export function ScanStation({ role, embedded = false }: { role: AppRole; embedde
     if (error || !data) { setRadar((current) => current ?? []); setNow(new Date()); return; }
     // Os dados do médico ficam na tabela da OS (não estão na visão).
     const ids = data.map((row) => row.id as string);
-    const medical = new Map<string, { medical_review_required: boolean | null; medical_review_approved_at: string | null }>();
+    const medical = new Map<string, { medical_review_required: boolean | null; medical_review_approved_at: string | null; frame_state?: string | null; lens_arrived_at?: string | null }>();
     for (let i = 0; i < ids.length; i += 150) {
-      const { data: rows } = await supabase.from("service_orders").select("id, medical_review_required, medical_review_approved_at").in("id", ids.slice(i, i + 150));
-      for (const row of rows ?? []) medical.set(row.id as string, row as { medical_review_required: boolean | null; medical_review_approved_at: string | null });
+      const { data: rows } = await supabase.from("service_orders").select("id, medical_review_required, medical_review_approved_at, frame_state, lens_arrived_at").in("id", ids.slice(i, i + 150));
+      for (const row of rows ?? []) medical.set(row.id as string, row as { medical_review_required: boolean | null; medical_review_approved_at: string | null; frame_state?: string | null; lens_arrived_at?: string | null });
     }
-    setRadar(data.map((row) => ({ ...row, medical_review_required: medical.get(row.id as string)?.medical_review_required ?? null, medical_review_approved_at: medical.get(row.id as string)?.medical_review_approved_at ?? null })) as RadarOrder[]);
+    setRadar(data.map((row) => ({ ...row, medical_review_required: medical.get(row.id as string)?.medical_review_required ?? null, medical_review_approved_at: medical.get(row.id as string)?.medical_review_approved_at ?? null, frame_state: medical.get(row.id as string)?.frame_state ?? null, lens_arrived_at: medical.get(row.id as string)?.lens_arrived_at ?? null })) as RadarOrder[]);
     setNow(new Date());
   }, []);
 

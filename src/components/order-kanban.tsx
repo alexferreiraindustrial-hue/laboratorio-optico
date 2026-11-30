@@ -11,6 +11,7 @@ import { useRouter } from "next/navigation";
 import { useId, useOptimistic, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { wipState } from "@/lib/domain/lean";
+import { drawerWaitingFrame } from "@/lib/domain/operations";
 import { QUEUE_STATUSES, STATUS_LABEL, type AppRole, type OrderStatus } from "@/lib/domain/constants";
 import { allowedTargets, canTransition } from "@/lib/domain/status";
 import { visibleOrderNumber } from "@/lib/domain/orders";
@@ -23,18 +24,24 @@ import { stageStyle, StepTrack } from "./production-visuals";
 import { LensGauge } from "./lens";
 import { Feedback } from "./ui";
 
+/** Coluna do quadro: VTA com a lente na gaveta aparece em Pronto, com a etiqueta "aguardando armação". */
+function boardStatus(order: OrderRow): OrderStatus {
+  return drawerWaitingFrame(order) ? "pronto" : order.status;
+}
+
 function deadlineStyle(order: OrderRow) {
-  if (!order.due_at || order.status === "pronto") return { color: "var(--muted)", fontWeight: 400 };
+  if (!order.due_at || order.status === "pronto" || drawerWaitingFrame(order)) return { color: "var(--muted)", fontWeight: 400 };
   if (new Date(order.due_at).getTime() < Date.now()) return { color: "var(--danger)", fontWeight: 600 };
   if (order.urgency === "amarelo") return { color: "var(--warning)", fontWeight: 600 };
   return { color: "var(--muted)", fontWeight: 400 };
 }
 
 function Card({ order, href, role, pending, onMove, now }: { order: OrderRow; href: string; role: AppRole; pending: boolean; onMove: (order: OrderRow, status: OrderStatus) => void; now: Date }) {
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: order.id, disabled: pending || allowedTargets(order.status, role).length === 0 });
+  const waitingFrame = drawerWaitingFrame(order);
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: order.id, disabled: pending || waitingFrame || allowedTargets(order.status, role).length === 0 });
   const forecast = orderForecast(order, now);
   const riskTone = RISK_TONE[forecast.risk];
-  const targets = allowedTargets(order.status, role).filter((status) => QUEUE_STATUSES.includes(status));
+  const targets = waitingFrame ? [] : allowedTargets(order.status, role).filter((status) => QUEUE_STATUSES.includes(status));
   const menuOrder = { id: order.id, number: visibleOrderNumber(order), status: order.status, clientName: order.client_name, detailsHref: href, medicalRequired: order.medical_review_required, medicalApproved: order.medical_review_approved_at, updatedAt: order.updated_at };
   const quick = useOrderMenu(menuOrder, role);
   return (
@@ -65,7 +72,9 @@ function Card({ order, href, role, pending, onMove, now }: { order: OrderRow; hr
           <ClientWhatsApp orderId={order.id} client={order.client_name} phone={order.client_phone} status={order.status} />
           <LensGauge value={forecast.progress} risk={forecast.risk} size={46} />
         </div>
-        {order.status === "aguardando_lentes" ? (
+        {waitingFrame ? (
+          <div className="rounded-md bg-[var(--accent-soft)] px-2 py-[5px] text-xs font-semibold text-[var(--link)]">Lente na gaveta · aguardando o cliente trazer a armação. Bipe F1 quando chegar.</div>
+        ) : order.status === "aguardando_lentes" ? (
           <div className="rounded-md bg-[var(--warning-soft)] px-2 py-[5px] text-xs font-medium text-[var(--warning)]">Aguardando lentes, montagem não iniciada</div>
         ) : null}
         {order.priority === "critica" ? <span className="text-xs font-semibold text-[var(--danger)]">Prioridade crítica</span> : null}
@@ -239,9 +248,9 @@ export function OrderKanban({
       <p className="text-xs text-[var(--muted)]">Use a alça para arrastar, ou os botões Voltar / Avançar e Ações no cartão. Filtros e ordenação se aplicam às OS carregadas; a capacidade considera todo o quadro carregado.</p>
       <Feedback error={error} />
       <DndContext id={boardId} sensors={sensors} autoScroll={KANBAN_AUTO_SCROLL} onDragStart={event=>setDraggingId(String(event.active.id))} onDragCancel={()=>setDraggingId(null)} onDragEnd={onDragEnd}>
-        <KanbanViewport label="Kanban de produção" dragging={Boolean(draggingId)} lanes={QUEUE_STATUSES.map(status=>({id:status,label:STATUS_LABEL[status],count:visible.filter(order=>order.status===status).length}))}>
+        <KanbanViewport label="Kanban de produção" dragging={Boolean(draggingId)} lanes={QUEUE_STATUSES.map(status=>({id:status,label:STATUS_LABEL[status],count:visible.filter(order=>boardStatus(order)===status).length}))}>
           {QUEUE_STATUSES.map((status) => (
-            <Column key={status} status={status} hrefBase={hrefBase} drawerBase={drawerBase} limit={wipLimits?.[status]} total={board.filter((order) => order.status === status).length} orders={visible.filter((order) => order.status === status)} collapsed={collapsed.includes(status)} onToggle={() => setCollapsed((current) => current.includes(status) ? current.filter((item) => item !== status) : [...current, status])} role={role} pending={pending} onMove={moveOrder} now={now} />
+            <Column key={status} status={status} hrefBase={hrefBase} drawerBase={drawerBase} limit={wipLimits?.[status]} total={board.filter((order) => boardStatus(order) === status).length} orders={visible.filter((order) => boardStatus(order) === status)} collapsed={collapsed.includes(status)} onToggle={() => setCollapsed((current) => current.includes(status) ? current.filter((item) => item !== status) : [...current, status])} role={role} pending={pending} onMove={moveOrder} now={now} />
           ))}
         </KanbanViewport>
         <DragOverlay>{draggingOrder?<article className="w-[280px] rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3 shadow-lg"><p className="font-mono text-xs text-[var(--link)]">OS {visibleOrderNumber(draggingOrder)}</p><p className="mt-2 text-sm font-semibold">{draggingOrder.client_name}</p><p className="mt-2 text-xs text-[var(--muted)]">{STATUS_LABEL[draggingOrder.status]}</p></article>:null}</DragOverlay>

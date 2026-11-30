@@ -14,6 +14,14 @@ export function operationsError(frame:unknown,minutes:unknown){
  return null;
 }
 export function waitingForFrame(order:OrderOperations){return order.frame_state==="vta" && Boolean(order.lens_arrived_at);}
+/** VTA com a lente na gaveta: só falta o cliente trazer a armação. Não entra em atraso nem em alerta. */
+export function drawerWaitingFrame(order:{status?:string|null;frame_state?:string|null;lens_arrived_at?:string|null}){return order.status==="aguardando_lentes" && order.frame_state==="vta" && Boolean(order.lens_arrived_at);}
+/** Atrasada de verdade: prazo vencido, aberta e não está aguardando a armação do cliente. */
+export function isLateOrder(order:{status?:string|null;due_at?:string|null;frame_state?:string|null;lens_arrived_at?:string|null},now:Date=new Date()){
+ if(!order.due_at||["pronto","entregue","cancelado"].includes(String(order.status)))return false;
+ if(drawerWaitingFrame(order))return false;
+ return new Date(order.due_at).getTime()<now.getTime();
+}
 export function expressClock(order:OrderOperations,now:Date){
  if(!order.express_minutes)return null;
  if(!order.express_started_at)return {label:`Expressa ${order.express_minutes} min · aguardando início`,tone:"waiting" as const,remaining:null};

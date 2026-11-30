@@ -10,11 +10,7 @@ int flowEtapa(String status) {
 bool flowEncerrada(String status) => closedStatuses.contains(status);
 
 LaPrazo prazoDe(Map<String, dynamic> row) {
-  switch (orderUrgency(
-    status: '${row['status']}',
-    priority: row['priority'] as String?,
-    dueAt: row['due_at'] as String?,
-  )) {
+  switch (rowUrgency(row)) {
     case 'vermelho':
       return LaPrazo.atrasada;
     case 'amarelo':

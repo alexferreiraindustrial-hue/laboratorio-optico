@@ -1,3 +1,4 @@
+import { isLateOrder } from "@/lib/domain/operations";
 import Link from "next/link";
 import { PageHeading } from "@/components/shell";
 import { Button, Panel } from "@/components/ui";
@@ -13,7 +14,7 @@ export default async function StoresPage({ searchParams }: { searchParams: Promi
   }
   const [{ data: stores }, { data: orders }] = await Promise.all([
     query,
-    supabase.from("service_orders").select("store_id, status, due_at"),
+    supabase.from("service_orders").select("store_id, status, due_at, frame_state, lens_arrived_at"),
   ]);
   const now = new Date().getTime();
   const stats = new Map<string, { open: number; ready: number; late: number }>();
@@ -23,7 +24,7 @@ export default async function StoresPage({ searchParams }: { searchParams: Promi
     const closed = order.status === "entregue" || order.status === "cancelado";
     if (!closed && order.status !== "pronto") current.open += 1;
     if (order.status === "pronto") current.ready += 1;
-    if (!closed && order.due_at && new Date(order.due_at).getTime() < now) current.late += 1;
+    if (isLateOrder(order, new Date(now))) current.late += 1;
     stats.set(order.store_id, current);
   }
 

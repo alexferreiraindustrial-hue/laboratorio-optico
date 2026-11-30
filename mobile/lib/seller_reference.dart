@@ -587,6 +587,8 @@ class SellerStatusPill extends StatelessWidget {
         ? (follow, c.danger, Icons.visibility_outlined)
         : sellerAtDoctor(row)
         ? ('No médico', c.accent, Icons.medical_services_outlined)
+        : sellerWaitingFrame(row)
+        ? ('Na gaveta · aguardando armação', c.accent, Icons.inventory_2_outlined)
         : sellerInDrawer(row)
         ? ('Na gaveta · pronta', c.ok, Icons.inventory_2_outlined)
         : (sellerStageOf('${row['status']}').label, c.muted, Icons.schedule_rounded);
@@ -639,7 +641,7 @@ String _tabTitle(SellerFilter filter) => switch (filter) {
 
 String _tabHint(SellerFilter filter) => switch (filter) {
   SellerFilter.production => 'Aguardando lentes ou na montagem do laboratório.',
-  SellerFilter.ready => 'Na sua gaveta para retirar, ou prontas que foram ao médico.',
+  SellerFilter.ready => 'Na gaveta para retirar, lentes aguardando a armação do cliente, ou prontas que foram ao médico.',
   SellerFilter.alerts => 'Prazos curtos. O motivo do atraso aparece quando o laboratório registra.',
   SellerFilter.followup => 'Garantias e problemas que o laboratório está resolvendo.',
   SellerFilter.closed => 'O cliente já retirou.',
@@ -655,6 +657,7 @@ List<(SellerSub, String)> _subs(SellerFilter filter) => switch (filter) {
   SellerFilter.ready => const [
     (SellerSub.all, 'Todas'),
     (SellerSub.drawer, 'Na gaveta'),
+    (SellerSub.frame, 'Aguardando armação'),
     (SellerSub.doctor, 'No médico'),
   ],
   _ => const [],

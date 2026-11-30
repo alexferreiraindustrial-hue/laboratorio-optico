@@ -51,6 +51,8 @@ export type PortalDetail = {
   late: boolean;
   laboratory_name?: string | null;
   lens_supplier_ref?: string | null;
+  frame_state?: string | null;
+  lens_arrived_at?: string | null;
   medical_review_required?: boolean | null;
   medical_review_approved_at?: string | null;
   assistance_kind?: string | null;

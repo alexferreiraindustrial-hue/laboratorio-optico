@@ -1,3 +1,4 @@
+import { drawerWaitingFrame } from "@/lib/domain/operations";
 import { cache } from "react";
 import type { OrderStatus } from "@/lib/domain/constants";
 import type { Laboratory, OrderRow, Seller, SellerStoreLink, Store } from "@/lib/types";
@@ -55,9 +56,11 @@ export async function loadOrderTabCounts() {
   const { supabase } = await requireProfile();
   const ids = await openOccurrenceOrderIds();
   const base = () => supabase.from("orders_enriched").select("id", { count: "exact", head: true });
-  const [andamento, atrasadas, ocorrencia, prontas, encerradas, todas] = await Promise.all([
+  const [andamento, atrasadas, vtaGaveta, ocorrencia, prontas, encerradas, todas] = await Promise.all([
     base().in("status", IN_PROGRESS),
     base().in("status", TAB_FILTERS.atrasadas!).lt("due_at", new Date().toISOString()),
+    // VTA com a lente na gaveta: não conta como atrasada
+    supabase.from("service_orders").select("id", { count: "exact", head: true }).eq("status", "aguardando_lentes").eq("frame_state", "vta").not("lens_arrived_at", "is", null).is("audit_off_at", null).lt("due_at", new Date().toISOString()),
     ids.length ? base().in("id", ids) : Promise.resolve({ count: 0 }),
     base().eq("status", "pronto"),
     base().in("status", ["entregue", "cancelado"]),
@@ -65,7 +68,7 @@ export async function loadOrderTabCounts() {
   ]);
   return {
     andamento: andamento.count ?? 0,
-    atrasadas: atrasadas.count ?? 0,
+    atrasadas: Math.max(0, (atrasadas.count ?? 0) - (vtaGaveta.error ? 0 : vtaGaveta.count ?? 0)),
     ocorrencia: ocorrencia.count ?? 0,
     prontas: prontas.count ?? 0,
     encerradas: encerradas.count ?? 0,
@@ -138,15 +141,20 @@ async function offMarks(ids: string[]) {
   return map;
 }
 
-/** Etiqueta "Em acompanhamento" das OS da lista (colunas fora da visão orders_enriched). */
+/** Etiqueta "Em acompanhamento" e VTA (armação do cliente) das OS da lista: colunas fora da visão orders_enriched. */
 export async function followupMarks(ids: string[]) {
-  const map = new Map<string, { reason: string; note: string | null }>();
+  const map = new Map<string, { reason: string | null; note: string | null; frame: string | null; lensArrived: string | null }>();
   if (!ids.length) return map;
   const { supabase } = await requireProfile();
   for (let i = 0; i < ids.length; i += 150) {
-    const { data, error } = await supabase.from("service_orders").select("id,followup_reason,followup_note").in("id", ids.slice(i, i + 150)).not("followup_reason", "is", null);
-    if (error) return map;
-    for (const row of data ?? []) map.set(row.id as string, { reason: row.followup_reason as string, note: (row.followup_note as string | null) ?? null });
+    const { data, error } = await supabase.from("service_orders").select("id,followup_reason,followup_note,frame_state,lens_arrived_at").in("id", ids.slice(i, i + 150)).or("followup_reason.not.is.null,frame_state.eq.vta");
+    if (error) {
+      // banco sem a etiqueta: ainda traz o VTA
+      const vta = await supabase.from("service_orders").select("id,frame_state,lens_arrived_at").in("id", ids.slice(i, i + 150)).eq("frame_state", "vta");
+      for (const row of vta.data ?? []) map.set(row.id as string, { reason: null, note: null, frame: "vta", lensArrived: (row.lens_arrived_at as string | null) ?? null });
+      continue;
+    }
+    for (const row of data ?? []) map.set(row.id as string, { reason: (row.followup_reason as string | null) ?? null, note: (row.followup_note as string | null) ?? null, frame: (row.frame_state as string | null) ?? null, lensArrived: (row.lens_arrived_at as string | null) ?? null });
   }
   return map;
 }
@@ -192,7 +200,14 @@ export async function loadOrders(filters: OrderFilters, options?: { statuses?: O
   const rows = (data ?? []) as OrderRow[];
   const [counts, phones, offs, follow] = await Promise.all([stepsDoneByOrder(rows.map((row) => row.id)), clientPhones(rows.map((row) => row.id)), q ? offMarks(rows.map((row) => row.id)) : Promise.resolve(new Map<string, string>()), followupMarks(rows.map((row) => row.id))]);
   return {
-    orders: rows.map((row) => ({ ...row, steps_done: counts.get(row.id) ?? 0, client_phone: phones.get(row.id) ?? null, audit_off_at: offs.get(row.id) ?? null, followup_reason: follow.get(row.id)?.reason ?? null, followup_note: follow.get(row.id)?.note ?? null })),
+    orders: rows
+      .map((row) => {
+        const mark = follow.get(row.id);
+        const merged: OrderRow = { ...row, steps_done: counts.get(row.id) ?? 0, client_phone: phones.get(row.id) ?? null, audit_off_at: offs.get(row.id) ?? null, followup_reason: mark?.reason ?? null, followup_note: mark?.note ?? null, frame_state: (mark?.frame as OrderRow["frame_state"]) ?? null, lens_arrived_at: row.lens_arrived_at ?? mark?.lensArrived ?? null };
+        // VTA com a lente na gaveta: aguarda o cliente trazer a armação, não é atraso.
+        return drawerWaitingFrame(merged) ? { ...merged, urgency: "cinza" as const } : merged;
+      })
+      .filter((row) => !(drawerWaitingFrame(row) && (filters.urgency === "vermelho" || filters.urgency === "amarelo" || filters.tab === "atrasadas"))),
     count: count ?? 0,
     page,
     pageSize,

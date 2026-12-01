@@ -59,7 +59,23 @@ export function readZeissSummary(headings, reference) {
   return matches[0];
 }
 
-export async function readZeissOrder(page, reference, expectedAccount, isManualOpen = () => false) {
+export function readZeissDesktopSummary(cards, reference) {
+  const matches = [];
+  for (const { supplierId, lines } of cards) {
+    const id = lines.find(line => /^Pedido:\s*\d+$/i.test(line))?.split(':')[1].trim();
+    const os = lines.find(line => /^OS:/i.test(line))?.slice(3).trim();
+    const status = lines.find(line => /^Pedido [\p{L}\s]+$/iu.test(line));
+    const delivery = lines.map(line => /^Entrega (?:até|em):\s*(\d{2}\/\d{2}\/\d{4})$/iu.exec(line)).find(Boolean);
+    if (id === supplierId && os?.toUpperCase() === reference.toUpperCase() && status && delivery) {
+      matches.push({ supplier_id: id, last_stage: status, expected_delivery_raw: delivery[1] });
+    }
+  }
+  if (matches.length !== 1) throw new Error('Pedido ZEISS não confirmado de forma única.');
+  return matches[0];
+}
+
+export async function readZeissOrder(page, reference, expectedAccount, isManualOpen = () => false, progress = () => {}) {
+  progress('session');
   if (!/^[\p{L}\p{N}-]{1,40}$/u.test(reference)) throw new Error('Referência ZEISS inválida.');
   const url = new URL(page.url());
   const auth = await authenticationFields(page);
@@ -71,18 +87,40 @@ export async function readZeissOrder(page, reference, expectedAccount, isManualO
   }).ok) throw new Error('Abra Pedidos na sessão autenticada do Mais ZEISS.');
 
   if (isManualOpen()) throw new Error('Controle manual ativo.');
-  const search = page.locator('#searchOrder');
+  progress('search');
+  const search = page.locator('input[id="searchOrder"]:visible');
+  await search.waitFor({ state: 'visible', timeout: 10000 });
+  progress('filling_search');
   await search.fill(reference, { timeout: 10000 });
-  const escaped = reference.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  await page.getByRole('heading', { level: 2, name: new RegExp(`^OS\\s+${escaped}$`, 'iu') })
-    .first().waitFor({ state: 'visible', timeout: 10000 });
-  const headings = await page.locator('h1:visible, h2:visible, h3:visible').evaluateAll(elements =>
-    elements.filter(element => !element.parentElement.closest('h1,h2,h3'))
-      .map(element => element.innerText.replace(/\s+/g, ' ').trim())
+  progress('matching_card');
+  await page.waitForFunction(ref => {
+    const search = [...document.querySelectorAll('input[id="searchOrder"]')].find(input => input.getClientRects().length);
+    if (search?.value.toUpperCase() !== ref) return false;
+    return [...document.querySelectorAll('span, p, div, h2, strong, small, label')]
+      .some(element => element.getClientRects().length && /^OS:?\s+(\S+)$/iu.exec(element.innerText.trim().replace(/\s+/g, ' '))?.[1].toUpperCase() === ref);
+  }, reference.toUpperCase(), { timeout: 10000 });
+  const cards = await page.locator('a[href^="/orders/"]:visible').evaluateAll(links => links.flatMap(link => {
+    const supplierId = /^\/orders\/(\d+)$/.exec(link.getAttribute('href'))?.[1];
+    if (!supplierId || link.innerText.trim() !== 'Ver detalhes') return [];
+    for (let parent = link.parentElement; parent; parent = parent.parentElement) {
+      if (parent.querySelectorAll('a[href^="/orders/"]').length !== 1) return [];
+      const lines = parent.innerText.split('\n').map(line => line.replace(/\s+/g, ' ').trim()).filter(Boolean);
+      if (lines.some(line => /^OS:/i.test(line)) && lines.some(line => /^Entrega /i.test(line))) {
+        return [{ supplierId, lines }];
+      }
+    }
+    return [];
+  }));
+  const result = cards.length ? readZeissDesktopSummary(cards, reference) : readZeissSummary(
+    await page.locator('h1:visible, h2:visible, h3:visible').evaluateAll(elements =>
+      elements.filter(element => !element.parentElement.closest('h1,h2,h3'))
+        .map(element => element.innerText.replace(/\s+/g, ' ').trim())
+    ), reference
   );
-  const summary = { provider: 'zeiss', query_ref: reference, ...readZeissSummary(headings, reference) };
+  const summary = { provider: 'zeiss', query_ref: reference, ...result };
   const detailsUrl = new URL(`/orders/${summary.supplier_id}`, provider.url);
   if (isManualOpen()) throw new Error('Controle manual ativo.');
+  progress('receipt');
   await page.goto(detailsUrl.href, { waitUntil: 'domcontentloaded', timeout: 15000 });
   const receipt = page.locator('#pdfConfirmacaoPedido');
   await receipt.waitFor({ state: 'visible', timeout: 10000 });
@@ -109,5 +147,6 @@ export async function readZeissOrder(page, reference, expectedAccount, isManualO
     };
   }, Object.keys(detailFields));
   if (isManualOpen()) throw new Error('Controle manual ativo.');
+  progress('receipt_identity');
   return normalizeZeissDetails(details, summary, expectedAccount);
 }

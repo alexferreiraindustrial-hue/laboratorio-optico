@@ -1,8 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeZeissDetails, readZeissSummary } from '../src/zeiss-reader.mjs';
+import { normalizeZeissDetails, readZeissDesktopSummary, readZeissSummary } from '../src/zeiss-reader.mjs';
 
 const headings = ['Segunda-feira', '1234567', 'OS 81000g', 'Pedido pronto para entrega', 'Entrega em: 04/12/2026'];
+
+test('lê a versão desktop sem vincular cartões com ID incorreto', () => {
+  const card = { supplierId: '1234567', lines: ['Pedido: 1234567', 'OS: 81000g', 'Entrada: 20/11/2026', 'Ver detalhes', 'Pedido pronto para entrega', 'Entrega até: 04/12/2026'] };
+  assert.deepEqual(readZeissDesktopSummary([card], '81000G'), {
+    supplier_id: '1234567', last_stage: 'Pedido pronto para entrega', expected_delivery_raw: '04/12/2026',
+  });
+  assert.throws(() => readZeissDesktopSummary([{ ...card, supplierId: '9999999' }], '81000G'));
+  assert.throws(() => readZeissDesktopSummary([card, card], '81000G'));
+});
 
 test('retorna o ID ZEISS e a previsão para a referência alfanumérica exata', () => {
   assert.deepEqual(readZeissSummary(headings, '81000G'), {

@@ -24,17 +24,18 @@ const sourceReport = z.object({
 export const normalizeSupplierText = (value:string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]/gi,"").toLowerCase();
 export const normalizePurchaseOrder = (value:string) => value.trim().replace(/\.$/,"");
 
-export type SupplierRouting = "essilor" | "essilor_provisorio" | "outro_laboratorio" | "interno";
+export type SupplierRouting = "essilor" | "essilor_provisorio" | "zeiss" | "outro_laboratorio" | "interno";
 /** No laboratory assignment is changed by this temporary routing rule. */
 export function supplierRouting(lab:{id?:string|null;code?:string|null;name?:string|null}):SupplierRouting {
   if([INTERNAL_ASSEMBLY_CODE,INTERNAL_MAINTENANCE_CODE].includes(lab.code??""))return "interno";
   if(lab.code===PENDING_LABORATORY_CODE||(!lab.id&&!lab.code&&!lab.name))return "essilor_provisorio";
   const name=normalizeSupplierText(`${lab.code??""} ${lab.name??""}`);
+  if(name.includes("zeiss"))return "zeiss";
   return name.includes("essilor")||name.includes("grownoptical")?"essilor":"outro_laboratorio";
 }
 
 export type SupplierSnapshot = {
-  provider: typeof ESSILOR_PROVIDER;
+  provider: typeof ESSILOR_PROVIDER | "zeiss";
   query_ref:string;
   account:string;
   collected_at:string;
@@ -54,8 +55,45 @@ export type SupplierSnapshot = {
 const approvedPrescription = new Set(["longeEsferico","longeCilindrico","longeEixo","adicao","pertoEsferico","dnp","altura","Base","descentracao"].flatMap(key=>[`${key}OD`,`${key}OE`]));
 const gradeLabels:Record<string,string>={longeEsferico:"Esférico de longe",longeCilindrico:"Cilíndrico de longe",longeEixo:"Eixo",adicao:"Adição",pertoEsferico:"Esférico de perto",dnp:"DNP",altura:"Altura",Base:"Base",descentracao:"Descentração"};
 const money = /[$€£¥]|\b(?:BRL|USD|EUR|pre[cç]os?|valor(?:es)?|custos?|descontos?|subtotal|pagamento|boleto|parcelas?|comiss[aã]o)\b/i;
+const zeissFields={product:"Produto",treatment:"Tratamento",frame_dimensions:"Medidas da armação",pupillary_distance:"DNP",fitting_height:"Altura de montagem",frame_material:"Material da armação",frame_shape_and_reference:"Formato e referência",minimum_thickness:"Espessura mínima"} as const;
+const zeissGrade=z.string().regex(/^[+−-]?\d+(?:[.,]\d+)?°?$/u).optional();
+const zeissEye=z.object({sphere:zeissGrade,cylinder:zeissGrade,axis:zeissGrade,addition:zeissGrade});
+const zeissReport=z.object({
+  provider:z.literal("zeiss"),query_ref:z.string().regex(/^[A-Za-z0-9-]{1,40}$/),supplier_id:z.string().regex(/^\d{1,40}$/),
+  collected_at:z.iso.datetime({offset:true}),
+  last_stage:z.string().max(100),expected_delivery_raw:z.string().regex(/^\d{2}\/\d{2}\/\d{4}$/),
+  details:z.partialRecord(z.enum(Object.keys(zeissFields) as [keyof typeof zeissFields,...(keyof typeof zeissFields)[]]),z.string().max(180)),
+  prescription:z.object({OD:zeissEye.optional(),OE:zeissEye.optional()}),
+});
+function normalizeZeissReport(input:unknown,expected:{queryRef:string;account:string},now:Date):SupplierSnapshot {
+  const parsed=zeissReport.safeParse(input);
+  if(!parsed.success)throw new Error("Arquivo técnico ZEISS inválido.");
+  const report=parsed.data;
+  if(report.query_ref.toUpperCase()!==expected.queryRef.trim().toUpperCase())throw new Error("A referência ZEISS diverge desta OS.");
+  if(Date.parse(report.collected_at)>now.getTime()+300000)throw new Error("Coleta com data futura.");
+  const prescription:SupplierSnapshot["prescription"]={};
+  const keys={sphere:"longeEsferico",cylinder:"longeCilindrico",axis:"longeEixo",addition:"adicao"} as const;
+  for(const eye of ["OD","OE"] as const){
+    const grades=report.prescription[eye];
+    if(!grades)continue;
+    prescription[eye]={lens_description:report.details.product??null,fields:Object.entries(keys).flatMap(([key,id])=>{
+      const value=grades[key as keyof typeof keys];
+      return value?[{label:gradeLabels[id],source_id:`${id}${eye}`,value}]:[];
+    })};
+  }
+  const snapshot:SupplierSnapshot={
+    provider:"zeiss",query_ref:report.query_ref.toUpperCase(),account:expected.account.trim(),collected_at:report.collected_at,
+    supplier_id:report.supplier_id,ordered_at_raw:null,expected_delivery_raw:report.expected_delivery_raw,
+    dispatched_at_raw:null,invoiced_at_raw:null,invoice_number:null,shipment_number:null,last_stage:report.last_stage,
+    observation:Object.entries(report.details).map(([key,value])=>`${zeissFields[key as keyof typeof zeissFields]}: ${value}`).join("\n")||null,
+    prescription,products:[],history:[],
+  };
+  if(!snapshot.account||money.test(JSON.stringify(snapshot)))throw new Error("Conta ausente ou conteúdo financeiro no arquivo ZEISS.");
+  return snapshot;
+}
 /** Allowlist only: raw source JSON, requester, prices and payment data are never persisted. */
 export function normalizeSupplierReport(input:unknown, expected:{queryRef:string;account:string;orderId?:string}, now=new Date()):SupplierSnapshot {
+  if(input&&typeof input==="object"&&"provider" in input&&input.provider==="zeiss")return normalizeZeissReport(input,expected,now);
   const parsed=sourceReport.safeParse(input);
   if(!parsed.success)throw new Error("Arquivo inválido. Use o JSON técnico gerado pelo coletor, sem preços.");
   const report=parsed.data;

@@ -47,7 +47,7 @@ it("marca e tira a OS do acompanhamento guardando o histórico, sem mudar o stat
   const marked = (await db.query<Record<string, unknown>>("select status, followup_reason, followup_note from service_orders where id=$1", [order])).rows[0];
   expect(marked).toEqual({ status: "pronto", followup_reason: "ar_craquelado", followup_note: "Trocar lentes na garantia" });
 
-  const detail = (await db.query<{ d: Record<string, any> }>("select portal_order_detail('t','i',$1) d", [order])).rows[0].d;
+  const detail = (await db.query<{ d: {followup_reason:unknown;medical_review_required:unknown;supplier:{last_stage:unknown;account?:unknown;history:{description:unknown}[];products:unknown;order_ref:unknown;shipment_number:unknown}} }>("select portal_order_detail('t','i',$1) d", [order])).rows[0].d;
   expect(detail.followup_reason).toBe("ar_craquelado");
   expect(detail.medical_review_required).toBe(true);
   expect(detail.supplier.last_stage).toBe("Expedido");
@@ -55,7 +55,7 @@ it("marca e tira a OS do acompanhamento guardando o histórico, sem mudar o stat
   expect(detail.supplier.history[0].description).toBe("Despachado");
   expect(detail.supplier.products).toEqual(["Varilux"]);
 
-  const list = (await db.query<{ t: Record<string, any> }>("select portal_orders_tracking('t','i',array[$1]::uuid[]) t", [order])).rows;
+  const list = (await db.query<{ t: Record<string, unknown> }>("select portal_orders_tracking('t','i',array[$1]::uuid[]) t", [order])).rows;
   expect(list[0].t.followup_reason).toBe("ar_craquelado");
   expect(list[0].t.hidden).toBe(false);
   expect(list[0].t.supplier_ref).toBe("24474427");

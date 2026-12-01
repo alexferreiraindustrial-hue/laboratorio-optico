@@ -5,7 +5,7 @@ const provider=providerFor('essilor-grown');
 test('isola o perfil ZEISS e bloqueia observação na rota de login',()=>{
   const zeiss=providerFor('zeiss');
   assert.notEqual(profileFor('zeiss'),profileFor(provider.id));
-  assert.equal(zeiss.automationPermission,'pending');
+  assert.equal(zeiss.automationPermission,'confirmed_by_account_owner');
   assert.equal(recordingGate({
     currentUrl:zeiss.url,provider:zeiss,sensitiveInputVisible:false,humanConfirmed:true,
   }).reason,'authentication_page');

@@ -6,16 +6,16 @@ import {requireProfile} from "./session";
 import {loadSupplierSync} from "./supplier-sync";
 function safeError(error:{code?:string;message:string}){return error.code==="P0001"?error.message:error.code==="23505"?"Já existe um robô vinculado a essa loja. Pause o anterior antes de substituí-lo.":"Não foi possível atualizar a conexão do robô.";}
 export async function refreshSupplierSync(){await requireProfile();return loadSupplierSync();}
-export async function supplierOrderSyncStatus(orderId:string){
+export async function supplierOrderSyncStatus(orderId:string,provider:"essilor-grown"|"zeiss"="essilor-grown"){
  const {supabase}=await requireProfile();if(!z.uuid().safeParse(orderId).success)return null;
- const {data,error}=await supabase.from("supplier_sync_jobs").select("id,status").eq("order_id",orderId).order("created_at",{ascending:false}).limit(1).maybeSingle();
+ const {data,error}=await supabase.from("supplier_sync_jobs").select("id,status").eq("order_id",orderId).eq("provider",provider).order("created_at",{ascending:false}).limit(1).maybeSingle();
  if(error)throw new Error("Não foi possível conferir a consulta.");return data as {id:string;status:string}|null;
 }
-export async function registerSupplierAgent(input:{name:string;storeId:string;account:string;fingerprint:string}):Promise<ActionResult>{
+export async function registerSupplierAgent(input:{name:string;storeId:string;account:string;fingerprint:string;provider?:"essilor-grown"|"zeiss"}):Promise<ActionResult>{
  const {supabase,role}=await requireProfile();if(!["admin","gestor"].includes(role))return {ok:false,message:"Somente gestor pode vincular um robô."};
- const parsed=z.object({name:z.string().trim().min(1).max(80),storeId:z.uuid(),account:z.string().trim().min(1).max(200),fingerprint:z.string().trim().regex(/^[a-f0-9]{64}$/)}).safeParse(input);
+ const parsed=z.object({provider:z.enum(["essilor-grown","zeiss"]).default("essilor-grown"),name:z.string().trim().min(1).max(80),storeId:z.uuid(),account:z.string().trim().min(1).max(200),fingerprint:z.string().trim().regex(/^[a-f0-9]{64}$/)}).safeParse(input);
  if(!parsed.success)return {ok:false,message:"Confira loja, conta, nome e impressão digital de 64 caracteres."};
- const {data,error}=await supabase.rpc("register_supplier_agent",{p_name:parsed.data.name,p_store_id:parsed.data.storeId,p_account:parsed.data.account,p_hash:parsed.data.fingerprint});
+ const {data,error}=await supabase.rpc(parsed.data.provider==="zeiss"?"register_zeiss_supplier_agent":"register_supplier_agent",{p_name:parsed.data.name,p_store_id:parsed.data.storeId,p_account:parsed.data.account,p_hash:parsed.data.fingerprint});
  if(error)return {ok:false,message:safeError(error)};revalidatePath("/lentes/fornecedores");return {ok:true,id:String(data),message:"Robô vinculado e pausado. Faça o login na VPS antes de liberá-lo."};
 }
 export async function pauseSupplierAgent(id:string,paused:boolean):Promise<ActionResult>{

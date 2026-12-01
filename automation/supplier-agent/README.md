@@ -48,7 +48,9 @@ O modo local continua disponível: `npm run login:essilor` abre o perfil dedicad
 
 Use `npm run login:zeiss` para abrir o perfil local separado. Após o login manual, abra **Pedidos** e digite `CONSULTAR <OS>` no terminal para consultar um único pedido. O leitor confere o ID e a referência no comprovante e salva em `.local/reports/` um arquivo técnico com a situação, a entrega informada, os graus e os campos disponíveis.
 
-Após aplicar a migração `20261130230000_zeiss_single_snapshot.sql` e publicar o painel, abra o serviço vinculado ao laboratório ZEISS e use **Receber consulta ZEISS desta OS**. Informe a conta usada na consulta, confira o arquivo e confirme o vínculo. A importação registra somente esta consulta e a fila da VPS continua atendendo Essilor/Grown.
+No Lab Gold, abra uma OS atribuída à ZEISS e a uma loja ativa e use **Consultar esta OS na ZEISS**. A instância ZEISS usa o projeto Compose `labgold-zeiss`, perfil e chave próprios, com o console restrito a `127.0.0.1:6088`. Configure `LABGOLD_SUPPLIER_PROVIDER=zeiss`, `LABGOLD_CONSOLE_PORT=6088` e uma imagem exclusiva. O gestor vincula o robô à loja usando o código CN da conta no portal, faz o login no console privado, desconecta o navegador e libera o robô. A fila da ZEISS aceita uma OS por solicitação e confere o código CN no comprovante antes de enviar os dados ao Lab Gold.
+
+**Receber consulta ZEISS desta OS** continua disponível para importar um arquivo técnico individual.
 
 No portal autenticado, abra **Pedidos** (`/orders`) e use **Buscar pedido** (campo `searchOrder`). Em 30/11/2026, a busca pelo número da OS retornou o cartão correspondente. O cartão mostra número do pedido ZEISS, referência da OS, situação e data indicada em **Entrega em**. A lista também apresentou referência de OS com sufixo alfanumérico, que deve ser preservado.
 

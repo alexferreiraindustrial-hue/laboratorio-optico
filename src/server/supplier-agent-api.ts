@@ -34,9 +34,9 @@ export async function supplierAgentResponse(request:Request,client?:SupabaseClie
    if(outcome==="found"){
     const context=await db.rpc("supplier_job_context",{p_token:token,p_job_id:input.job_id,p_lease_id:input.lease_id});
     if(context.error)return response({ok:false,code:"invalid_agent_or_lease"},409);
-    const expected=context.data as {order_id:string;query_ref:string;account:string;completed?:boolean};
+    const expected=context.data as {order_id:string;query_ref:string;account:string;provider?:"essilor-grown"|"zeiss";completed?:boolean};
     if(expected.completed)return response({ok:true,duplicate:true});
-    try{snapshot=normalizeSupplierReport(input.report,{orderId:expected.order_id,queryRef:expected.query_ref,account:expected.account});}
+    try{const normalized=normalizeSupplierReport(input.report,{orderId:expected.order_id,queryRef:expected.query_ref,account:expected.account});if(normalized.provider!==(expected.provider??"essilor-grown"))throw new Error("Fornecedor divergente.");snapshot=normalized;}
     catch{outcome="inconclusive";errorCode="unsafe_payload";}
    }
    ({data,error}=await db.rpc("finish_supplier_job",{p_token:token,p_job_id:input.job_id,p_lease_id:input.lease_id,p_outcome:outcome,p_data:snapshot,p_retry_after:input.retry_after??null,p_error_code:errorCode}));

@@ -3,7 +3,7 @@ import {requireProfile} from "./session";
 export async function loadSupplierSync():Promise<SupplierSyncData>{
  const {supabase}=await requireProfile();
  const [agents,stores,batches]=await Promise.all([
-  supabase.from("supplier_agents").select("id,name,store_id,account_label,active,paused,phase,last_error_code,last_seen_at,blocked_until").eq("active",true).order("created_at",{ascending:false}).limit(20),
+  supabase.from("supplier_agents").select("id,name,provider,store_id,account_label,active,paused,phase,last_error_code,last_seen_at,blocked_until").eq("active",true).order("created_at",{ascending:false}).limit(20),
   supabase.from("stores").select("id,trade_name").eq("active",true).order("trade_name"),
   supabase.from("supplier_sync_batches").select("id,agent_id,created_at").order("created_at",{ascending:false}).limit(5),
  ]);

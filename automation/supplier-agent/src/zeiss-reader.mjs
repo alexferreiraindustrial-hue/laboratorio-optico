@@ -13,7 +13,12 @@ const detailFields = {
   'Espessura mínima': 'minimum_thickness',
 };
 
-export function normalizeZeissDetails({ orderText, reference, fields, eyeRows }, summary) {
+export function normalizeZeissDetails({ orderText, reference, fields, eyeRows, account }, summary, expectedAccount) {
+  if (expectedAccount && account !== expectedAccount.toUpperCase()) {
+    const error = new Error('Conta ZEISS divergente.');
+    error.code = 'account_mismatch';
+    throw error;
+  }
   const orderId = /\bPedido\s+(\d+)\b/i.exec(orderText)?.[1];
   if (orderId !== summary.supplier_id || reference.toUpperCase() !== summary.query_ref.toUpperCase()) {
     throw new Error('O comprovante ZEISS não corresponde à OS consultada.');
@@ -54,7 +59,7 @@ export function readZeissSummary(headings, reference) {
   return matches[0];
 }
 
-export async function readZeissOrder(page, reference) {
+export async function readZeissOrder(page, reference, expectedAccount, isManualOpen = () => false) {
   if (!/^[\p{L}\p{N}-]{1,40}$/u.test(reference)) throw new Error('Referência ZEISS inválida.');
   const url = new URL(page.url());
   const auth = await authenticationFields(page);
@@ -65,6 +70,7 @@ export async function readZeissOrder(page, reference) {
     humanConfirmed: true,
   }).ok) throw new Error('Abra Pedidos na sessão autenticada do Mais ZEISS.');
 
+  if (isManualOpen()) throw new Error('Controle manual ativo.');
   const search = page.locator('#searchOrder');
   await search.fill(reference, { timeout: 10000 });
   const escaped = reference.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -76,6 +82,7 @@ export async function readZeissOrder(page, reference) {
   );
   const summary = { provider: 'zeiss', query_ref: reference, ...readZeissSummary(headings, reference) };
   const detailsUrl = new URL(`/orders/${summary.supplier_id}`, provider.url);
+  if (isManualOpen()) throw new Error('Controle manual ativo.');
   await page.goto(detailsUrl.href, { waitUntil: 'domcontentloaded', timeout: 15000 });
   const receipt = page.locator('#pdfConfirmacaoPedido');
   await receipt.waitFor({ state: 'visible', timeout: 10000 });
@@ -93,6 +100,7 @@ export async function readZeissOrder(page, reference) {
       && [...element.children].every((child, index) => text(child) === columns[index])
     );
     return {
+      account: /\b(CN\d+)\s+Pedido\s+\d+\b/i.exec(text(root))?.[1]?.toUpperCase() ?? '',
       orderText: /\bPedido\s+\d+\b/i.exec(text(root))?.[0] ?? '',
       reference: valueOf('OS do cliente') || text(spans.find(span => text(span) === 'OS do cliente')?.nextElementSibling),
       fields: Object.fromEntries(labels.map(label => [label, valueOf(label)])),
@@ -100,5 +108,6 @@ export async function readZeissOrder(page, reference) {
         .map(row => [...row.children].map(text)).filter(row => row.length === columns.length) : [],
     };
   }, Object.keys(detailFields));
-  return normalizeZeissDetails(details, summary);
+  if (isManualOpen()) throw new Error('Controle manual ativo.');
+  return normalizeZeissDetails(details, summary, expectedAccount);
 }

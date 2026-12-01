@@ -35,7 +35,7 @@ beforeAll(async()=>{
  update service_orders set status='pronto' where number='100008';
  update service_orders set audit_off_at=now() where number='100009';
  `);
- for(const file of ["20261128160000_supplier_order_snapshots.sql","20261129010000_supplier_agent_queue.sql","20261130230000_zeiss_single_snapshot.sql"])await db.exec(readFileSync(`supabase/migrations/${file}`,"utf8"));
+ for(const file of ["20261128160000_supplier_order_snapshots.sql","20261129010000_supplier_agent_queue.sql","20261130230000_zeiss_single_snapshot.sql","20261201010000_zeiss_vps_queue.sql"])await db.exec(readFileSync(`supabase/migrations/${file}`,"utf8"));
 },30000);
 beforeEach(async()=>{await db.exec(`reset role;set test.uid='${uid}';set test.role='admin';delete from supplier_sync_jobs;delete from supplier_sync_batches;delete from supplier_order_snapshots;delete from supplier_agents;update supplier_sync_limits set next_lookup_at=now()-interval '1 minute',blocked_until=null;update profiles set active=true,role='admin';`);});
 afterAll(async()=>{await db?.close();});
@@ -45,10 +45,10 @@ it("vincula uma consulta ZEISS à OS correspondente sem enfileirar ou alterar se
  const id=await value<string>("insert into service_orders(number,store_id,laboratory_id) values('81000g',$1,$2) returning id v",[store,lab]);
  try{
   const snapshot=normalizeSupplierReport({
-   provider:"zeiss",query_ref:"81000g",supplier_id:"1234567",collected_at:new Date().toISOString(),
+   provider:"zeiss",query_ref:"81000g",supplier_id:"1234567",collected_at:new Date(Date.now()-60000).toISOString(),
    last_stage:"Pedido pronto para entrega",expected_delivery_raw:"04/12/2026",details:{treatment:"Tratamento fictício"},
    prescription:{OD:{sphere:"-1,25"}},
-  },{queryRef:"81000G",account:"Loja fictícia"});
+  },{queryRef:"81000G",account:"CN015365"});
   const receive=(orderId:string,data:unknown)=>value<string>("select receive_supplier_snapshot($1,$2::jsonb) v",[orderId,JSON.stringify(data)]);
   const other=await value<string>("select id v from service_orders where number='100001'");
   await expect(receive(other,snapshot)).rejects.toThrow("laboratório ZEISS");
@@ -59,7 +59,19 @@ it("vincula uma consulta ZEISS à OS correspondente sem enfileirar ou alterar se
   expect(await value("select data->>'supplier_id' v from supplier_order_snapshots where id=$1",[saved])).toBe("1234567");
   expect(await value("select count(*)::int v from supplier_sync_jobs")).toBe(0);
   expect(await value("select to_jsonb(o) v from service_orders o where id=$1",[id])).toEqual(before);
+  const zeissToken="c".repeat(64);
+  const fingerprint=await value<string>("select encode(extensions.digest($1,'sha256'),'hex') v",[zeissToken]);
+  const agent=await value<string>("select register_zeiss_supplier_agent('ZEISS fictício',$1,'CN015365',$2) v",[store,fingerprint]);
+  await expect(enqueue(agent)).rejects.toThrow("Selecione uma OS");
+  expect(await value("select (enqueue_supplier_sync($1,$2)->>'queued')::int v",[agent,other])).toBe(0);
+  expect(await value("select (enqueue_supplier_sync($1,$2)->>'queued')::int v",[agent,id])).toBe(1);
+  await db.query("select set_supplier_agent_paused($1,false)",[agent]);
+  const claimed=await value<{job:Job&{provider:string}}>("select claim_supplier_job($1) v",[zeissToken]);
+  expect(claimed.job).toMatchObject({provider:"zeiss",query_ref:"81000G",account:"CN015365"});
+  const done=await value<{ok:boolean}>("select finish_supplier_job($1,$2,$3,'found',$4::jsonb) v",[zeissToken,claimed.job.id,claimed.job.lease_id,JSON.stringify({...snapshot,account:"CN015365",collected_at:new Date(Date.now()+1000).toISOString()})]);
+  expect(done.ok).toBe(true);
  }finally{
+  await db.query("delete from supplier_sync_jobs where order_id=$1",[id]);
   await db.query("delete from supplier_order_snapshots where order_id=$1",[id]);
   await db.query("delete from service_orders where id=$1",[id]);
   await db.query("delete from laboratories where id=$1",[lab]);
@@ -74,7 +86,7 @@ it("enfileira só OS reais da loja/fornecedor, sem reescrever serviços",async()
 it("mantém uma consulta por vez e intervalo após conclusão",async()=>{
  const id=await ready();await enqueue(id);const first=(await claim()).job!;expect(first).toBeTruthy();expect((await claim()).job).toBeNull();
  const before=JSON.stringify((await db.query("select * from service_orders order by id")).rows);
- await finish(first);expect((await claim()).job).toBeNull();expect(await value<number>("select extract(epoch from(next_lookup_at-now()))::int v from supplier_sync_limits")).toBeGreaterThanOrEqual(4);
+ await finish(first);expect((await claim()).job).toBeNull();expect(await value<number>("select extract(epoch from(next_lookup_at-now()))::int v from supplier_sync_limits where provider='essilor-grown'")).toBeGreaterThanOrEqual(4);
  expect(JSON.stringify((await db.query("select * from service_orders order by id")).rows)).toBe(before);
  await db.exec("update supplier_sync_limits set next_lookup_at=now()-interval '1 second'");expect((await claim()).job?.id).not.toBe(first.id);
 });

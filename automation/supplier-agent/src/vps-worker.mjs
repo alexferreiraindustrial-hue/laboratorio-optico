@@ -40,7 +40,7 @@ export async function runWorker({context,provider=providerFor('essilor-grown'),u
    const claimed=await control({action:'claim'});backoff=30000;
    if(!claimed.job){update({phase:claimed.paused?'paused':'waiting_jobs'});await sleep(Math.max(5000,Math.min(60000,(claimed.wait_seconds??30)*1000)));continue;}
    const job=claimed.job;update({phase:'working'});
-   let rateLimited=null;let responseWatch;
+   let rateLimited=null;let responseWatch;let zeissStage='navigation';
    const timer=setInterval(()=>{heartbeat('working',job).catch(()=>{});},20000);
    let result={action:'result',job_id:job.id,lease_id:job.lease_id,outcome:'inconclusive',error_code:'navigation_unconfirmed'};
    try{
@@ -55,7 +55,7 @@ export async function runWorker({context,provider=providerFor('essilor-grown'),u
      const gate=recordingGate({currentUrl:page.url(),provider,sensitiveInputVisible:fields.exposed>0,humanConfirmed:true});
      if(!gate.ok||[401,403].includes(navigation?.status()))result={...result,outcome:'needs_auth',error_code:'needs_auth'};
      else if(!isManualOpen()&&provider.id==='zeiss'){
-      const collected=await readZeissOrder(page,job.query_ref,job.account,()=>isManualOpen());
+      const collected=await readZeissOrder(page,job.query_ref,job.account,()=>isManualOpen(),stage=>{zeissStage=stage;});
       if(rateLimited)result={...result,outcome:'rate_limited',error_code:'rate_limited',retry_after:rateLimited};
       else result={action:'result',job_id:job.id,lease_id:job.lease_id,outcome:'found',report:{...collected,collected_at:new Date().toISOString()}};
      }else if(!isManualOpen()){
@@ -67,7 +67,7 @@ export async function runWorker({context,provider=providerFor('essilor-grown'),u
       result={action:'result',job_id:job.id,lease_id:job.lease_id,outcome:'found',report};
      }
     }
-   }catch(error){if(error.code==='account_mismatch')result={...result,outcome:'inconclusive',error_code:'account_mismatch'};if(rateLimited)result={...result,outcome:'rate_limited',error_code:'rate_limited',retry_after:rateLimited};}
+   }catch(error){if(provider.id==='zeiss')console.log(JSON.stringify({event:'zeiss_lookup_unconfirmed',stage:zeissStage,timeout:error.name==='TimeoutError',ambiguous:String(error.message).includes('strict mode violation')}));if(error.code==='account_mismatch')result={...result,outcome:'inconclusive',error_code:'account_mismatch'};if(rateLimited)result={...result,outcome:'rate_limited',error_code:'rate_limited',retry_after:rateLimited};}
    finally{clearInterval(timer);if(responseWatch)page.off('response',responseWatch);lastLookupEnded=Date.now();}
    // A durable single-item outbox prevents re-querying the supplier if the app is temporarily unavailable.
    await writeFile(`${outbox}.tmp`,JSON.stringify(result),{encoding:'utf8',mode:0o600});await rename(`${outbox}.tmp`,outbox);await flush();

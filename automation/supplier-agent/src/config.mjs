@@ -6,7 +6,7 @@ export const providers = Object.freeze({
     id: 'zeiss',
     name: 'Mais ZEISS',
     url: 'https://www.maiszeiss.com.br/login',
-    automationPermission: 'pending',
+    automationPermission: 'confirmed_by_account_owner',
     selectorsValidated: false,
   }),
   'essilor-grown': Object.freeze({

@@ -4,7 +4,7 @@ services:
     build:
       context: ..
       dockerfile: vps/Dockerfile
-    image: labgold-supplier-agent:0.2.0
+    image: ${LABGOLD_AGENT_IMAGE:-labgold-supplier-agent:0.2.0}
     restart: unless-stopped
     init: true
     user: "1000:1000"
@@ -20,10 +20,12 @@ services:
       - seccomp=./seccomp_profile.json
     cap_drop: [ALL]
     ports:
-      - "127.0.0.1:6087:6080"
+      - "127.0.0.1:${LABGOLD_CONSOLE_PORT:-6087}:6080"
     volumes:
-      - ../data:/data
+      - ${LABGOLD_AGENT_DATA:-../data}:/data
     environment:
+      LABGOLD_CONSOLE_PORT: ${LABGOLD_CONSOLE_PORT:-6087}
+      LABGOLD_SUPPLIER_PROVIDER: ${LABGOLD_SUPPLIER_PROVIDER:-essilor-grown}
       LABGOLD_AGENT_ORIGIN: https://lab.oticahub.com
     logging:
       driver: json-file

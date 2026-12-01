@@ -1,10 +1,10 @@
 import type {SupabaseClient} from "@supabase/supabase-js";
 import type {SupplierOrderData, SupplierSnapshotRecord} from "@/lib/domain/supplier-orders";
 
-export async function loadSupplierOrder(supabase:SupabaseClient,orderId:string,storeId?:string|null):Promise<SupplierOrderData>{
+export async function loadSupplierOrder(supabase:SupabaseClient,orderId:string,storeId?:string|null,provider:"essilor-grown"|"zeiss"="essilor-grown"):Promise<SupplierOrderData>{
   const {data,error}=await supabase.from("supplier_order_snapshots").select("id,order_id,collected_at,received_at,data").eq("order_id",orderId).order("collected_at",{ascending:false}).limit(10);
   if(error)return {available:false,error:["42P01","PGRST205"].includes(error.code)?"A integração aguarda ativação da estrutura de dados.":"Não foi possível consultar o histórico do fornecedor. Tente novamente.",snapshots:[]};
-  const agent=storeId?await supabase.from("supplier_agents").select("id,paused").eq("store_id",storeId).eq("active",true).limit(1).maybeSingle():{data:null,error:null};
-  const job=await supabase.from("supplier_sync_jobs").select("id,status").eq("order_id",orderId).order("created_at",{ascending:false}).limit(1).maybeSingle();
+  const agent=storeId?await supabase.from("supplier_agents").select("id,paused").eq("store_id",storeId).eq("provider",provider).eq("active",true).limit(1).maybeSingle():{data:null,error:null};
+  const job=await supabase.from("supplier_sync_jobs").select("id,status").eq("order_id",orderId).eq("provider",provider).order("created_at",{ascending:false}).limit(1).maybeSingle();
   return {available:true,snapshots:(data??[]) as SupplierSnapshotRecord[],sync:agent.error||job.error?undefined:{agentId:agent.data?.id??null,paused:agent.data?.paused??true,job:job.data??null}};
 }

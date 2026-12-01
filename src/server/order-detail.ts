@@ -1,5 +1,6 @@
 import {loadClientDelivery} from "./client-followup";
 import {loadOperations} from "./operations";
+import {supplierRouting} from "@/lib/domain/supplier-orders";
 import {loadSupplierOrder} from "./supplier-orders";
 import { notFound } from "next/navigation";
 import type { OccurrenceRow, OrderRow, StepRow } from "@/lib/types";
@@ -78,7 +79,7 @@ export async function loadOrderDetail(id: string) {
 
   return {
     clientContact,
-    supplierOrder:await loadSupplierOrder(supabase,id,order.store_id),
+    supplierOrder:await loadSupplierOrder(supabase,id,order.store_id,supplierRouting({id:order.laboratory_id,code:order.laboratory_code,name:order.laboratory_name})==="zeiss"?"zeiss":"essilor-grown"),
     clientDelivery:await loadClientDelivery(id),
     nowIso:new Date().toISOString(),
     role,

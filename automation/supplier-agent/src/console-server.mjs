@@ -5,7 +5,7 @@ import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
 import {WebSocketServer,createWebSocketStream} from 'ws';
-import {consoleRequestAllowed,consoleAsset} from './console-policy.mjs';
+import {CONSOLE_HOSTS,consoleRequestAllowed,consoleAsset} from './console-policy.mjs';
 const require=createRequire(import.meta.url);
 const novncRoot=path.resolve(path.dirname(require.resolve('@novnc/novnc')),'..');
 const publicRoot=fileURLToPath(new URL('../vps/public/',import.meta.url));
@@ -14,7 +14,7 @@ const headers={
  'X-Content-Type-Options':'nosniff',
  'X-Frame-Options':'DENY',
  'Referrer-Policy':'no-referrer',
- 'Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' ws://127.0.0.1:6087 ws://localhost:6087; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+ 'Content-Security-Policy':`default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' ${[...CONSOLE_HOSTS].map(host=>`ws://${host}`).join(' ')}; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`,
 };
 export function startConsole(status,onViewerChange=()=>{}){
  let viewers=0;

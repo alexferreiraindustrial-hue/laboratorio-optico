@@ -1,15 +1,15 @@
 import {readFile,writeFile,rename,unlink,mkdir} from 'node:fs/promises';
 import {providerFor,recordingGate} from './config.mjs';
 import {activeSupplierPage,authenticationFields} from './browser-guards.mjs';
+import {readZeissOrder} from './zeiss-reader.mjs';
 import {extractApprovedOrder} from './essilor-extract.mjs';
 import {MIN_LOOKUP_INTERVAL_MS,retryAfterSeconds,workerOrigin} from './worker-policy.mjs';
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const outbox='/data/pending-result.json';
-export async function runWorker({context,update,isManualOpen=()=>false}){
+export async function runWorker({context,provider=providerFor('essilor-grown'),update,isManualOpen=()=>false}){
  const token=(await readFile('/data/worker-token','utf8')).trim();
  if(!/^[a-f0-9]{64}$/.test(token))throw new Error('Chave local inválida.');
  const origin=workerOrigin(process.env.LABGOLD_AGENT_ORIGIN??'https://lab.oticahub.com');
- const provider=providerFor('essilor-grown');
  if(provider.automationPermission!=='confirmed_by_account_owner')throw new Error('Permissão de automação não confirmada.');
  let stopped=false;context.once('close',()=>{stopped=true;});let backoff=30000;let lastLookupEnded=0;
  async function control(payload){
@@ -46,14 +46,19 @@ export async function runWorker({context,update,isManualOpen=()=>false}){
    try{
     responseWatch=response=>{if(response.status()===429&&new URL(response.url()).origin===new URL(provider.url).origin)rateLimited=retryAfterSeconds(response.headers()['retry-after']);};
     page.on('response',responseWatch);
-    const url=new URL('/consultarapida',provider.url);url.searchParams.set('id',job.query_ref);
+    const url=new URL(provider.id==='zeiss'?'/orders':'/consultarapida',provider.url);
+    if(provider.id!=='zeiss')url.searchParams.set('id',job.query_ref);
     const navigation=await page.goto(url.href,{waitUntil:'domcontentloaded',timeout:30000});
     if(rateLimited||navigation?.status()===429)result={...result,outcome:'rate_limited',error_code:'rate_limited',retry_after:rateLimited??retryAfterSeconds(navigation.headers()['retry-after'])};
     else{
      const fields=await authenticationFields(page);
      const gate=recordingGate({currentUrl:page.url(),provider,sensitiveInputVisible:fields.exposed>0,humanConfirmed:true});
      if(!gate.ok||[401,403].includes(navigation?.status()))result={...result,outcome:'needs_auth',error_code:'needs_auth'};
-     else if(!isManualOpen()){
+     else if(!isManualOpen()&&provider.id==='zeiss'){
+      const collected=await readZeissOrder(page,job.query_ref,job.account,()=>isManualOpen());
+      if(rateLimited)result={...result,outcome:'rate_limited',error_code:'rate_limited',retry_after:rateLimited};
+      else result={action:'result',job_id:job.id,lease_id:job.lease_id,outcome:'found',report:{...collected,collected_at:new Date().toISOString()}};
+     }else if(!isManualOpen()){
       await page.waitForSelector('[id^="collapse"].show',{state:'attached',timeout:15000});
       if(isManualOpen())throw new Error('Manual control');
       const collected=await extractApprovedOrder(page,{order:job.query_ref,account:job.account});
@@ -62,7 +67,7 @@ export async function runWorker({context,update,isManualOpen=()=>false}){
       result={action:'result',job_id:job.id,lease_id:job.lease_id,outcome:'found',report};
      }
     }
-   }catch{if(rateLimited)result={...result,outcome:'rate_limited',error_code:'rate_limited',retry_after:rateLimited};}
+   }catch(error){if(error.code==='account_mismatch')result={...result,outcome:'inconclusive',error_code:'account_mismatch'};if(rateLimited)result={...result,outcome:'rate_limited',error_code:'rate_limited',retry_after:rateLimited};}
    finally{clearInterval(timer);if(responseWatch)page.off('response',responseWatch);lastLookupEnded=Date.now();}
    // A durable single-item outbox prevents re-querying the supplier if the app is temporarily unavailable.
    await writeFile(`${outbox}.tmp`,JSON.stringify(result),{encoding:'utf8',mode:0o600});await rename(`${outbox}.tmp`,outbox);await flush();

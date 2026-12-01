@@ -23,4 +23,20 @@ begin
 end;
 $migration$;
 
+-- Restore medical orders put in standby by the currently open audit only.
+with restored as (
+  update public.service_orders o
+  set audit_off_at = null, audit_off_by = null
+  from public.audit_session_orders m
+  join public.audit_sessions a on a.id = m.session_id
+  where m.order_id = o.id
+    and a.finished_at is null and a.standby and m.found_at is null
+    and o.status = 'em_conferencia'
+    and o.audit_off_at = a.started_at and o.audit_off_by = a.started_by
+  returning o.id, o.status, a.started_by
+)
+insert into public.order_status_history (order_id, from_status, to_status, note, user_id)
+select id, status, status, 'Auditoria: OS no médico retirada do standby', started_by
+from restored;
+
 commit;

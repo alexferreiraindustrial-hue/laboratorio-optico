@@ -1,7 +1,7 @@
 import {AssistanceEntry} from "@/components/assistance-entry";
 import {STATUS_LABEL,type OrderStatus} from "@/lib/domain/constants";
 import {formatDateTime} from "@/lib/format";
-import {followupLabel} from "@/lib/domain/acompanhamento";
+import {followupLabel, assistanceKindLabel} from "@/lib/domain/acompanhamento";
 import { Wrench } from "lucide-react";
 import Link from "next/link";
 import { BoBoard } from "@/components/bo-board";
@@ -19,6 +19,9 @@ export default async function AssistenciaPage({ searchParams }: { searchParams: 
   const { supabase, role } = await requireProfile();
   const assistance=await supabase.from("service_orders").select("id,number,client_name,assistance_kind,assistance_origin_order_id,status,due_at").not("assistance_kind","is",null).not("status","in","(entregue,cancelado)").order("due_at",{ascending:true,nullsFirst:false}).limit(200);
   const tracked=await supabase.from("service_orders").select("id,number,external_order_id,client_name,status,due_at,followup_reason,followup_note,followup_since").not("followup_reason","is",null).not("status","eq","cancelado").order("followup_since",{ascending:true}).limit(300);
+  const assistanceOrders = assistance.data ?? [];
+  const waitingForLenses = assistanceOrders.filter((item) => item.status === "aguardando_lentes");
+  const inOtherStages = assistanceOrders.filter((item) => item.status !== "aguardando_lentes");
   const nowMs = new Date().getTime();
   const since = new Date(nowMs - 30 * 864e5).toISOString();
   const [{ rows, error }, monthResult] = await Promise.all([
@@ -45,12 +48,50 @@ export default async function AssistenciaPage({ searchParams }: { searchParams: 
         </Button>
       </PageHeading>
       {can(role,"orders.write")&&<AssistanceEntry original={original}/>}
+      <section aria-labelledby="assistencias-em-andamento" className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4">
+        <h2 id="assistencias-em-andamento" className="text-base font-semibold">OS de assistência em andamento</h2>
+        {assistance.error ? (
+          <p role="alert" className="mt-2 text-sm text-[var(--danger)]">Não foi possível carregar as assistências.</p>
+        ) : (
+          <div className="mt-3 grid gap-3 lg:grid-cols-2">
+            {[
+              { title: "Assistência · aguardando lente", orders: waitingForLenses, waiting: true },
+              { title: "Assistência · demais etapas", orders: inOtherStages, waiting: false },
+            ].map(({ title, orders, waiting }) => (
+              <div key={title} className={`rounded-lg border p-3 ${waiting ? "border-[var(--warning)]" : "border-[var(--line)]"}`}>
+                <h3 className="font-semibold">{title} · {orders.length}</h3>
+                {orders.length ? (
+                  <ul className="mt-2 divide-y divide-[var(--line)]">
+                    {orders.map((item) => (
+                      <li key={item.id} className="py-2 text-sm">
+                        <Link href={`/laboratorio/${item.id}`} className="font-semibold text-[var(--link)]">
+                          OS {item.number} · {item.client_name}
+                        </Link>
+                        <p className="mt-1 text-xs text-[var(--muted)]">
+                          {assistanceKindLabel(item.assistance_kind)}
+                          {" · "}{STATUS_LABEL[item.status as OrderStatus]}
+                          {item.due_at ? ` · Prazo ${formatDateTime(item.due_at)}` : ""}
+                        </p>
+                        {item.assistance_origin_order_id && (
+                          <Link href={`/laboratorio/${item.assistance_origin_order_id}`} className="text-xs underline">
+                            Ver OS original
+                          </Link>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                ) : <p className="mt-2 text-sm text-[var(--muted)]">Nenhuma OS nesta etapa.</p>}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
       <section className="overflow-hidden rounded-xl border border-[var(--warning)] bg-[var(--surface)]">
         <h2 className="px-4 py-3 text-sm font-semibold">Em acompanhamento · {tracked.data?.length??0}<span className="ml-2 font-normal text-[var(--muted)]">aparecem para a vendedora no app · coloque pelo botão direito na OS ou na tela da OS</span></h2>
         {tracked.error?<p className="px-4 pb-4 text-sm text-[var(--muted)]">O acompanhamento ainda não foi instalado no banco.</p>:!tracked.data?.length?<p className="px-4 pb-4 text-sm text-[var(--muted)]">Nenhuma OS em acompanhamento.</p>:
         <ul className="divide-y divide-[var(--line)]">{tracked.data.map(item=><li key={item.id}><Link href={`/laboratorio/${item.id}`} className="grid min-h-14 gap-1 px-4 py-3 text-sm hover:bg-[var(--background)] sm:grid-cols-[1.2fr_1.6fr_auto]"><span><strong>{item.client_name}</strong><span className="ml-2 font-mono text-xs text-[var(--muted)]">{item.external_order_id||item.number}</span><span className="block text-xs text-[var(--muted)]">{STATUS_LABEL[item.status as OrderStatus]}</span></span><span><b className="text-[var(--warning)]">{followupLabel(item.followup_reason)}</b>{item.followup_note?<span className="text-[var(--muted)]"> — {item.followup_note}</span>:null}</span><time className="text-xs text-[var(--muted)]">desde {formatDateTime(item.followup_since)}</time></Link></li>)}</ul>}
       </section>
-      <section className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--surface)]"><h2 className="px-4 py-3 text-sm font-semibold">Assistências em andamento · {assistance.data?.length??0}</h2>{assistance.error?<p role="alert" className="px-4 pb-4 text-sm text-[var(--danger)]">Não foi possível carregar as assistências. Atualize a tela.</p>:!assistance.data?.length?<p className="px-4 pb-4 text-sm text-[var(--muted)]">Nenhuma assistência em andamento.</p>:<ul className="divide-y divide-[var(--line)]">{assistance.data.map(item=><li key={item.id}><Link href={`/laboratorio/${item.id}`} className="grid min-h-14 gap-1 px-4 py-3 text-sm hover:bg-[var(--background)] sm:grid-cols-[1fr_1fr_auto]"><span><strong>{item.client_name}</strong><span className="ml-2 font-mono text-xs text-[var(--muted)]">{item.number}</span></span><span className="text-[var(--muted)]">{item.assistance_kind} · {STATUS_LABEL[item.status as OrderStatus]}</span><time className="text-xs">{formatDateTime(item.due_at)}</time></Link></li>)}</ul>}</section>
+
       <h2 className="text-base font-semibold">Ocorrências da montagem · BO</h2>
       {error ? <p className="rounded-lg border border-[var(--edge-f3c9c4)] bg-[var(--danger-soft)] px-3 py-2 text-sm text-[var(--danger)]">{error}</p> : null}
 

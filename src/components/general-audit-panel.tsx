@@ -13,7 +13,19 @@ import { formatDateTime } from "@/lib/format";
 import { Button } from "./ui";
 
 const statusName = (status: string) => STATUS_LABEL[status as OrderStatus] ?? status;
-const ORDER = ["aguardando_lentes", "aguardando_montagem", "em_montagem", "em_correcao", "em_conferencia", "pronto"];
+const AUDIT_LOCATIONS = ["Gaveta — aguardando lentes", "Montagem"] as const;
+
+function auditLocation(order: GeneralAuditOrder) {
+  if (order.status === "aguardando_lentes") return AUDIT_LOCATIONS[0];
+  if (order.status === "pronto") return `Gaveta de entrega — ${order.seller_name || "Sem vendedora"}`;
+  return AUDIT_LOCATIONS[1];
+}
+
+function compareLocations(a: string, b: string) {
+  return Number(b === AUDIT_LOCATIONS[0]) - Number(a === AUDIT_LOCATIONS[0])
+    || Number(b === AUDIT_LOCATIONS[1]) - Number(a === AUDIT_LOCATIONS[1])
+    || a.localeCompare(b, "pt-BR");
+}
 
 export function GeneralAuditPanel({ data, canManage }: { data: GeneralAuditData; canManage: boolean }) {
   const router = useRouter();
@@ -31,7 +43,7 @@ export function GeneralAuditPanel({ data, canManage }: { data: GeneralAuditData;
 
   function begin(mode: "zero" | "normal") {
     const text = mode === "zero"
-      ? "Começar do zero? Todas as OS em aberto vão para standby agora e somem da operação. Cada OS volta quando for bipada, no lugar bipado. Os dados ficam guardados e dá para cancelar."
+      ? "Começar do zero? As OS das gavetas de entrega, da espera de lentes e da montagem vão para standby agora e somem da operação. Cada OS volta quando for bipada, no lugar bipado. Os dados ficam guardados e dá para cancelar."
       : "Iniciar a auditoria normal? As OS ficam anotadas como \"a conferir\". Nada muda até você bipar ou encerrar.";
     if (!window.confirm(text)) return;
     start(async () => {
@@ -50,7 +62,7 @@ export function GeneralAuditPanel({ data, canManage }: { data: GeneralAuditData;
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="grid content-start gap-2 rounded-lg border border-[var(--line)] p-3">
               <p className="font-semibold">Começar do zero (limpar o sistema)</p>
-              <p className="text-sm text-[var(--muted)]">Todas as OS em aberto vão para <b>standby</b> na hora. No PDV, <b>F8 Auditoria</b>: cada OS bipada volta para a operação no lugar bipado. O que não for bipado continua em off, com os dados guardados, e aparece na busca com a etiqueta “Em off”.</p>
+              <p className="text-sm text-[var(--muted)]">As OS das gavetas de entrega, da espera de lentes e da montagem vão para <b>standby</b> na hora. No PDV, <b>F8 Auditoria</b>: cada OS bipada volta para a operação no lugar bipado. O que não for bipado continua em off, com os dados guardados, e aparece na busca com a etiqueta “Em off”.</p>
               {canManage ? <div><Button disabled={pending} onClick={() => begin("zero")}><ScanLine size={17} aria-hidden />Começar do zero</Button></div> : null}
             </div>
             <div className="grid content-start gap-2 rounded-lg border border-[var(--line)] p-3">
@@ -78,23 +90,29 @@ function OpenAudit({ data, canManage }: { data: GeneralAuditData; canManage: boo
   const selected = missing.filter((order) => !unchecked.has(order.id));
   const percent = data.orders.length ? Math.round((found / data.orders.length) * 100) : 0;
 
-  const byStatus = useMemo(() => {
+  const byLocation = useMemo(() => {
     const groups = new Map<string, { total: number; found: number }>();
     for (const order of data.orders) {
-      const group = groups.get(order.status) ?? { total: 0, found: 0 };
+      const location = auditLocation(order);
+      const group = groups.get(location) ?? { total: 0, found: 0 };
       group.total++;
       if (order.found_at) group.found++;
-      groups.set(order.status, group);
+      groups.set(location, group);
     }
-    return [...groups.entries()].sort((a, b) => ORDER.indexOf(a[0]) - ORDER.indexOf(b[0]));
+    return [...groups.entries()].sort((a, b) => compareLocations(a[0], b[0]));
   }, [data.orders]);
 
   const term = query.trim().toLowerCase();
   const visible = missing.filter((order) => !term || `${visibleOrderNumber(order)} ${order.client_name} ${order.seller_name ?? ""}`.toLowerCase().includes(term));
   const grouped = useMemo(() => {
     const groups = new Map<string, GeneralAuditOrder[]>();
-    for (const order of visible) groups.set(order.status, [...(groups.get(order.status) ?? []), order]);
-    return [...groups.entries()].sort((a, b) => ORDER.indexOf(a[0]) - ORDER.indexOf(b[0]));
+    for (const order of visible) {
+      const location = auditLocation(order);
+      const orders = groups.get(location) ?? [];
+      orders.push(order);
+      groups.set(location, orders);
+    }
+    return [...groups.entries()].sort((a, b) => compareLocations(a[0], b[0]));
   }, [visible]);
 
   function toggle(id: string) {
@@ -147,10 +165,10 @@ function OpenAudit({ data, canManage }: { data: GeneralAuditData; canManage: boo
       </div>
 
       <ul className="grid gap-2 sm:grid-cols-3">
-        {byStatus.map(([status, group]) => (
-          <li key={status} className="rounded-lg border border-[var(--line)] p-3">
-            <p className="text-xs text-[var(--muted)]">No sistema como</p>
-            <p className="text-sm font-semibold">{statusName(status)}</p>
+        {byLocation.map(([location, group]) => (
+          <li key={location} className="rounded-lg border border-[var(--line)] p-3">
+            <p className="text-xs text-[var(--muted)]">Local previsto</p>
+            <p className="text-sm font-semibold">{location}</p>
             <p className="mt-1 text-sm"><b>{group.found}</b> de {group.total} bipadas</p>
           </li>
         ))}
@@ -164,9 +182,9 @@ function OpenAudit({ data, canManage }: { data: GeneralAuditData; canManage: boo
             <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar OS, cliente, vendedora" aria-label="Buscar nas não bipadas" className="min-h-11 w-64 rounded-lg border border-[var(--line)] bg-[var(--surface)] pl-9 pr-3 text-sm" />
           </label>
         </div>
-        <p className="text-xs text-[var(--muted)]">{standby ? "Estas OS estão fora da operação até serem bipadas. Bipe no PDV (F8 Auditoria) para trazer cada uma de volta no lugar certo." : "As marcadas vão para off no encerramento. Desmarque o que você sabe que ainda está no laboratório (ex.: com o médico ou na bancada de alguém) e bipe depois."}</p>
-        {grouped.map(([status, orders]) => (
-          <details key={status} open className="rounded-lg border border-[var(--line)]">
+        <p className="text-xs text-[var(--muted)]">{standby ? "Estas OS estão fora da operação até serem bipadas. Bipe no PDV (F8 Auditoria) para trazer cada uma de volta no lugar certo." : "As marcadas vão para off no encerramento. Desmarque o que você sabe que ainda está no laboratório e bipe depois."}</p>
+        {grouped.map(([location, orders]) => (
+          <details key={location} open className="rounded-lg border border-[var(--line)]">
             <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm font-semibold">
               <span>{statusName(status)} · {orders.length}{standby ? "" : ` · ${orders.filter((order) => !unchecked.has(order.id)).length} vão para off`}</span>
               {standby ? null : (

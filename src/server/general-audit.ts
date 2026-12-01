@@ -56,6 +56,7 @@ export async function loadGeneralAudit(): Promise<GeneralAuditData> {
     const { data, error } = await supabase.from("orders_enriched_all").select(FIELDS).in("id", ids.slice(i, i + 150));
     if (error) throw new Error("Não foi possível carregar as OS da auditoria. Atualize a página.");
     for (const row of data ?? []) {
+      if (!["aguardando_lentes", "aguardando_montagem", "em_montagem", "em_correcao", "pronto"].includes(String(row.status))) continue;
       const mark = byId.get(row.id as string);
       orders.push({ ...(row as Omit<GeneralAuditOrder, "found_at" | "found_position">), found_at: mark?.found_at ?? null, found_position: mark?.found_position ?? null });
     }

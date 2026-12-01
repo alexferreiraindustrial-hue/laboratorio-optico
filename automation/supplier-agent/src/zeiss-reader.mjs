@@ -1,0 +1,104 @@
+import { authenticationFields } from './browser-guards.mjs';
+import { providerFor, recordingGate } from './config.mjs';
+
+const provider = providerFor('zeiss');
+const detailFields = {
+  'Produto': 'product',
+  'Tratamento': 'treatment',
+  'Ponte, altura, aro, diagonal maior': 'frame_dimensions',
+  'Distância naso-pupilar (DNP)': 'pupillary_distance',
+  'Altura de montagem': 'fitting_height',
+  'Material': 'frame_material',
+  'Formato e referência': 'frame_shape_and_reference',
+  'Espessura mínima': 'minimum_thickness',
+};
+
+export function normalizeZeissDetails({ orderText, reference, fields, eyeRows }, summary) {
+  const orderId = /\bPedido\s+(\d+)\b/i.exec(orderText)?.[1];
+  if (orderId !== summary.supplier_id || reference.toUpperCase() !== summary.query_ref.toUpperCase()) {
+    throw new Error('O comprovante ZEISS não corresponde à OS consultada.');
+  }
+  const clean = value => {
+    const text = value?.trim();
+    return text && text.length <= 180 && !/^(?:-|—|não informado)$/iu.test(text)
+      && !/R\s*\$|@|\b(?:BRL|USD|EUR)\b/i.test(text) ? text : null;
+  };
+  const details = {};
+  for (const [label, field] of Object.entries(detailFields)) {
+    const value = clean(fields[label]);
+    if (value) details[field] = value;
+  }
+  const prescription = {};
+  for (const [eye, sphere, cylinder, axis, addition] of eyeRows) {
+    if (eye !== 'OD' && eye !== 'OE') continue;
+    if (Object.hasOwn(prescription, eye)) throw new Error('Olho duplicado no comprovante ZEISS.');
+    prescription[eye] = Object.fromEntries(Object.entries({ sphere, cylinder, axis, addition })
+      .filter(([, value]) => /^[+−-]?\d+(?:[.,]\d+)?°?$/u.test(value)));
+  }
+  return { ...summary, details, prescription };
+}
+
+export function readZeissSummary(headings, reference) {
+  const matches = [];
+  for (let index = 1; index < headings.length - 2; index += 1) {
+    const os = /^OS\s+([\p{L}\p{N}-]+)$/iu.exec(headings[index]);
+    if (os?.[1].toUpperCase() !== reference.toUpperCase()) continue;
+    const supplierId = headings[index - 1];
+    const status = headings[index + 1];
+    const delivery = /^Entrega em:\s*(\d{2}\/\d{2}\/\d{4})$/iu.exec(headings[index + 2]);
+    if (/^\d+$/.test(supplierId) && /^Pedido [\p{L}\s]+$/iu.test(status) && delivery) {
+      matches.push({ supplier_id: supplierId, last_stage: status, expected_delivery_raw: delivery[1] });
+    }
+  }
+  if (matches.length !== 1) throw new Error('Pedido ZEISS não confirmado de forma única.');
+  return matches[0];
+}
+
+export async function readZeissOrder(page, reference) {
+  if (!/^[\p{L}\p{N}-]{1,40}$/u.test(reference)) throw new Error('Referência ZEISS inválida.');
+  const url = new URL(page.url());
+  const auth = await authenticationFields(page);
+  if (url.pathname !== '/orders' || !recordingGate({
+    currentUrl: url.href,
+    provider,
+    sensitiveInputVisible: auth.exposed > 0,
+    humanConfirmed: true,
+  }).ok) throw new Error('Abra Pedidos na sessão autenticada do Mais ZEISS.');
+
+  const search = page.locator('#searchOrder');
+  await search.fill(reference, { timeout: 10000 });
+  const escaped = reference.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  await page.getByRole('heading', { level: 2, name: new RegExp(`^OS\\s+${escaped}$`, 'iu') })
+    .first().waitFor({ state: 'visible', timeout: 10000 });
+  const headings = await page.locator('h1:visible, h2:visible, h3:visible').evaluateAll(elements =>
+    elements.filter(element => !element.parentElement.closest('h1,h2,h3'))
+      .map(element => element.innerText.replace(/\s+/g, ' ').trim())
+  );
+  const summary = { provider: 'zeiss', query_ref: reference, ...readZeissSummary(headings, reference) };
+  const detailsUrl = new URL(`/orders/${summary.supplier_id}`, provider.url);
+  await page.goto(detailsUrl.href, { waitUntil: 'domcontentloaded', timeout: 15000 });
+  const receipt = page.locator('#pdfConfirmacaoPedido');
+  await receipt.waitFor({ state: 'visible', timeout: 10000 });
+  if (page.url() !== detailsUrl.href) throw new Error('Rota do comprovante ZEISS divergente.');
+  const details = await receipt.evaluate((root, labels) => {
+    const text = node => node?.innerText?.replace(/\s+/g, ' ').trim() ?? '';
+    const spans = [...root.querySelectorAll('span')];
+    const valueOf = label => {
+      const matches = spans.filter(span => text(span) === label);
+      return matches.length === 1 ? text(matches[0].parentElement.nextElementSibling) : '';
+    };
+    const columns = ['Olho', 'Esférico', 'Cilíndrico', 'Eixo', 'Adição'];
+    const header = [...root.querySelectorAll('div')].find(element =>
+      element.children.length === columns.length
+      && [...element.children].every((child, index) => text(child) === columns[index])
+    );
+    return {
+      orderText: /\bPedido\s+\d+\b/i.exec(text(root))?.[0] ?? '',
+      reference: valueOf('OS do cliente') || text(spans.find(span => text(span) === 'OS do cliente')?.nextElementSibling),
+      fields: Object.fromEntries(labels.map(label => [label, valueOf(label)])),
+      eyeRows: header ? [...header.parentElement.children].filter(row => row !== header)
+        .map(row => [...row.children].map(text)).filter(row => row.length === columns.length) : [],
+    };
+  }, Object.keys(detailFields));
+  return normalizeZeissDetails(details, summary);
+}

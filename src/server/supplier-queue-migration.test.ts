@@ -35,10 +35,36 @@ beforeAll(async()=>{
  update service_orders set status='pronto' where number='100008';
  update service_orders set audit_off_at=now() where number='100009';
  `);
- for(const file of ["20261128160000_supplier_order_snapshots.sql","20261129010000_supplier_agent_queue.sql"])await db.exec(readFileSync(`supabase/migrations/${file}`,"utf8"));
+ for(const file of ["20261128160000_supplier_order_snapshots.sql","20261129010000_supplier_agent_queue.sql","20261130230000_zeiss_single_snapshot.sql"])await db.exec(readFileSync(`supabase/migrations/${file}`,"utf8"));
 },30000);
 beforeEach(async()=>{await db.exec(`reset role;set test.uid='${uid}';set test.role='admin';delete from supplier_sync_jobs;delete from supplier_sync_batches;delete from supplier_order_snapshots;delete from supplier_agents;update supplier_sync_limits set next_lookup_at=now()-interval '1 minute',blocked_until=null;update profiles set active=true,role='admin';`);});
 afterAll(async()=>{await db?.close();});
+it("vincula uma consulta ZEISS à OS correspondente sem enfileirar ou alterar serviços",async()=>{
+ const lab="00000000-0000-4000-8000-000000000103";
+ await db.query("insert into laboratories values($1,'ZEISS','ZEISS')",[lab]);
+ const id=await value<string>("insert into service_orders(number,store_id,laboratory_id) values('81000g',$1,$2) returning id v",[store,lab]);
+ try{
+  const snapshot=normalizeSupplierReport({
+   provider:"zeiss",query_ref:"81000g",supplier_id:"1234567",collected_at:new Date().toISOString(),
+   last_stage:"Pedido pronto para entrega",expected_delivery_raw:"04/12/2026",details:{treatment:"Tratamento fictício"},
+   prescription:{OD:{sphere:"-1,25"}},
+  },{queryRef:"81000G",account:"Loja fictícia"});
+  const receive=(orderId:string,data:unknown)=>value<string>("select receive_supplier_snapshot($1,$2::jsonb) v",[orderId,JSON.stringify(data)]);
+  const other=await value<string>("select id v from service_orders where number='100001'");
+  await expect(receive(other,snapshot)).rejects.toThrow("laboratório ZEISS");
+  await expect(receive(id,{...snapshot,query_ref:"81000"})).rejects.toThrow("incompatível");
+  const before=await value("select to_jsonb(o) v from service_orders o where id=$1",[id]);
+  const saved=await receive(id,snapshot);
+  await expect(receive(id,snapshot)).resolves.toBe(saved);
+  expect(await value("select data->>'supplier_id' v from supplier_order_snapshots where id=$1",[saved])).toBe("1234567");
+  expect(await value("select count(*)::int v from supplier_sync_jobs")).toBe(0);
+  expect(await value("select to_jsonb(o) v from service_orders o where id=$1",[id])).toEqual(before);
+ }finally{
+  await db.query("delete from supplier_order_snapshots where order_id=$1",[id]);
+  await db.query("delete from service_orders where id=$1",[id]);
+  await db.query("delete from laboratories where id=$1",[lab]);
+ }
+});
 it("enfileira só OS reais da loja/fornecedor, sem reescrever serviços",async()=>{
  const before=JSON.stringify((await db.query("select * from service_orders order by id")).rows);
  const id=await enroll();expect((await enqueue(id)).queued).toBe(3);

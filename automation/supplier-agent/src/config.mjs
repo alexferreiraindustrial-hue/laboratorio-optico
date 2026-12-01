@@ -2,6 +2,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const providers = Object.freeze({
+  zeiss: Object.freeze({
+    id: 'zeiss',
+    name: 'Mais ZEISS',
+    url: 'https://www.maiszeiss.com.br/login',
+    automationPermission: 'pending',
+    selectorsValidated: false,
+  }),
   'essilor-grown': Object.freeze({
     id: 'essilor-grown',
     name: 'Essilor / Grown Optical',
@@ -24,6 +31,9 @@ export function recordingGate({ currentUrl, provider, sensitiveInputVisible, hum
   let current;
   try { current = new URL(currentUrl); } catch { return { ok: false, reason: 'invalid_page' }; }
   if (current.origin !== new URL(provider.url).origin) return { ok: false, reason: 'authentication_or_other_origin' };
+  if (provider.id === 'zeiss' && current.pathname.replace(/\/+$/, '') === new URL(provider.url).pathname) {
+    return { ok: false, reason: 'authentication_page' };
+  }
   if (sensitiveInputVisible) return { ok: false, reason: 'authentication_fields_visible' };
   return { ok: true };
 }

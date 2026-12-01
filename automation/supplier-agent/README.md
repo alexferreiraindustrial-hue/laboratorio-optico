@@ -44,6 +44,20 @@ O modo local continua disponível: `npm run login:essilor` abre o perfil dedicad
 
 ## Verificação e licenças
 
+### Mais ZEISS
+
+Use `npm run login:zeiss` para abrir o perfil local separado. Após o login manual, abra **Pedidos** e digite `CONSULTAR <OS>` no terminal para consultar um único pedido. O leitor confere o ID e a referência no comprovante e salva em `.local/reports/` um arquivo técnico com a situação, a entrega informada, os graus e os campos disponíveis.
+
+Após aplicar a migração `20261130230000_zeiss_single_snapshot.sql` e publicar o painel, abra o serviço vinculado ao laboratório ZEISS e use **Receber consulta ZEISS desta OS**. Informe a conta usada na consulta, confira o arquivo e confirme o vínculo. A importação registra somente esta consulta e a fila da VPS continua atendendo Essilor/Grown.
+
+No portal autenticado, abra **Pedidos** (`/orders`) e use **Buscar pedido** (campo `searchOrder`). Em 30/11/2026, a busca pelo número da OS retornou o cartão correspondente. O cartão mostra número do pedido ZEISS, referência da OS, situação e data indicada em **Entrega em**. A lista também apresentou referência de OS com sufixo alfanumérico, que deve ser preservado.
+
+A tela **Dados do pedido** exibe o comprovante e os rótulos para produto, tratamento, família de lentes, esférico, cilíndrico, eixo e adição por olho. Também exibe DNP, altura de montagem, ponte, altura, aro, diagonal maior, material, formato e referência da armação, além de seções para prisma e espessura mínima. Tratar campos opcionais como ausentes se o pedido não trouxer valores. Exibir os dados em uma seção ZEISS na OS para conferência, preservando a receita lançada no Lab Gold. A emissão impressa no comprovante deve ter seu significado confirmado antes de mapear a data original do pedido.
+
+Mostrar **ID do pedido ZEISS** no topo da seção, junto à situação e à previsão informada pelo fornecedor. Guardar o ID como texto no campo `supplier_id` do registro técnico para conciliação e atendimento. Manter a referência usada na busca em `query_ref` e o número da OS no cadastro do Lab Gold.
+
+Para implementar o adaptador, confirmar o escopo da conta e a autorização de automação, demonstrar a resposta para uma busca sem resultado e verificar se o filtro abrange pedidos fora da lista recente. A situação **Pedido pronto para entrega** deve ser mantida como situação do fornecedor. O recebimento físico continua sendo confirmado pela equipe.
+
 `npm run check` verifica isolamento, autenticação, regras de OS, privacidade, ritmo e origem do console. `npm run smoke` testa Chromium com HTML fictício offline. No projeto principal, os testes incluem a API, permissões, RLS, leases, fila individual/lista, idempotência, limites e integridade das OS em PostgreSQL isolado (PGlite).
 
 Playwright 1.65.1: Apache-2.0; noVNC 1.7.0: MPL-2.0; ws 8.23.1: MIT. Pacotes e licenças originais são preservados; as licenças do noVNC também são disponibilizadas no console. Perfil seccomp baseado no arquivo oficial do Playwright, tag v1.65.1. Referências: https://playwright.dev/docs/docker e https://github.com/novnc/noVNC.

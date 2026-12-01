@@ -41,8 +41,12 @@ export function atDoctor(row: TrackRow) {
   return Boolean(row.medical_review_required) && !row.medical_review_approved_at && ["em_conferencia", "pronto"].includes(row.status);
 }
 
+export function assistanceKindLabel(kind: string | null) {
+  return (kind && ASSISTANCE_LABEL[kind]) || "Assistência";
+}
+
 /** Texto do selo de acompanhamento (etiqueta do laboratório ou assistência aberta). */
 export function trackingLabel(row: TrackRow) {
   if (["entregue", "cancelado"].includes(row.status)) return null;
-  return followupLabel(row.followup_reason) ?? (row.assistance_kind ? ASSISTANCE_LABEL[row.assistance_kind] ?? "Assistência" : null);
+  return followupLabel(row.followup_reason) ?? (row.assistance_kind ? assistanceKindLabel(row.assistance_kind) : null);
 }

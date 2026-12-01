@@ -34,6 +34,9 @@ async function moveOrder(id: string, found: AuditPosition): Promise<MoveResult> 
   };
   let order: Row;
   try { order = await read(); } catch (error) { return { ok: false, message: (error as Error).message }; }
+  if (order.status === "em_conferencia" && order.medical_review_required && !order.medical_review_approved_at) {
+    return { ok: false, message: "OS com o médico. Registre o retorno na ficha da OS antes de colocá-la na gaveta." };
+  }
   const before = auditPositionOf(order);
   if (!before) return { ok: false, message: "Esta OS não está em aberto no laboratório (entregue ou cancelada)." };
   if (before === found) return { ok: true, changed: false, message: `Confere · ${AUDIT_POSITIONS[found]}` };

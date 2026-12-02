@@ -4,6 +4,8 @@ import Link from "next/link";
 import {hasProductionOverview} from "@/lib/domain/simple-nav";
 import {ProductionOverview,ProductionSummary,ProductionGoal} from "@/components/production-overview";
 import { PageHeading } from "@/components/shell";
+import { LabWorkflow, type LabShortcut } from "./lab-workflow";
+import workflowStyles from "./lab-workflow.module.css";
 import { StatusBadge } from "@/components/status-badge";
 import { Button, Panel, PanelHeader, Select } from "@/components/ui";
 import { addDays, dayRange, monthRange, weekRange, zonedStart, zonedYmd } from "@/lib/domain/calendar";
@@ -220,42 +222,45 @@ export default async function ProductionDashboard({
   };
   const rangeLabel = `${formatDate(periodStart)} – ${formatDate(new Date(periodEnd.getTime() - 1))}`;
   const todayPct = goalPercent(doneToday, dailyGoal);
+  const shortcuts: LabShortcut[] = [
+    { kind: "lenses", href: "/lentes", title: "Lentes", detail: "Pedidos e recebimento" },
+    { kind: "bench", href: "/montagem", title: "Bancada", detail: "Montagem e conferência" },
+    { kind: "delivery", href: "/entrega", title: "Entrega", detail: "Serviços prontos" },
+  ];
+  if (can(role, "orders.write")) shortcuts.unshift({ kind: "launch", href: "/laboratorio/rapido", title: "Lançar serviço", detail: "Nova OS ou manutenção rápida" });
+
 
   return (
     <div className="lg-dashboard flex flex-col gap-5">
       <ClientFollowupNotice/>
-      <PageHeading title="Visão geral" description="Sua produção, seus prazos e a próxima ação — tudo no mesmo lugar.">
-        {can(role, "orders.write") ? (
+      <section className={workflowStyles.hero} aria-label="Visão geral do laboratório">
+        <PageHeading title="Visão geral" description="Produção e prazos do laboratório">
+          {can(role, "orders.write") ? (
+            <Button asChild>
+              <Link href="/laboratorio/nova">OS completa</Link>
+            </Button>
+          ) : null}
           <Button variant="secondary" asChild>
-            <Link href="/laboratorio/rapido">Lançar serviço</Link>
+            <Link href="/rotina">Rotina</Link>
           </Button>
-        ) : null}
-        {can(role, "orders.write") ? (
-          <Button asChild>
-            <Link href="/laboratorio/nova">OS completa</Link>
-          </Button>
-        ) : null}
-        <Button variant="secondary" asChild>
-          <Link href="/rotina">Rotina</Link>
-        </Button>
-        <div className="flex w-full gap-0.5 overflow-x-auto rounded-[9px] bg-[var(--surface-secondary)] p-[3px] sm:w-auto">
-          {PERIODS.map((item) => {
-            const on = item.key === period;
-            return (
-              <Link
-                key={item.key}
-                href={periodHref(item.key)}
-                className={`flex h-11 min-w-0 flex-1 items-center justify-center rounded-[7px] px-3 text-[13px] font-semibold sm:flex-none md:h-[30px] ${on ? "bg-[var(--surface)] text-[var(--ink)] shadow-[0_1px_2px_rgba(19,32,31,0.12)]" : "text-[var(--muted)] hover:text-[var(--ink)]"}`}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
-        </div>
-        <span className="font-mono text-[13px] text-[var(--muted)]">{rangeLabel}</span>
-      </PageHeading>
-
-
+          <div className="flex w-full gap-0.5 overflow-x-auto rounded-[9px] bg-[var(--surface-secondary)] p-[3px] sm:w-auto">
+            {PERIODS.map((item) => {
+              const on = item.key === period;
+              return (
+                <Link
+                  key={item.key}
+                  href={periodHref(item.key)}
+                  className={`flex h-11 min-w-0 flex-1 items-center justify-center rounded-[7px] px-3 text-[13px] font-semibold sm:flex-none md:h-[30px] ${on ? "bg-[var(--surface)] text-[var(--ink)] shadow-[0_1px_2px_rgba(19,32,31,0.12)]" : "text-[var(--muted)] hover:text-[var(--ink)]"}`}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
+          </div>
+          <span className="font-mono text-[13px] text-[var(--muted)]">{rangeLabel}</span>
+        </PageHeading>
+        <LabWorkflow shortcuts={shortcuts} />
+      </section>
 
       {period === "periodo" || catalogs.laboratories.length > 1 ? (
         <form method="get" className="-mt-2 flex flex-wrap items-center gap-2.5">

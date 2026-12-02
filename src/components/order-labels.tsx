@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { STATUS_LABEL, type OrderStatus } from "@/lib/domain/constants";
+import { dayRange } from "@/lib/domain/calendar";
 import { compareForecast, shortDate } from "@/lib/domain/label-dates";
 import { visibleOrderNumber } from "@/lib/domain/orders";
 import { formatDateTime } from "@/lib/format";
@@ -17,10 +18,10 @@ import { labelQueue, useLabelQueue, usePrintedLabels } from "./label-queue";
 
 type LabelOrder = {
   id: string; number: string; client_name: string; store_name: string | null; seller_name: string | null; laboratory_name: string | null;
-  external_order_id: string | null; entered_at: string; due_at: string | null; lens_expected_at: string | null; status: OrderStatus;
+  external_order_id: string | null; created_at: string; entered_at: string; due_at: string | null; lens_expected_at: string | null; status: OrderStatus;
   service_description: string | null; lens_spec: LensSpec | null;
 };
-const FIELDS = "id, number, client_name, store_name, seller_name, laboratory_name, external_order_id, entered_at, due_at, lens_expected_at, status, service_description, lens_spec";
+const FIELDS = "id, number, client_name, store_name, seller_name, laboratory_name, external_order_id, created_at, entered_at, due_at, lens_expected_at, status, service_description, lens_spec";
 
 function eye(spec: LensSpec | null, side: "od" | "oe") {
   if (!spec) return "—";
@@ -113,7 +114,7 @@ export function OrderLabelPrint({ ids }: { ids: string[] }) {
   );
 }
 
-const PERIODS = [{ key: "aberto", label: "Todas em aberto" }, { key: "1", label: "Entraram hoje" }, { key: "3", label: "3 dias" }, { key: "7", label: "7 dias" }, { key: "30", label: "30 dias" }] as const;
+const PERIODS = [{ key: "aberto", label: "Todas em aberto" }, { key: "lancadas", label: "Lançadas hoje" }, { key: "1", label: "Entraram hoje" }, { key: "3", label: "3 dias" }, { key: "7", label: "7 dias" }, { key: "30", label: "30 dias" }] as const;
 
 /** Categorias para imprimir por partes (etapa da OS). */
 const CATEGORIES: { key: string; label: string; statuses: OrderStatus[] | null }[] = [
@@ -127,18 +128,20 @@ const CATEGORIES: { key: string; label: string; statuses: OrderStatus[] | null }
 ];
 
 /** Escolher as OS para imprimir: lista recente + "lista de etiquetas" guardada. */
-export function OrderLabelPicker() {
+export function OrderLabelPicker({ launchedToday = false }: { launchedToday?: boolean }) {
   const router = useRouter();
   const queue = useLabelQueue();
   const printedIds = usePrintedLabels();
-  const [period, setPeriod] = useState<(typeof PERIODS)[number]["key"]>("aberto");
+  const [period, setPeriod] = useState<(typeof PERIODS)[number]["key"]>(launchedToday ? "lancadas" : "aberto");
+  const [store, setStore] = useState("");
+  const [refresh, setRefresh] = useState(0);
   const [category, setCategory] = useState("todas");
   const [query, setQuery] = useState("");
   const [onlyPending, setOnlyPending] = useState(false);
   const [rows, setRows] = useState<LabelOrder[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [picked, setPicked] = useState<Set<string> | null>(null);
-  const selected = useMemo(() => picked ?? new Set(queue), [picked, queue]);
+  const selected = useMemo(() => picked ?? new Set(period === "lancadas" ? [] : queue), [picked, period, queue]);
   const queueKey = queue.join(",");
 
   useEffect(() => {
@@ -147,32 +150,40 @@ export function OrderLabelPicker() {
     let recent;
     if (period === "aberto") {
       recent = supabase.from("orders_enriched").select(FIELDS).not("status", "in", "(entregue,cancelado)").order("entered_at", { ascending: false }).limit(600);
+    } else if (period === "lancadas") {
+      const { start, end } = dayRange(new Date());
+      recent = supabase.from("orders_enriched").select(FIELDS)
+        .gte("created_at", start.toISOString()).lt("created_at", end.toISOString())
+        .neq("status", "cancelado").order("created_at", { ascending: false }).limit(600);
     } else {
       const since = new Date(Date.now() - Number(period) * 864e5);
-      if (period === "1") since.setHours(0, 0, 0, 0);
-      recent = supabase.from("orders_enriched").select(FIELDS).gte("entered_at", since.toISOString()).not("status", "in", "(cancelado)").order("entered_at", { ascending: false }).limit(400);
+      const start = period === "1" ? dayRange(new Date()).start : since;
+      recent = supabase.from("orders_enriched").select(FIELDS).gte("entered_at", start.toISOString()).not("status", "in", "(cancelado)").order("entered_at", { ascending: false }).limit(400);
     }
-    const queued = queueKey ? supabase.from("orders_enriched").select(FIELDS).in("id", queueKey.split(",")) : Promise.resolve({ data: [], error: null });
+    const queued = queueKey && period !== "lancadas" ? supabase.from("orders_enriched").select(FIELDS).in("id", queueKey.split(",")) : Promise.resolve({ data: [], error: null });
     void Promise.all([recent, queued]).then(([a, b]) => {
       if (!active) return;
       if (a.error || b.error) { setError((a.error ?? b.error)!.message); return; }
+      setError(null);
       const map = new Map<string, LabelOrder>();
       for (const row of [...((b.data ?? []) as LabelOrder[]), ...((a.data ?? []) as LabelOrder[])]) map.set(row.id, row);
       setRows([...map.values()]);
     });
     return () => { active = false; };
-  }, [period, queueKey]);
+  }, [period, queueKey, refresh]);
 
+  const stores = useMemo(() => [...new Set((rows ?? []).flatMap((row) => row.store_name ? [row.store_name] : []))].sort((a, b) => a.localeCompare(b, "pt-BR")), [rows]);
   const statuses = CATEGORIES.find((item) => item.key === category)?.statuses ?? null;
   const visible = useMemo(() => {
     const text = query.trim().toLowerCase();
     return (rows ?? []).filter((row) => {
+      if (store && row.store_name !== store) return false;
       if (statuses && !statuses.includes(row.status)) return false;
       if (onlyPending && printedIds.includes(row.id)) return false;
       if (!text) return true;
       return [row.number, row.external_order_id, row.client_name, row.seller_name, row.store_name].some((value) => value?.toLowerCase().includes(text));
     }).sort((a, b) => Number(queue.includes(b.id)) - Number(queue.includes(a.id)));
-  }, [rows, query, onlyPending, printedIds, queue, statuses]);
+  }, [rows, query, onlyPending, printedIds, queue, statuses, store]);
 
   function toggle(id: string) {
     const next = new Set(selected);
@@ -180,7 +191,7 @@ export function OrderLabelPicker() {
     setPicked(next);
   }
   const allVisible = visible.length > 0 && visible.every((row) => selected.has(row.id));
-  const chosen = [...selected];
+  const chosen = period === "lancadas" ? visible.filter((row) => selected.has(row.id)).map((row) => row.id) : [...selected];
 
   return (
     <div className="ol-picker">
@@ -193,7 +204,7 @@ export function OrderLabelPicker() {
       </div>
       <div className="ol-filters">
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Período de entrada">
-          {PERIODS.map((item) => <button key={item.key} type="button" aria-pressed={period === item.key} onClick={() => setPeriod(item.key)} className="ol-chip">{item.label}</button>)}
+          {PERIODS.map((item) => <button key={item.key} type="button" aria-pressed={period === item.key} onClick={() => { if (item.key !== period) { setRows(null); setPicked(null); setStore(""); setCategory("todas"); setPeriod(item.key); } }} className="ol-chip">{item.label}</button>)}
         </div>
         <div className="ol-cats" role="group" aria-label="Etapa da OS">
           {CATEGORIES.filter((item) => item.key !== "entregue" || period !== "aberto").map((item) => {
@@ -201,6 +212,18 @@ export function OrderLabelPicker() {
             return <button key={item.key} type="button" aria-pressed={category === item.key} onClick={() => setCategory(item.key)} className="ol-cat">{item.label}<b>{rows ? count : "…"}</b></button>;
           })}
         </div>
+        {period === "lancadas" && (
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="text-sm">Loja
+              <select value={store} onChange={(event) => setStore(event.target.value)} className="ml-2 rounded-lg border border-[var(--line)] p-2">
+                <option value="">Todas as lojas</option>
+                {stores.map((name) => <option key={name} value={name}>{name}</option>)}
+              </select>
+            </label>
+            <button type="button" className="ol-chip" onClick={() => setRefresh((version) => version + 1)}>Atualizar lista</button>
+            <Link href="/lentes/fornecedores" className="ol-chip">Consultar laboratórios</Link>
+          </div>
+        )}
         <label className="ol-search"><Search size={16} aria-hidden /><span className="sr-only">Buscar</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="OS, cliente, vendedora ou loja" /></label>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={onlyPending} onChange={(event) => setOnlyPending(event.target.checked)} className="h-4 w-4" />Só as ainda não impressas</label>
       </div>
@@ -215,7 +238,7 @@ export function OrderLabelPicker() {
             return (
               <button key={row.id} type="button" data-os-id={row.id} aria-pressed={on} className={`ol-row${on ? " is-on" : ""}`} onClick={() => toggle(row.id)}>
                 {on ? <CheckSquare size={18} /> : <Square size={18} />}
-                <span className="ol-row-main"><b className="font-mono">{visibleOrderNumber(row)}</b> · {row.client_name}<small>{[row.seller_name, row.store_name].filter(Boolean).join(" · ")} · entrou {shortDate(row.entered_at)}</small></span>
+                <span className="ol-row-main"><b className="font-mono">{visibleOrderNumber(row)}</b> · {row.client_name}<small>{[row.seller_name, row.store_name].filter(Boolean).join(" · ")} · {period === "lancadas" ? `lançada em ${formatDateTime(row.created_at)}` : `entrou ${shortDate(row.entered_at)}`}</small></span>
                 <span className="ol-row-dates"><small>Prevista</small>{row.due_at ? shortDate(row.due_at) : "—"}<small>Lab.</small>{row.lens_expected_at ? shortDate(row.lens_expected_at) : "—"}</span>
                 <span className="ol-row-tags">{queue.includes(row.id) ? <em className="is-queue">Na lista</em> : null}{printedIds.includes(row.id) ? <em>Impressa</em> : null}<em className="is-status">{STATUS_LABEL[row.status] ?? row.status}</em></span>
               </button>

@@ -18,6 +18,9 @@ export default async function LancamentoRapidoPage({ searchParams }: { searchPar
         description="Registre uma OS ou uma manutenção rápida. Escolha o serviço, informe o prazo e salve."
       >
         <Button variant="secondary" asChild>
+          <Link href="/laboratorio/etiquetas?periodo=hoje">Etiquetas dos lançamentos de hoje</Link>
+        </Button>
+        <Button variant="secondary" asChild>
           <Link href="/laboratorio/nova">Cadastro completo</Link>
         </Button>
       </PageHeading>

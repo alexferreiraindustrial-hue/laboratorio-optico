@@ -23,6 +23,11 @@ export default async function LancamentoRapidoPage({ searchParams }: { searchPar
         <Button variant="secondary" asChild>
           <Link href="/laboratorio/nova">Cadastro completo</Link>
         </Button>
+        {can(role, "orders.write") && (
+          <Button variant="secondary" asChild>
+            <Link href="/assistencia?nova=1">Lançar assistência</Link>
+          </Button>
+        )}
       </PageHeading>
       {can(role,"orders.write")&&<ReadyEntry sellers={catalogs.sellers}/>}
       <QuickLaunch

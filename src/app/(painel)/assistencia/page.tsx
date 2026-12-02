@@ -14,10 +14,11 @@ import { can } from "@/lib/domain/permissions";
 import { loadBo } from "@/server/flow";
 import { requireProfile } from "@/server/session";
 
-export default async function AssistenciaPage({ searchParams }: { searchParams: Promise<{ original?: string }> }) {
-  const original = String((await searchParams).original ?? "").slice(0, 80);
+export default async function AssistenciaPage({ searchParams }: { searchParams: Promise<{ original?: string; nova?: string }> }) {
+  const params = await searchParams;
+  const original = String(params.original ?? "").slice(0, 80);
   const { supabase, role } = await requireProfile();
-  const assistance=await supabase.from("service_orders").select("id,number,client_name,assistance_kind,assistance_origin_order_id,status,due_at").not("assistance_kind","is",null).not("status","in","(entregue,cancelado)").order("due_at",{ascending:true,nullsFirst:false}).limit(200);
+  const assistance=await supabase.from("service_orders").select("id,number,client_name,assistance_kind,assistance_origin_order_id,assistance_reference,status,due_at").not("assistance_kind","is",null).not("status","in","(entregue,cancelado)").order("due_at",{ascending:true,nullsFirst:false}).limit(200);
   const tracked=await supabase.from("service_orders").select("id,number,external_order_id,client_name,status,due_at,followup_reason,followup_note,followup_since").not("followup_reason","is",null).not("status","eq","cancelado").order("followup_since",{ascending:true}).limit(300);
   const assistanceOrders = assistance.data ?? [];
   const waitingForLenses = assistanceOrders.filter((item) => item.status === "aguardando_lentes");
@@ -47,7 +48,7 @@ export default async function AssistenciaPage({ searchParams }: { searchParams: 
           </Link>
         </Button>
       </PageHeading>
-      {can(role,"orders.write")&&<AssistanceEntry original={original}/>}
+      {can(role,"orders.write")&&<AssistanceEntry original={original} initiallyOpen={params.nova === "1"}/>}
       <section aria-labelledby="assistencias-em-andamento" className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4">
         <h2 id="assistencias-em-andamento" className="text-base font-semibold">OS de assistência em andamento</h2>
         {assistance.error ? (
@@ -69,6 +70,7 @@ export default async function AssistenciaPage({ searchParams }: { searchParams: 
                         </Link>
                         <p className="mt-1 text-xs text-[var(--muted)]">
                           {assistanceKindLabel(item.assistance_kind)}
+                          {item.assistance_reference && <> · ID {item.assistance_reference}</>}
                           {" · "}{STATUS_LABEL[item.status as OrderStatus]}
                           {item.due_at ? ` · Prazo ${formatDateTime(item.due_at)}` : ""}
                         </p>

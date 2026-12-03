@@ -1,4 +1,4 @@
-import type { SupplierOrderData, SupplierSnapshot } from "@/lib/domain/supplier-orders";
+import { sameSupplierOrder, type SupplierOrderData, type SupplierSnapshot } from "@/lib/domain/supplier-orders";
 import type { LensSpec } from "@/lib/types";
 
 /** Colunas do grau, na ordem em que o laboratório escreve. A chave é o início do source_id do fornecedor. */
@@ -22,11 +22,13 @@ const value = (snapshot: SupplierSnapshot, eye: Eye, key: string) =>
  */
 export function LabPrescription({ supplier, spec, laboratory }: { supplier?: SupplierOrderData; spec: LensSpec; laboratory: string }) {
   const latest = supplier?.available ? supplier.snapshots[0] : undefined;
-  const snap = latest?.data;
-  const hasLab = Boolean(snap && (["OD", "OE"] as const).some((eye) => snap.prescription[eye]?.fields.some((field) => field.value)));
+  const grade = latest && supplier?.snapshots.find(({data}) => sameSupplierOrder(latest.data, data)
+    && (["OD", "OE"] as const).some((eye) => COLUMNS.some(({key}) => value(data, eye, key))));
+  const snap = grade?.data;
+  const hasLab = Boolean(snap);
   const manual = [spec.od_sphere, spec.od_cylinder, spec.od_axis, spec.oe_sphere, spec.oe_cylinder, spec.oe_axis, spec.addition].some(Boolean);
   const lens = snap ? snap.prescription.OD?.lens_description || snap.prescription.OE?.lens_description : null;
-  const when = latest ? new Date(latest.collected_at).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : null;
+  const when = grade ? new Date(grade.collected_at).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : null;
 
   return (
     <section className="lg-rx" aria-label="Grau das lentes">
@@ -37,7 +39,7 @@ export function LabPrescription({ supplier, spec, laboratory }: { supplier?: Sup
           <div>
             <h2 className="text-[15px] font-bold leading-tight">Grau das lentes</h2>
             <p className="text-xs text-[var(--muted)]">
-              {hasLab ? `Informado pelo laboratório · ${laboratory}${when ? ` · ${when}` : ""}` : manual ? "Informado na OS · aguardando o laboratório" : "Aparece aqui quando a automação buscar no laboratório"}
+              {hasLab ? `Informado pelo laboratório · ${laboratory}${when ? ` · ${when}` : ""}` : manual ? "Informado na OS" : "Aparece aqui quando a automação buscar no laboratório"}
             </p>
           </div>
         </div>
@@ -54,7 +56,6 @@ export function LabPrescription({ supplier, spec, laboratory }: { supplier?: Sup
               </div>
             ))}
           </div>
-          {lens ? <p className="lg-rx-lens">{lens}</p> : null}
         </>
       ) : manual ? (
         <div className="lg-rx-table" role="table" style={{ ["--rx-cols" as string]: 4 }}>
@@ -63,6 +64,7 @@ export function LabPrescription({ supplier, spec, laboratory }: { supplier?: Sup
           <div role="row" className="lg-rx-row"><span role="rowheader" className="lg-rx-eye">OE</span><span role="cell">{spec.oe_sphere || "—"}</span><span role="cell">{spec.oe_cylinder || "—"}</span><span role="cell">{spec.oe_axis || "—"}</span><span role="cell">{spec.addition || "—"}</span></div>
         </div>
       ) : null}
+      {lens ? <p className="lg-rx-lens">{lens}</p> : null}
       {spec.frame || spec.lens_notes ? <p className="lg-rx-lens">{[spec.frame && `Armação: ${spec.frame}`, spec.lens_notes].filter(Boolean).join(" · ")}</p> : null}
     </section>
   );

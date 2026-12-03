@@ -17,8 +17,12 @@ export default async function AssistenciaPage({ searchParams }: { searchParams: 
   const { supabase, role } = await requireProfile();
   const assistance=await supabase.from("service_orders").select("id,number,client_name,assistance_kind,assistance_origin_order_id,assistance_reference,status,due_at").not("assistance_kind","is",null).not("status","in","(entregue,cancelado)").order("due_at",{ascending:true,nullsFirst:false}).limit(200);
   const tracked=await supabase.from("service_orders").select("id,number,external_order_id,client_name,status,due_at,followup_reason,followup_note,followup_since").not("followup_reason","is",null).not("status","eq","cancelado").order("followup_since",{ascending:true}).limit(300);
-  const doctorQuery=await supabase.from("service_orders").select("id,number,client_name,status,due_at,seller_name").eq("medical_review_required",true).is("medical_review_approved_at",null).in("status",["em_conferencia","pronto"]).order("due_at",{ascending:true,nullsFirst:false}).limit(200);
-  const atDoctor=doctorQuery.error?[]:(doctorQuery.data??[]);
+  const doctorQuery=await supabase.from("service_orders").select("id,number,client_name,status,due_at,seller_id").eq("medical_review_required",true).is("medical_review_approved_at",null).in("status",["em_conferencia","pronto"]).order("due_at",{ascending:true,nullsFirst:false}).limit(200);
+  const doctorRows=doctorQuery.error?[]:(doctorQuery.data??[]);
+  const sellerIds=[...new Set(doctorRows.map(row=>row.seller_id).filter(Boolean))] as string[];
+  const sellerNames=new Map<string,string>();
+  if(sellerIds.length){const sellers=await supabase.from("sellers").select("id,name").in("id",sellerIds);for(const row of sellers.data??[])sellerNames.set(row.id as string,row.name as string);}
+  const atDoctor=doctorRows.map(row=>({...row,seller_name:row.seller_id?sellerNames.get(row.seller_id as string)??null:null}));
   const assistanceOrders = assistance.data ?? [];
   const waitingForLenses = assistanceOrders.filter((item) => item.status === "aguardando_lentes");
   const inOtherStages = assistanceOrders.filter((item) => item.status !== "aguardando_lentes");

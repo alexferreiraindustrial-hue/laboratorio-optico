@@ -205,17 +205,35 @@ export function OrderForm({
             onClick={() => setShowReceita((v) => !v)}
             className="flex min-h-12 w-full items-center justify-between px-4 py-3 text-sm font-semibold text-[var(--muted)] hover:bg-[var(--background)]"
           >
-            <span className="flex items-center gap-2">{/* eslint-disable-next-line @next/next/no-img-element */}<img src="/icones/receita.png" alt="" width={22} height={22} />Grau manual · só se o laboratório não informar</span>
+            <span className="flex items-center gap-2">{/* eslint-disable-next-line @next/next/no-img-element */}<img src="/icones/receita.png" alt="" width={22} height={22} />Receita e medidas da loja · opcional</span>
             <span className="text-xs font-normal text-[var(--muted)]">{showReceita ? "▲ Fechar" : "▼ Abrir"}</span>
           </button>
           <div className={`grid gap-3 border-t border-[var(--line)] p-4 sm:grid-cols-4 ${showReceita ? "" : "hidden"}`}>
               <Field label="Esférico OD"><Input name="odSphere" defaultValue={spec.od_sphere} placeholder="-2,00" /></Field>
               <Field label="Cilíndrico OD"><Input name="odCylinder" defaultValue={spec.od_cylinder} placeholder="-0,75" /></Field>
               <Field label="Eixo OD"><Input name="odAxis" defaultValue={spec.od_axis} /></Field>
-              <Field label="Adição"><Input name="addition" defaultValue={spec.addition} /></Field>
+              <Field label="Adição geral (opcional)"><Input name="addition" defaultValue={spec.addition} /></Field>
               <Field label="Esférico OE"><Input name="oeSphere" defaultValue={spec.oe_sphere} /></Field>
               <Field label="Cilíndrico OE"><Input name="oeCylinder" defaultValue={spec.oe_cylinder} /></Field>
               <Field label="Eixo OE"><Input name="oeAxis" defaultValue={spec.oe_axis} /></Field>
+              <Field label="Adição OD"><Input name="odAddition" defaultValue={spec.od_addition} maxLength={20} inputMode="decimal" /></Field>
+              <Field label="Adição OE"><Input name="oeAddition" defaultValue={spec.oe_addition} maxLength={20} inputMode="decimal" /></Field>
+              <Field label="DNP OD (mm)"><Input name="odDnp" defaultValue={spec.od_dnp} maxLength={20} inputMode="decimal" /></Field>
+              <Field label="DNP OE (mm)"><Input name="oeDnp" defaultValue={spec.oe_dnp} maxLength={20} inputMode="decimal" /></Field>
+              <Field label="Altura OD (mm)"><Input name="odHeight" defaultValue={spec.od_height} maxLength={20} inputMode="decimal" /></Field>
+              <Field label="Altura OE (mm)"><Input name="oeHeight" defaultValue={spec.oe_height} maxLength={20} inputMode="decimal" /></Field>
+              <Field label="Aro horizontal (mm)"><Input name="frameWidth" defaultValue={spec.frame_width} maxLength={20} inputMode="decimal" /></Field>
+              <Field label="Aro vertical (mm)"><Input name="frameHeight" defaultValue={spec.frame_height} maxLength={20} inputMode="decimal" /></Field>
+              <Field label="Ponte (mm)"><Input name="frameBridge" defaultValue={spec.frame_bridge} maxLength={20} inputMode="decimal" /></Field>
+              <Field label="Diagonal maior (mm)"><Input name="frameDiagonal" defaultValue={spec.frame_diagonal} maxLength={20} inputMode="decimal" /></Field>
+              <Field label="Tipo da lente">
+                <select name="lensKind" defaultValue={spec.lens_kind ?? ""} className="min-h-11 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 text-sm">
+                  <option value="">Selecione se souber</option>
+                  <option value="pronta">Visão simples pronta</option>
+                  <option value="surfacada">Surfaçada</option>
+                </select>
+              </Field>
+              <Field label="Lente solicitada pela loja"><Input name="lensName" defaultValue={spec.lens_name} maxLength={120} /></Field>
               <Field label="Armação"><Input name="frame" defaultValue={spec.frame} /></Field>
               <div className="sm:col-span-4">
                 <Field label="Observação das lentes">

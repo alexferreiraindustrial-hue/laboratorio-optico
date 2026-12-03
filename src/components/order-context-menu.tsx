@@ -238,7 +238,8 @@ export function OrderMenuRow({ order, role, className, children }: { order: Menu
 /** "Voltou do médico": registra a liberação médica (mesma função da OS) e a OS passa para Pronto. */
 export function DoctorReturnDialog({ order, onClose }: { order: MenuOrder; onClose: () => void }) {
   const router = useRouter();
-  const [note, setNote] = useState("Retorno do médico: conferido e liberado");
+  const [note, setNote] = useState("");
+  const [drawerConfirmed, setDrawerConfirmed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   useEffect(() => {
@@ -256,14 +257,15 @@ export function DoctorReturnDialog({ order, onClose }: { order: MenuOrder; onClo
         onSubmit={(event) => {
           event.preventDefault();
           if (pending) return;
+          if (!drawerConfirmed) return;
           if (!order.updatedAt) { setError("Atualize a tela e tente novamente."); return; }
           if (note.trim().length < 3) { setError("Escreva quem conferiu ou qual foi o retorno."); return; }
           start(async () => {
             setError(null);
             try {
-              const result = await approveMedicalReview(order.id, note.trim(), order.updatedAt!);
+              const result = await approveMedicalReview(order.id, note.trim(), order.updatedAt!, drawerConfirmed);
               if (!result.ok) { setError(result.message ?? "Não foi possível registrar o retorno médico."); return; }
-              toast.success(`OS ${order.number}: voltou do médico. Pronto para entregar.`);
+              toast.success(`OS ${order.number}: conferida pelo médico e na gaveta para entrega.`);
               onClose();
               router.refresh();
             } catch { setError("Não foi possível confirmar. Confira a conexão."); }
@@ -280,12 +282,13 @@ export function DoctorReturnDialog({ order, onClose }: { order: MenuOrder; onClo
         </div>
         <p className="rounded-xl bg-[var(--accent-soft)] px-3 py-2 text-sm text-[var(--sidebar-active-text,var(--link))]">Ao confirmar, a OS fica <strong>Pronto para entregar</strong>. Se o médico pediu ajuste, use <strong>Mover para › Em correção</strong> e registre a ocorrência.</p>
         <label className="grid gap-1 text-sm font-medium">Quem conferiu e qual foi o retorno?
-          <textarea required minLength={3} maxLength={1000} rows={3} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Ex.: Dr. João · conferido e liberado" className="ocm-input py-2" />
+          <textarea required minLength={3} maxLength={900} rows={3} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Ex.: Dr. João · conferido e liberado" className="ocm-input py-2" />
         </label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" required checked={drawerConfirmed} onChange={event=>setDrawerConfirmed(event.target.checked)} />Coloquei a OS na gaveta do vendedor para entrega.</label>
         {error ? <p role="alert" className="rounded-lg bg-[var(--danger-soft)] px-3 py-2 text-sm text-[var(--danger)]">{error}</p> : null}
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className="ocm-btn">Cancelar</button>
-          <button type="submit" disabled={pending} className="ocm-btn is-primary">{pending ? "Confirmando…" : "Confirmar · pronto para entregar"}</button>
+          <button type="submit" disabled={pending || !drawerConfirmed} className="ocm-btn is-primary">{pending ? "Confirmando…" : "Confirmar retorno e gaveta"}</button>
         </div>
       </form>
     </div>

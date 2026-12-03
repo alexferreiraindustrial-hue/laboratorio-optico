@@ -1,3 +1,5 @@
+import { MedicalReturnChip } from "./medical-return-chip";
+import { SupplierPositionChip } from "./supplier-position-chip";
 import { FollowupChip } from "./acompanhamento";
 import { drawerWaitingFrame } from "@/lib/domain/operations";
 import { ClientWhatsApp } from "./client-whatsapp";
@@ -273,6 +275,8 @@ export function OrderScreen({
                             <span className="min-w-0 flex-1 truncate"><span className="font-mono text-xs">{visibleOrderNumber(order)}</span> · {order.laboratory_name || "Sem laboratório"}</span>
                             <StatusBadge status={order.status} />
                           </span>
+                          <SupplierPositionChip position={order.supplier_position} />
+                          <MedicalReturnChip order={order} />
                         </span>
                       </Link>
                       <ClientWhatsApp orderId={order.id} client={order.client_name} phone={order.client_phone} status={order.status} className="self-center" />
@@ -332,7 +336,9 @@ export function OrderScreen({
                     <td className="px-3 py-2.5">
                       <div className="flex items-center gap-2">
                         <Link href={orderHref(order.id)} scroll={false} className="flex min-w-0 flex-1 flex-col gap-0.5">
+                          <SupplierPositionChip position={order.supplier_position} />
                           <span className="font-semibold leading-tight">{order.client_name}{order.audit_off_at ? <OffChip /> : null}<FollowupChip reason={order.followup_reason} /></span>
+                          <MedicalReturnChip order={order} />
                           <span className="text-xs text-[var(--muted)]">{order.seller_name || order.store_name || "—"}</span>
                         </Link>
                         <ClientWhatsApp orderId={order.id} client={order.client_name} phone={order.client_phone} status={order.status} />

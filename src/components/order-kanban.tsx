@@ -1,5 +1,7 @@
 "use client";
 
+import { MedicalReturnChip } from "./medical-return-chip";
+import { SupplierPositionChip } from "./supplier-position-chip";
 import { FollowupChip } from "./acompanhamento";
 import { ClientWhatsApp } from "./client-whatsapp";
 import { awaitingDoctor, OrderActionsButton, StageArrows, useOrderMenu } from "./order-context-menu";
@@ -72,6 +74,8 @@ function Card({ order, href, role, pending, onMove, now }: { order: OrderRow; hr
           <ClientWhatsApp orderId={order.id} client={order.client_name} phone={order.client_phone} status={order.status} />
           <LensGauge value={forecast.progress} risk={forecast.risk} size={46} />
         </div>
+        <SupplierPositionChip position={order.supplier_position} />
+        <MedicalReturnChip order={order} />
         {waitingFrame ? (
           <div className="rounded-md bg-[var(--accent-soft)] px-2 py-[5px] text-xs font-semibold text-[var(--link)]">Lente na gaveta · aguardando o cliente trazer a armação. Bipe F1 quando chegar.</div>
         ) : order.status === "aguardando_lentes" ? (

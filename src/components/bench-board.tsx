@@ -3,6 +3,8 @@
 // Filtros, Colunas, Compacto), colunas com barra de cor, contador, menu, largura ajustável e cartões
 // com número, prioridade, tempo na etapa, progresso das etapas e menu de ações.
 // Só muda a tela: lê os mesmos dados e usa as mesmas ações do servidor (changeOrderStatus e advanceStep).
+import { MedicalReturnChip } from "./medical-return-chip";
+import { SupplierPositionChip } from "./supplier-position-chip";
 import { KANBAN_AUTO_SCROLL, KanbanViewport, type KanbanViewportHandle } from "./kanban-viewport";
 import { sellerFilterNames } from "@/lib/domain/seller-filters";
 import { StageIcon, stageStyle } from "./production-visuals";
@@ -149,7 +151,7 @@ export function BenchBoard({ sellers = [], orders, role, error, nowIso, userId =
   const [filtersOpen, setFiltersOpen] = useState(false);
   const prefsRaw = useSyncExternalStore(subscribePrefs, readRawPrefs, () => null);
   const prefs = useMemo(() => parsePrefs(prefsRaw), [prefsRaw]);
-  const view: BenchView = prefs.view ?? "coluna";
+  const view: BenchView = prefs.view ?? (simple ? "coluna" : "kanban");
   const [expanded, setExpanded] = useState<string[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [moveError, setMoveError] = useState<string | null>(null);
@@ -223,7 +225,7 @@ export function BenchBoard({ sellers = [], orders, role, error, nowIso, userId =
   const allExpanded = visible.length > 0 && visible.every((order) => expanded.includes(order.id));
   const clearFilters = () => { setQuery(""); setFocus("all"); setAssigneeId(""); setSeller(""); setSort("risk"); };
 
-  return <div className="bk-board grid min-w-0 gap-3">
+  return <div className="bk-board grid min-w-0 gap-3" data-view={view}>
     {/* Cabeçalho e barra de ferramentas, como no Kanban do CRM */}
     <header className="flex flex-wrap items-end justify-between gap-3">
       <div>
@@ -237,7 +239,7 @@ export function BenchBoard({ sellers = [], orders, role, error, nowIso, userId =
       </div>
     </header>
 
-    {!simple ? <div className="bk-stats" aria-label="Resumo da bancada">
+    {!simple && view !== "kanban" ? <div className="bk-stats" aria-label="Resumo da bancada">
       {([["Na bancada", orders.length, ""], ["Atenção aos prazos", lateCount, lateCount ? "warn" : ""], ["Etapa em execução", runningCount, ""], ["Em correção", orders.filter((order) => order.status === "em_correcao").length, orders.some((order) => order.status === "em_correcao") ? "late" : ""]] as const).map(([label, value, tone]) => <div key={label} className="bk-stat" data-tone={tone || undefined}><span>{label}</span><strong>{value}</strong></div>)}
     </div> : null}
 
@@ -485,6 +487,8 @@ function BenchCard({ order, expanded, onToggle, role, now, boardPending, onMove,
         <span className="bk-card-title">{order.clientName}</span>
         {order.serviceDescription ? <span className="bk-card-desc">{order.serviceDescription}</span> : null}
         <span className="bk-card-tags">
+          <SupplierPositionChip position={order.supplierPosition} />
+          <MedicalReturnChip order={order} />
           {order.medical_review_required ? <span className="bk-tag" data-tone="warn">Conferência médica</span> : null}
           {order.assistance_kind ? <span className="bk-tag" data-tone="info">Assistência · {order.assistance_kind}</span> : null}
           {(order.openOccurrences ?? 0) > 0 ? <span className="bk-tag" data-tone="late">{order.openOccurrences} ocorrência(s)</span> : null}
@@ -654,6 +658,8 @@ function BenchRow({ order, role, now, boardPending, onProgress }: { order: Bench
             {(order.openOccurrences ?? 0) > 0 ? <span className="bk-tag" data-tone="late">{order.openOccurrences} ocorrência(s)</span> : null}
           </p>
           <p className="mt-0.5 truncate text-[13px] text-[var(--muted)]"><span className="font-mono text-xs">{number}</span>{order.sellerName ? ` · ${order.sellerName}` : ""}{who ? ` · ${who}` : ""}</p>
+          <SupplierPositionChip position={order.supplierPosition} />
+          <MedicalReturnChip order={order} />
           <ExpressCountdown operations={order} nowIso={now.toISOString()} />
           {error ? <Feedback error={error} /> : null}
         </div>

@@ -192,7 +192,7 @@ export async function loadOrders(filters: OrderFilters, options?: { statuses?: O
     );
   }
   if (filters.seller && /^[0-9a-f-]{36}$/i.test(filters.seller)) query = query.eq("seller_id", filters.seller);
-  if (filters.status) query = query.eq("status", filters.status);
+  if (filters.status) query = filters.status === "em_montagem" ? query.in("status", ["em_montagem", "aguardando_montagem"]) : query.eq("status", filters.status);
   else if (filters.tab && isOrderTab(filters.tab)) {
     const tab = filters.tab as OrderTab;
     if (tab === "ocorrencia") {

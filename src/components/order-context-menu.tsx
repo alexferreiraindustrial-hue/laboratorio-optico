@@ -34,11 +34,11 @@ export function awaitingDoctor(order: Pick<MenuOrder, "status" | "medicalRequire
 }
 
 /** Ordem das etapas, da entrada até a entrega. */
-const STAGE_ORDER: string[] = ["aguardando_lentes", "aguardando_montagem", "em_montagem", "em_conferencia", "pronto", "entregue"];
+const STAGE_ORDER: string[] = ["aguardando_lentes", "em_montagem", "em_conferencia", "pronto", "entregue"];
 
 /** Para onde a OS pode ir agora, separado em "avançar" e "voltar" (só caminhos que o sistema já aceita). */
 export function stageMoves(status: string, role: AppRole) {
-  const here = STAGE_ORDER.indexOf(status);
+  const here = STAGE_ORDER.indexOf(status === "aguardando_montagem" ? "em_montagem" : status);
   const targets = allowedTargets(status as OrderStatus, role).filter((to) => to !== "entregue" && to !== "em_correcao" && to !== "cancelado");
   const forward = targets.filter((to) => STAGE_ORDER.indexOf(to) > here).sort((a, b) => STAGE_ORDER.indexOf(a) - STAGE_ORDER.indexOf(b));
   const back = targets.filter((to) => STAGE_ORDER.indexOf(to) < here).sort((a, b) => STAGE_ORDER.indexOf(b) - STAGE_ORDER.indexOf(a));
@@ -161,7 +161,7 @@ function ActionsMenu({ order, role, at, onClose, onDeliver, onDoctor, onRepositi
       </> : null}
       {canReposition(role, order.status) ? <button type="button" role="menuitem" disabled={pending} onClick={onReposition} className="ocm-item"><MoveHorizontal size={16} />{order.status === "pronto" ? "Desfazer pronto · mudar posição…" : "Mudar posição (inclui VTA)…"}</button> : null}
       {!doctor && !ready && !forward.length && !back.length && !canConfirmClient(role, order.status) && !canReposition(role, order.status) ? <p className="ocm-note">Nenhuma mudança de etapa disponível para o seu perfil agora.</p> : null}
-      {["admin", "gestor", "montador", "estoquista"].includes(role) && order.status !== "cancelado" ? <button type="button" role="menuitem" disabled={pending} onClick={onFollowup} className="ocm-item"><Eye size={16} />Em acompanhamento…</button> : null}
+      {["admin", "gestor", "montador", "estoquista"].includes(role) && order.status !== "cancelado" ? <button type="button" role="menuitem" disabled={pending} onClick={onFollowup} className="ocm-item"><Eye size={16} />Lembrete / acompanhamento…</button> : null}
       <hr className="ocm-sep" />
       <Link role="menuitem" href={`/laboratorio/etiquetas?ids=${order.id}`} onClick={onClose} className="ocm-item"><Printer size={16} />Imprimir etiqueta</Link>
       {queued ? <button type="button" role="menuitem" onClick={() => { labelQueue.remove([order.id]); toast.success("Tirada da lista de etiquetas."); onClose(); }} className="ocm-item"><ListX size={16} />Tirar da lista de etiquetas</button>
@@ -298,7 +298,7 @@ export function DoctorReturnDialog({ order, onClose }: { order: MenuOrder; onClo
 /** Gestor: desfazer um pronto dado por engano ou colocar a OS no lugar certo (inclui VTA). */
 export function RepositionDialog({ order, onClose }: { order: MenuOrder; onClose: () => void }) {
   const router = useRouter();
-  const [to, setTo] = useState<RepositionTarget>(order.status === "aguardando_montagem" ? "vta" : "aguardando_montagem");
+  const [to, setTo] = useState<RepositionTarget>(order.status === "aguardando_montagem" ? "vta" : "em_montagem");
   const [note, setNote] = useState(order.status === "pronto" ? "Pronto dado por engano" : "");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();

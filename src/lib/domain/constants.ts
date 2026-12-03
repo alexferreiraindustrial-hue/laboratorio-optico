@@ -13,7 +13,7 @@ export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
 export const STATUS_LABEL: Record<OrderStatus, string> = {
   aguardando_lentes: "Aguardando lentes",
-  aguardando_montagem: "Aguardando montagem",
+  aguardando_montagem: "Em montagem",
   em_montagem: "Em montagem",
   em_correcao: "Em correção",
   em_conferencia: "Conferência Médico",
@@ -145,3 +145,6 @@ export const QUEUE_STATUSES: OrderStatus[] = [
   "em_conferencia",
   "pronto",
 ];
+
+/** Compatibilidade de leitura: registros antigos ficam na mesma coluna, sem backfill. */
+export function operationalStatus(status: string) { return status === "aguardando_montagem" ? "em_montagem" : status; }

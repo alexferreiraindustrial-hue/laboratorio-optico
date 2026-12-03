@@ -20,10 +20,10 @@ export function FollowupChip({ reason }: { reason: string | null | undefined }) 
 }
 
 /** Janela para colocar, alterar ou tirar o acompanhamento. Se não receber o estado atual, lê do banco. */
-export function FollowupDialog({ orderId, number, clientName, current, onClose }: { orderId: string; number: string; clientName: string; current?: FollowupState; onClose: () => void }) {
+export function FollowupDialog({ orderId, number, clientName, current, onClose, initialReason = "" }: { orderId: string; number: string; clientName: string; current?: FollowupState; initialReason?: FollowupReason | ""; onClose: () => void }) {
   const router = useRouter();
   const [state, setState] = useState<FollowupState | null>(current ?? null);
-  const [reason, setReason] = useState<FollowupReason | "">((current?.reason as FollowupReason) ?? "");
+  const [reason, setReason] = useState<FollowupReason | "">((current?.reason as FollowupReason) || initialReason);
   const [note, setNote] = useState(current?.note ?? "");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -31,15 +31,16 @@ export function FollowupDialog({ orderId, number, clientName, current, onClose }
   useEffect(() => {
     if (current) return;
     let alive = true;
-    createClient().from("service_orders").select("followup_reason,followup_note,followup_since").eq("id", orderId).maybeSingle().then(({ data }) => {
+    createClient().from("service_orders").select("followup_reason,followup_note,followup_since").eq("id", orderId).maybeSingle().then(({ data, error: loadError }) => {
       if (!alive) return;
+      if(loadError || !data){setError("Não foi possível carregar o lembrete atual. Feche e tente novamente.");return;}
       const next = { reason: (data?.followup_reason as string | null) ?? null, note: (data?.followup_note as string | null) ?? null, since: (data?.followup_since as string | null) ?? null };
       setState(next);
-      setReason((next.reason as FollowupReason) ?? "");
+      setReason((next.reason as FollowupReason) || initialReason);
       setNote(next.note ?? "");
     });
     return () => { alive = false; };
-  }, [current, orderId]);
+  }, [current, orderId, initialReason]);
 
   useEffect(() => {
     const esc = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
@@ -49,6 +50,7 @@ export function FollowupDialog({ orderId, number, clientName, current, onClose }
 
   const tagged = Boolean(state?.reason);
   function save() {
+    if(!state)return setError("Aguarde o carregamento do lembrete atual.");
     const invalid = validateFollowup(reason, note);
     if (invalid) return setError(invalid);
     start(async () => {
@@ -99,14 +101,14 @@ export function FollowupDialog({ orderId, number, clientName, current, onClose }
             ))}
           </div>
         </fieldset>
-        <label className="grid gap-1 text-sm font-medium">Observação <span className="font-normal text-[var(--muted)]">{reason === "outro" ? "(obrigatória)" : "(opcional) · o que aconteceu, o que gerou o atraso"}</span>
-          <textarea maxLength={500} rows={3} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Ex.: Lente voltou craquelada, garantia pedida à Essilor em 29/11" className="ocm-input py-2" />
+        <label className="grid gap-1 text-sm font-medium">Lembrete / combinado <span className="font-normal text-[var(--muted)]">{reason === "outro" ? "(obrigatória)" : "(opcional) · o que aconteceu, o que gerou o atraso"}</span>
+          <textarea maxLength={500} rows={3} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Ex.: Cliente avisado. Retirada combinada para sexta; atraso já tratado." className="ocm-input py-2" />
         </label>
         {error ? <p role="alert" className="rounded-lg bg-[var(--danger-soft)] px-3 py-2 text-sm text-[var(--danger)]">{error}</p> : null}
         <div className="flex flex-wrap justify-end gap-2">
           {tagged ? <button type="button" disabled={pending} onClick={clear} className="ocm-btn">Tirar do acompanhamento</button> : null}
           <button type="button" onClick={onClose} className="ocm-btn">Cancelar</button>
-          <button type="submit" disabled={pending || !reason} className="ocm-btn is-primary">{pending ? "Salvando…" : tagged ? "Salvar" : "Colocar em acompanhamento"}</button>
+          <button type="submit" disabled={pending || !reason || !state} className="ocm-btn is-primary">{pending ? "Salvando…" : tagged ? "Salvar" : "Colocar em acompanhamento"}</button>
         </div>
       </form>
     </div>,
@@ -127,9 +129,21 @@ export function FollowupBanner({ orderId, number, clientName, state, editable }:
           {editable ? <button type="button" onClick={() => setOpen(true)} className="ocm-btn">Alterar</button> : null}
         </div>
       ) : editable ? (
-        <button type="button" onClick={() => setOpen(true)} className="mb-3 inline-flex min-h-9 items-center gap-2 rounded-lg border border-dashed border-[var(--line)] px-3 text-sm text-[var(--muted)] hover:bg-[var(--surface-secondary)]"><Eye size={15} aria-hidden />Colocar em acompanhamento</button>
+        <button type="button" onClick={() => setOpen(true)} className="mb-3 inline-flex min-h-9 items-center gap-2 rounded-lg border border-dashed border-[var(--line)] px-3 text-sm text-[var(--muted)] hover:bg-[var(--surface-secondary)]"><Eye size={15} aria-hidden />Adicionar lembrete / acompanhamento</button>
       ) : null}
-      {open ? <FollowupDialog orderId={orderId} number={number} clientName={clientName} current={state} onClose={() => setOpen(false)} /> : null}
+      {open ? <FollowupDialog orderId={orderId} number={number} clientName={clientName} current={state} initialReason="outro" onClose={() => setOpen(false)} /> : null}
     </>
   );
+}
+
+
+/** Texto fixado visível na lista e no cartão, inclusive quando recolhido. */
+export function OrderReminder({reason,note,orderId,number,clientName,editable=false}:{reason?:string|null;note?:string|null;orderId?:string;number?:string;clientName?:string;editable?:boolean}){
+ const [open,setOpen]=useState(false);
+ if(!note?.trim()&&!editable)return null;
+ return <span className="block min-w-0" onPointerDown={event=>event.stopPropagation()} onClick={event=>event.stopPropagation()}>
+  {note?.trim()?<span className="mt-1 block line-clamp-2 rounded-md border border-[var(--line)] bg-[var(--warning-soft)] px-2 py-1.5 text-xs font-medium leading-relaxed text-[var(--ink)]" title={note}><span className="font-semibold">Lembrete: </span>{note}</span>:null}
+  {editable&&orderId?<button type="button" className="min-h-9 px-1 text-xs font-semibold text-[var(--link)]" onClick={()=>setOpen(true)}>{note?"Editar lembrete":"+ Lembrete / combinado"}</button>:null}
+  {open&&orderId?<FollowupDialog orderId={orderId} number={number??""} clientName={clientName??""} initialReason="outro" current={{reason:reason??null,note:note??null,since:null}} onClose={()=>setOpen(false)}/>:null}
+ </span>;
 }

@@ -2,13 +2,12 @@ import type { AppRole, OrderStatus } from "./constants";
 import { can } from "./permissions";
 
 const TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
-  aguardando_lentes: ["aguardando_montagem", "cancelado"],
+  aguardando_lentes: ["em_montagem", "cancelado"],
   aguardando_montagem: ["em_montagem", "pronto", "aguardando_lentes", "cancelado"],
   em_montagem: [
     "pronto",
     "em_correcao",
     "em_conferencia",
-    "aguardando_montagem",
     "cancelado",
   ],
   em_correcao: ["em_montagem", "cancelado"],

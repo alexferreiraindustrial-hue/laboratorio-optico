@@ -10,6 +10,8 @@ export type BenchOrder = OrderOperations & {
   number: string;
   clientName: string;
   serviceDescription?: string | null;
+  followup_reason?: string | null;
+  followup_note?: string | null;
   laboratoryName: string | null;
   supplierPosition?: { stage: string | null; collectedAt: string };
   sellerName: string | null;
@@ -58,7 +60,6 @@ export function nextBenchAction(order: BenchOrder, role: AppRole): NextAction {
 
 
 export const BENCH_LANES: { status: BenchOrder["status"]; title: string; hint: string; color: string }[] = [
-  { status: "aguardando_montagem", title: "Aguardando montagem", hint: "Lentes liberadas · puxar próxima OS", color: "#6e6a63" },
   { status: "em_montagem", title: "Em montagem", hint: "Montar, registrar exceções e concluir sem cliques por etapa", color: "#8c6239" },
   { status: "em_correcao", title: "Em correção", hint: "Resolver impedimentos e retomar", color: "#b83a3a" },
   {status:"pronto",title:"Pronto",hint:"Montagem concluída · retirada ou decisão médica",color:"#2e7d5b"},

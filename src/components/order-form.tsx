@@ -163,7 +163,7 @@ export function OrderForm({
             <Field label="Situação inicial">
               <Select name="status" defaultValue="aguardando_lentes">
                 <option value="aguardando_lentes">Aguardando lentes</option>
-                <option value="aguardando_montagem">Aguardando montagem</option>
+                <option value="aguardando_montagem">Em montagem</option>
               </Select>
             </Field>
           ) : (

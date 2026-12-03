@@ -7,7 +7,7 @@ export const FOLLOWUP_LABEL: Record<FollowupReason, string> = {
   bloqueio_medico: "Bloqueado pelo médico",
   atraso: "Atraso",
   garantia: "Garantia",
-  outro: "Outro",
+  outro: "Combinado / lembrete",
 };
 
 export function isFollowupReason(value: unknown): value is FollowupReason {

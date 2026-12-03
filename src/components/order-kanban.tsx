@@ -2,7 +2,7 @@
 
 import { MedicalReturnChip } from "./medical-return-chip";
 import { SupplierPositionChip } from "./supplier-position-chip";
-import { FollowupChip } from "./acompanhamento";
+import { FollowupChip, OrderReminder } from "./acompanhamento";
 import { ClientWhatsApp } from "./client-whatsapp";
 import { awaitingDoctor, OrderActionsButton, StageArrows, useOrderMenu } from "./order-context-menu";
 import { DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
@@ -28,7 +28,7 @@ import { Feedback } from "./ui";
 
 /** Coluna do quadro: VTA com a lente na gaveta aparece em Pronto, com a etiqueta "aguardando armação". */
 function boardStatus(order: OrderRow): OrderStatus {
-  return drawerWaitingFrame(order) ? "pronto" : order.status;
+  return drawerWaitingFrame(order) ? "pronto" : order.status === "aguardando_montagem" ? "em_montagem" : order.status;
 }
 
 function deadlineStyle(order: OrderRow) {
@@ -66,6 +66,7 @@ function Card({ order, href, role, pending, onMove, now }: { order: OrderRow; hr
         <div className="flex items-center gap-2.5">
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="break-words text-sm font-semibold">{order.client_name}<FollowupChip reason={order.followup_reason} /></span>
+            <OrderReminder reason={order.followup_reason} note={order.followup_note} />
             <span className="break-words text-xs text-[var(--muted)]">
               {order.laboratory_name || "Sem laboratório"} · {order.seller_name || "Sem vendedor"}
               {order.store_name ? ` · ${order.store_name}` : ""}
@@ -252,8 +253,8 @@ export function OrderKanban({
       <p className="text-xs text-[var(--muted)]">Use a alça para arrastar, ou os botões Voltar / Avançar e Ações no cartão. Filtros e ordenação se aplicam às OS carregadas; a capacidade considera todo o quadro carregado.</p>
       <Feedback error={error} />
       <DndContext id={boardId} sensors={sensors} autoScroll={KANBAN_AUTO_SCROLL} onDragStart={event=>setDraggingId(String(event.active.id))} onDragCancel={()=>setDraggingId(null)} onDragEnd={onDragEnd}>
-        <KanbanViewport label="Kanban de produção" dragging={Boolean(draggingId)} lanes={QUEUE_STATUSES.map(status=>({id:status,label:STATUS_LABEL[status],count:visible.filter(order=>boardStatus(order)===status).length}))}>
-          {QUEUE_STATUSES.map((status) => (
+        <KanbanViewport label="Kanban de produção" dragging={Boolean(draggingId)} lanes={QUEUE_STATUSES.filter(status => status !== "aguardando_montagem").map(status=>({id:status,label:STATUS_LABEL[status],count:visible.filter(order=>boardStatus(order)===status).length}))}>
+          {QUEUE_STATUSES.filter(status => status !== "aguardando_montagem").map((status) => (
             <Column key={status} status={status} hrefBase={hrefBase} drawerBase={drawerBase} limit={wipLimits?.[status]} total={board.filter((order) => boardStatus(order) === status).length} orders={visible.filter((order) => boardStatus(order) === status)} collapsed={collapsed.includes(status)} onToggle={() => setCollapsed((current) => current.includes(status) ? current.filter((item) => item !== status) : [...current, status])} role={role} pending={pending} onMove={moveOrder} now={now} />
           ))}
         </KanbanViewport>

@@ -164,12 +164,8 @@ export async function quickMoveOrders(
   const results: { id: string; ok: boolean; message: string; waitingFrame?:boolean; started?:boolean }[] = [];
   for (const id of ids.slice(0, 100)) {
     const { data,error } = to==="aguardando_montagem"?await supabase.rpc("receive_order_lenses",{p_order_id:id}):await supabase.rpc("change_order_status", { p_order_id: id, p_to: to, p_note: note });
-    // Lente chegou: a OS vai direto para "Em montagem" (a VTA continua esperando a armação).
-    let started = false;
-    if (!error && to === "aguardando_montagem" && data?.status === "aguardando_montagem") {
-      const begin = await supabase.rpc("change_order_status", { p_order_id: id, p_to: "em_montagem", p_note: "Lentes recebidas: montagem iniciada" });
-      started = !begin.error;
-    }
+    // A recepção e a entrada na montagem são atômicas na função do banco.
+    const started = !error && data?.status === "em_montagem";
     results.push({ id, ok: !error,waitingFrame:data?.frame_state==="vta", started, message: error ? actionError(error, "Falhou.") ?? "Falhou." : "Feito" });
   }
   revalidatePath("/laboratorio");

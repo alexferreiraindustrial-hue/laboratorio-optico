@@ -1,4 +1,5 @@
 "use client";
+import { OrderReminder } from "./acompanhamento";
 import {sellerFilterNames} from "@/lib/domain/seller-filters";
 import { ChevronDown, PackageOpen, Printer, Search } from "lucide-react";
 import Link from "next/link";
@@ -45,6 +46,7 @@ function LensLine({row,now,index,selected,onToggle,canEdit,canRelease,disabled}:
    <div className="lens-list-forecast min-w-0 text-xs"><p className="text-[var(--muted)]">{vta?"Lente recebida":row.lens_expected_at?formatDateTime(row.lens_expected_at):"Sem previsão"}</p><span className="mt-1 inline-block max-w-full truncate rounded px-1.5 py-0.5 text-[11px] font-medium" style={{color:tone.fg,background:tone.bg}} title={tone.label}>{tone.label}</span></div>
    <div className="lens-list-actions flex items-center justify-end gap-1">{canRelease&&!vta&&<LensArrival orderId={row.id} showLaboratory={false} compact dense/>}{canRelease&&vta&&<FrameArrived orderId={row.id}/>}<button type="button" aria-expanded={expanded} aria-controls={panelId} onClick={()=>setExpanded(value=>!value)} className="inline-flex min-h-11 items-center gap-1 rounded-md px-2 text-xs font-semibold text-[var(--link)] hover:bg-[var(--accent-soft)]"><span>{expanded?"Fechar":vta?"Mais":canEdit?"Editar":"Mais"}</span><ChevronDown size={15} className={expanded?"rotate-180":""}/></button></div>
   </div>
+  <OrderReminder orderId={row.id} number={visibleOrderNumber(row)} clientName={row.client_name} reason={row.followup_reason} note={row.followup_note} editable={canEdit}/>
   <div id={panelId} hidden={!expanded} className="lens-list-expanded border-t border-[var(--line)] bg-[var(--background)] px-4 py-3">
    <div className="mb-2 flex flex-wrap gap-x-6 gap-y-1 text-xs text-[var(--muted)]"><span>Cliente: <strong className="text-[var(--ink)]">{row.client_name}</strong></span><span>Vendedora: {row.seller_name||"Não informada"}{row.store_name?` · ${row.store_name}`:""}</span><span>Laboratório: {row.laboratory_name||"Não informado"}</span>{row.due_at&&<span className="lens-priority-text font-semibold">{dueDeltaLabel(row.due_at,now,"aguardando_lentes")}</span>}</div>
    {canEdit?<div className="grid gap-3 lg:grid-cols-[minmax(180px,1fr)_2fr]"><OrderLaboratory orderId={row.id}/><form className="grid items-end gap-2 sm:grid-cols-2 xl:grid-cols-[1fr_1fr_auto]" onSubmit={event=>{

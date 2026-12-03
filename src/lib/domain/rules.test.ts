@@ -48,7 +48,7 @@ describe("ordens de serviço", () => {
 
 describe("status", () => {
   it("segue o fluxo e o perfil", () => {
-    expect(canTransition("aguardando_lentes", "em_montagem", "gestor")).toBe(false);
+    expect(canTransition("aguardando_lentes", "em_montagem", "gestor")).toBe(true);
     expect(canTransition("aguardando_montagem", "em_montagem", "montador")).toBe(true);
     expect(canTransition("aguardando_lentes", "aguardando_montagem", "montador")).toBe(false);
     expect(canTransition("em_conferencia", "pronto", "montador")).toBe(true);

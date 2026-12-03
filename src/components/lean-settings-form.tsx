@@ -8,7 +8,7 @@ import type { LeanSettings } from "@/lib/domain/lean";
 import { saveLeanSettings } from "@/server/lean-actions";
 import { Button, Input } from "./ui";
 
-const COLUMNS: OrderStatus[] = ["aguardando_lentes", "aguardando_montagem", "em_montagem", "em_correcao", "em_conferencia", "pronto"];
+const COLUMNS: OrderStatus[] = ["aguardando_lentes", "em_montagem", "em_correcao", "em_conferencia", "pronto"];
 
 export function LeanSettingsForm({ settings, wipNow }: { settings: LeanSettings; wipNow: Record<string, number> }) {
   const router = useRouter();

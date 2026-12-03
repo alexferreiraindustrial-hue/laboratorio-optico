@@ -1,6 +1,6 @@
 import { MedicalReturnChip } from "./medical-return-chip";
 import { SupplierPositionChip } from "./supplier-position-chip";
-import { FollowupChip } from "./acompanhamento";
+import { FollowupChip, OrderReminder } from "./acompanhamento";
 import { drawerWaitingFrame } from "@/lib/domain/operations";
 import { ClientWhatsApp } from "./client-whatsapp";
 import { OrderActionsButton, OrderContextMenu, OrderMenuRow } from "./order-context-menu";
@@ -166,7 +166,7 @@ export function OrderScreen({
         </label>
         <FilterSelect name="status" defaultValue={filters.status} label="Status">
           <option value="">Todos os status</option>
-          {(statuses ?? ORDER_STATUSES).map((status) => (
+          {(statuses ?? ORDER_STATUSES).filter(status => status !== "aguardando_montagem").map((status) => (
             <option key={status} value={status}>{STATUS_LABEL[status]}</option>
           ))}
         </FilterSelect>
@@ -275,6 +275,7 @@ export function OrderScreen({
                             <span className="min-w-0 flex-1 truncate"><span className="font-mono text-xs">{visibleOrderNumber(order)}</span> · {order.laboratory_name || "Sem laboratório"}</span>
                             <StatusBadge status={order.status} />
                           </span>
+                          <OrderReminder reason={order.followup_reason} note={order.followup_note} />
                           <SupplierPositionChip position={order.supplier_position} />
                           <MedicalReturnChip order={order} />
                         </span>
@@ -336,6 +337,7 @@ export function OrderScreen({
                     <td className="px-3 py-2.5">
                       <div className="flex items-center gap-2">
                         <Link href={orderHref(order.id)} scroll={false} className="flex min-w-0 flex-1 flex-col gap-0.5">
+                          <OrderReminder reason={order.followup_reason} note={order.followup_note} />
                           <SupplierPositionChip position={order.supplier_position} />
                           <span className="font-semibold leading-tight">{order.client_name}{order.audit_off_at ? <OffChip /> : null}<FollowupChip reason={order.followup_reason} /></span>
                           <MedicalReturnChip order={order} />

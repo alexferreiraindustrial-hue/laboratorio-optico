@@ -1,4 +1,6 @@
 "use client";
+import { operationalStatus } from "@/lib/domain/constants";
+import { OrderReminder } from "./acompanhamento";
 // Kanban da bancada no padrão do Kanban do CRM Industrial: barra de ferramentas (Kanban/Lista, busca,
 // Filtros, Colunas, Compacto), colunas com barra de cor, contador, menu, largura ajustável e cartões
 // com número, prioridade, tempo na etapa, progresso das etapas e menu de ações.
@@ -158,7 +160,7 @@ export function BenchBoard({ sellers = [], orders, role, error, nowIso, userId =
   const [pending, startMove] = useTransition();
   const [clock, setClock] = useState(nowIso);
   const [draggingId, setDraggingId] = useState<string | null>(null);
-  const [columnLane, setColumnLane] = useState<LaneStatus>(() => (BENCH_LANES.find((lane) => orders.some((order) => order.status === lane.status && lane.status === "em_montagem")) ?? BENCH_LANES.find((lane) => orders.some((order) => order.status === lane.status)) ?? BENCH_LANES[0]).status);
+  const [columnLane, setColumnLane] = useState<LaneStatus>(() => (BENCH_LANES.find((lane) => orders.some((order) => operationalStatus(order.status) === lane.status && lane.status === "em_montagem")) ?? BENCH_LANES.find((lane) => orders.some((order) => operationalStatus(order.status) === lane.status)) ?? BENCH_LANES[0]).status);
   const draggingOrder = orders.find((order) => order.id === draggingId);
 
   const updatePrefs = useCallback((change: (current: Prefs) => Prefs) => {
@@ -184,7 +186,7 @@ export function BenchBoard({ sellers = [], orders, role, error, nowIso, userId =
   const sensors = useSensors(useSensor(KeyboardSensor), useSensor(MouseSensor, { activationConstraint: { distance: 6 } }), useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }));
 
   function laneOrders(status: LaneStatus) {
-    const rows = visible.filter((order) => order.status === status);
+    const rows = visible.filter((order) => operationalStatus(order.status) === status);
     const laneSort = prefs.laneSort[status];
     return laneSort && !simple ? selectBenchOrders(rows, { ...selectOptions, sort: laneSort }, now) : rows;
   }
@@ -312,12 +314,12 @@ export function BenchBoard({ sellers = [], orders, role, error, nowIso, userId =
     <Feedback error={moveError || error} />
 
     <DndContext id={boardId} sensors={sensors} autoScroll={KANBAN_AUTO_SCROLL} collisionDetection={(args) => { const hits = pointerWithin(args); return hits.length ? hits : closestCenter(args); }} onDragStart={(event) => setDraggingId(String(event.active.id))} onDragCancel={() => setDraggingId(null)} onDragEnd={onDragEnd}>
-      <KanbanViewport ref={viewportRef} label="Kanban da bancada" dragging={Boolean(draggingId)} lanes={shownLanes.map((lane) => ({ id: lane.status, label: lane.title, count: visible.filter((order) => order.status === lane.status).length }))}>
+      <KanbanViewport ref={viewportRef} label="Kanban da bancada" dragging={Boolean(draggingId)} lanes={shownLanes.map((lane) => ({ id: lane.status, label: lane.title, count: visible.filter((order) => operationalStatus(order.status) === lane.status).length }))}>
         {shownLanes.map((lane) => <BenchLane
           key={lane.status}
           lane={lane}
           orders={laneOrders(lane.status)}
-          total={orders.filter((order) => order.status === lane.status).length}
+          total={orders.filter((order) => operationalStatus(order.status) === lane.status).length}
           collapsed={prefs.collapsed.includes(lane.status)}
           width={prefs.widths[lane.status]}
           laneSort={prefs.laneSort[lane.status]}
@@ -495,6 +497,7 @@ function BenchCard({ order, expanded, onToggle, role, now, boardPending, onMove,
         </span>
         <span className="bk-card-person">{[order.storeName, order.sellerName].filter(Boolean).join(" · ") || "Sem loja ou vendedora"}</span>
       </button>
+        <OrderReminder orderId={order.id} number={number} clientName={order.clientName} reason={order.followup_reason} note={order.followup_note} editable={can(role,"orders.write")} />
       <ExpressCountdown operations={order} nowIso={now.toISOString()} />
 
       {/* Progresso das etapas, como o checklist do CRM */}
@@ -658,6 +661,7 @@ function BenchRow({ order, role, now, boardPending, onProgress }: { order: Bench
             {(order.openOccurrences ?? 0) > 0 ? <span className="bk-tag" data-tone="late">{order.openOccurrences} ocorrência(s)</span> : null}
           </p>
           <p className="mt-0.5 truncate text-[13px] text-[var(--muted)]"><span className="font-mono text-xs">{number}</span>{order.sellerName ? ` · ${order.sellerName}` : ""}{who ? ` · ${who}` : ""}</p>
+        <OrderReminder orderId={order.id} number={number} clientName={order.clientName} reason={order.followup_reason} note={order.followup_note} editable={can(role,"orders.write")} />
           <SupplierPositionChip position={order.supplierPosition} />
           <MedicalReturnChip order={order} />
           <ExpressCountdown operations={order} nowIso={now.toISOString()} />

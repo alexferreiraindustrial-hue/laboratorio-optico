@@ -285,3 +285,25 @@ it("perfis sem permissão não entregam ao cliente nem cadastram pronto", async 
     ).rows[0].allowed,
   ).toBe(false);
 });
+
+it('recebe lentes direto na montagem, preserva VTA e não altera registros anteriores',async()=>{
+ const update=readFileSync('supabase/migrations/20261203180000_direct_lens_assembly.sql','utf8');
+ const before=(await db.query('select to_jsonb(o) row from service_orders o order by id')).rows;
+ await db.exec(update);await db.exec(update);
+ expect((await db.query('select to_jsonb(o) row from service_orders o order by id')).rows).toEqual(before);
+ const create=async(frame:string)=>(await db.query<{id:string}>("insert into service_orders(client_name,laboratory_id,status,frame_state) values('Teste de chegada',$1,'aguardando_lentes',$2) returning id",[user,frame])).rows[0].id;
+ const direct=await create('present');
+ await db.query('select receive_order_lenses($1)',[direct]);
+ expect((await row(direct)).status).toBe('em_montagem');expect((await row(direct)).lens_arrived_at).not.toBeNull();
+ expect((await db.query('select to_status from order_status_history where order_id=$1',[direct])).rows).toEqual([{to_status:'em_montagem'}]);
+ const vta=await create('vta');await db.query('select receive_order_lenses($1)',[vta]);await db.query('select receive_order_lenses($1)',[vta]);
+ expect((await row(vta)).status).toBe('aguardando_lentes');expect((await row(vta)).lens_arrived_at).not.toBeNull();
+ await db.query('select receive_order_frame($1,40)',[vta]);expect((await row(vta)).status).toBe('em_montagem');expect((await row(vta)).frame_state).toBe('present');
+ const blocked=await create('present');await db.exec("set test.role='consulta'");await expect(db.query('select receive_order_lenses($1)',[blocked])).rejects.toThrow('Sem permissão');await db.exec("set test.role='admin'");
+ expect((await row(blocked)).lens_arrived_at).toBeNull();
+ const prior=(await db.query<{definition:string}>("select pg_get_functiondef('ensure_assembly_steps(uuid)'::regprocedure) definition")).rows[0].definition;
+ await db.exec("create or replace function ensure_assembly_steps(uuid) returns void language plpgsql as $$begin raise exception 'Falha de teste';end$$");
+ await expect(db.query('select receive_order_lenses($1)',[blocked])).rejects.toThrow('Falha de teste');
+ expect((await row(blocked)).status).toBe('aguardando_lentes');expect((await row(blocked)).lens_arrived_at).toBeNull();
+ await db.exec(prior);
+});

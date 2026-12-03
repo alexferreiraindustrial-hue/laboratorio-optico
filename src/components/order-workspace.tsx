@@ -823,8 +823,8 @@ function ConsumeBox({ orderId, role, movements }: { orderId: string; role: AppRo
 /** Ordem do fluxo para as pílulas de status (Conferência Médico só quando há indicação médica). */
 function StatusFlow({ status, medical }: { status: OrderStatus; medical: boolean }) {
   if (status === "cancelado") return null;
-  const flow: OrderStatus[] = ["aguardando_lentes", "aguardando_montagem", "em_montagem", ...(medical || status === "em_conferencia" ? (["em_conferencia"] as OrderStatus[]) : []), "pronto", "entregue"];
-  const at = status === "em_correcao" ? flow.indexOf("em_montagem") : flow.indexOf(status);
+  const flow: OrderStatus[] = ["aguardando_lentes", "em_montagem", ...(medical || status === "em_conferencia" ? (["em_conferencia"] as OrderStatus[]) : []), "pronto", "entregue"];
+  const at = status === "em_correcao" ? flow.indexOf("em_montagem") : flow.indexOf(status === "aguardando_montagem" ? "em_montagem" : status);
   return (
     <ol aria-label="Status da OS" className="mt-3 flex flex-wrap items-center gap-1.5">
       {flow.map((item, index) => (

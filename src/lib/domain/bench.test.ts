@@ -72,3 +72,9 @@ describe("sinalização do prazo no cartão compacto",()=>{
   expect(benchDeadlineSignal({...withHours(-1),urgent:true},now).level).toBe("late");
  });
 });
+
+it('reúne registros antigos na montagem sem alterar seu status original',async()=>{
+ const {operationalStatus}=await import('./constants');const {BENCH_LANES}=await import('./bench');
+ expect(operationalStatus('aguardando_montagem')).toBe('em_montagem');expect(BENCH_LANES.some(l=>l.status==='aguardando_montagem')).toBe(false);
+ const historical={...base,status:'aguardando_montagem' as const};selectBenchOrders([historical],options,now);expect(historical.status).toBe('aguardando_montagem');
+});

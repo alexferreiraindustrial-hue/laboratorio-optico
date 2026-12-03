@@ -309,17 +309,6 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                             ),
                           if (order['notes'] != null)
                             LabMeta(label: 'Notas', value: '${order['notes']}'),
-                          if (order['status'] == 'aguardando_lentes')
-                            Padding(
-                              padding: EdgeInsets.only(top: 8),
-                              child: Text(
-                                'Aguarda lentes. A montagem ainda não começou.',
-                                style: TextStyle(
-                                  color: colors.warn,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
                         ],
                       ),
                     ),
@@ -367,36 +356,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                           ],
                         ),
                       ),
-                    LabSection(
-                      title: 'Receita e armação',
-                      child: Column(
-                        children: [
-                          LabMeta(
-                            label: 'OD',
-                            value:
-                                '${spec['od_sphere'] ?? '—'} ${spec['od_cylinder'] ?? ''} eixo ${spec['od_axis'] ?? '—'}',
-                          ),
-                          LabMeta(
-                            label: 'OE',
-                            value:
-                                '${spec['oe_sphere'] ?? '—'} ${spec['oe_cylinder'] ?? ''} eixo ${spec['oe_axis'] ?? '—'}',
-                          ),
-                          LabMeta(
-                            label: 'Adição',
-                            value: '${spec['addition'] ?? '—'}',
-                          ),
-                          LabMeta(
-                            label: 'Armação',
-                            value: '${spec['frame'] ?? '—'}',
-                          ),
-                          if (spec['lens_notes'] != null)
-                            LabMeta(
-                              label: 'Lentes',
-                              value: '${spec['lens_notes']}',
-                            ),
-                        ],
-                      ),
-                    ),
+                    LabPrescriptionCard(labRx: data?['lab_rx'] as Map<String, dynamic>?, spec: spec),
                     LabSection(
                       title: 'Bancada',
                       child: Column(
@@ -682,5 +642,104 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       }
     }
     return 'pendente';
+  }
+}
+
+/// Grau das lentes: vem do laboratório (consulta da automação). Sem consulta,
+/// mostra o grau digitado na OS. Só leitura.
+class LabPrescriptionCard extends StatelessWidget {
+  const LabPrescriptionCard({super.key, required this.labRx, required this.spec});
+  final Map<String, dynamic>? labRx;
+  final Map<String, dynamic> spec;
+
+  static const _cols = [
+    ('longeEsferico', 'Esf.'),
+    ('longeCilindrico', 'Cil.'),
+    ('longeEixo', 'Eixo'),
+    ('adicao', 'Ad.'),
+    ('dnp', 'DNP'),
+    ('altura', 'Alt.'),
+  ];
+
+  String _value(Map<String, dynamic> rx, String eye, String key) {
+    final eyeData = rx[eye];
+    if (eyeData is! Map) return '';
+    for (final field in (eyeData['fields'] as List? ?? const [])) {
+      if (field is Map && field['source_id'] == '$key$eye') {
+        return '${field['value'] ?? ''}'.trim();
+      }
+    }
+    return '';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final data = labRx?['data'];
+    final rx = data is Map ? Map<String, dynamic>.from((data['prescription'] as Map?) ?? {}) : <String, dynamic>{};
+    final fromLab = ['OD', 'OE'].any((eye) => _cols.any((c) => _value(rx, eye, c.$1).isNotEmpty));
+    final manual = ['od_sphere', 'od_cylinder', 'od_axis', 'oe_sphere', 'oe_cylinder', 'oe_axis', 'addition']
+        .any((k) => '${spec[k] ?? ''}'.trim().isNotEmpty);
+    String lens = '';
+    if (fromLab) {
+      for (final eye in ['OD', 'OE']) {
+        final e = rx[eye];
+        if (e is Map && '${e['lens_description'] ?? ''}'.trim().isNotEmpty) {
+          lens = '${e['lens_description']}';
+          break;
+        }
+      }
+    }
+    final when = DateTime.tryParse('${labRx?['collected_at'] ?? ''}')?.toLocal();
+    final subtitle = fromLab
+        ? 'Informado pelo laboratório${when == null ? '' : ' · ${when.day.toString().padLeft(2, '0')}/${when.month.toString().padLeft(2, '0')}'}'
+        : manual
+            ? 'Informado na OS · aguardando o laboratório'
+            : 'Aparece quando a automação buscar no laboratório';
+    final header = TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: colors.muted);
+    const value = TextStyle(fontSize: 15, fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()]);
+    Widget cell(String text, {TextStyle? style}) => Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(text.isEmpty ? '—' : text, textAlign: TextAlign.center, style: style ?? value),
+          ),
+        );
+    Widget eyeTag(String eye) => Container(
+          width: 38,
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          decoration: BoxDecoration(color: colors.glow, borderRadius: BorderRadius.circular(999)),
+          child: Text(eye, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5, color: colors.accent)),
+        );
+    final rows = <Widget>[];
+    if (fromLab) {
+      rows.add(Row(children: [const SizedBox(width: 38), for (final c in _cols) cell(c.$2, style: header)]));
+      for (final eye in ['OD', 'OE']) {
+        rows.add(Row(children: [eyeTag(eye), for (final c in _cols) cell(_value(rx, eye, c.$1))]));
+      }
+    } else if (manual) {
+      rows.add(Row(children: [const SizedBox(width: 38), for (final t in ['Esf.', 'Cil.', 'Eixo', 'Ad.']) cell(t, style: header)]));
+      rows.add(Row(children: [eyeTag('OD'), cell('${spec['od_sphere'] ?? ''}'), cell('${spec['od_cylinder'] ?? ''}'), cell('${spec['od_axis'] ?? ''}'), cell('${spec['addition'] ?? ''}')]));
+      rows.add(Row(children: [eyeTag('OE'), cell('${spec['oe_sphere'] ?? ''}'), cell('${spec['oe_cylinder'] ?? ''}'), cell('${spec['oe_axis'] ?? ''}'), cell('${spec['addition'] ?? ''}')]));
+    }
+    final extra = [
+      if (lens.isNotEmpty) lens,
+      if ('${spec['frame'] ?? ''}'.trim().isNotEmpty) 'Armação: ${spec['frame']}',
+      if ('${spec['lens_notes'] ?? ''}'.trim().isNotEmpty) '${spec['lens_notes']}',
+    ].join(' · ');
+    return LabSection(
+      title: 'Grau das lentes',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(subtitle, style: TextStyle(fontSize: 12.5, color: colors.muted)),
+          if (rows.isNotEmpty) ...[const SizedBox(height: 8), ...rows],
+          if (extra.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(extra, style: TextStyle(fontSize: 13, color: colors.muted)),
+          ],
+        ],
+      ),
+    );
   }
 }

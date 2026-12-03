@@ -20,6 +20,16 @@ String normalizedSearch(String value) {
 }
 
 ({int rank, String label}) productionSignal(OrderData row, DateTime now) {
+  // Pronta e só esperando o médico: mostra que o prazo passou, mas não é atraso.
+  if (sellerAtDoctor(row)) {
+    final due = DateTime.tryParse('${row['due_at'] ?? ''}');
+    return (
+      rank: 6,
+      label: due != null && due.isBefore(now)
+          ? 'Prazo excedido · pronta, no médico'
+          : 'Pronta · no médico',
+    );
+  }
   if (row['status'] == 'pronto')
     return (rank: 6, label: 'Pronto para retirada');
   final due = DateTime.tryParse('${row['due_at'] ?? ''}');

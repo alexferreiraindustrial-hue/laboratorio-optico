@@ -105,6 +105,7 @@ Map<RadarLane, List<Map<String, dynamic>>> radarGroups(List<Map<String, dynamic>
     final status = '${row['status']}';
     if (status == 'pronto' || status == 'entregue' || status == 'cancelado') continue;
     if (sellerWaitingFrame(row)) continue; // VTA: lente na gaveta, aguarda a armação do cliente
+    if (sellerAtDoctor(row)) continue; // no médico: já está pronta, não é atraso
     final due = DateTime.tryParse('${row['due_at'] ?? ''}');
     if (due == null) continue;
     if (due.isBefore(now)) {

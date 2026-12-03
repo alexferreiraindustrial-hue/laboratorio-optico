@@ -693,8 +693,23 @@ class LabApi {
       stepIds: stepsRaw.map((r) => r['id']).whereType<String>().toList(),
     );
     final delivery = await clientDelivery(id);
+    // Grau informado pelo laboratório (última consulta da automação Essilor/ZEISS).
+    Map<String, dynamic>? labRx;
+    try {
+      final snap = await supabase
+          .from('supplier_order_snapshots')
+          .select('data, collected_at')
+          .eq('order_id', id)
+          .order('collected_at', ascending: false)
+          .limit(1)
+          .maybeSingle();
+      if (snap != null) labRx = Map<String, dynamic>.from(snap);
+    } catch (_) {
+      labRx = null;
+    }
     return {
       'order': Map<String, dynamic>.from(order),
+      'lab_rx': labRx,
       'steps': steps,
       'history': history,
       'occurrences': occurrences,
@@ -881,7 +896,11 @@ class LabApi {
         .lt('due_at', now)
         .inFilter('status', queueStatuses)
         .order('due_at')
-        .limit(40);
+        .limit(60);
+    // OS no médico: já está pronta, só falta a conferência. Não entra nos atrasos.
+    final lateList = List<Map<String, dynamic>>.from(lateRows);
+    await mergeOperations(lateList);
+    final lateOnly = lateList.where((row) => !sellerAtDoctor(row)).take(40).toList();
     final noteRows = await supabase
         .from('order_messages')
         .select('id, order_id, sender_label, body, status, created_at')
@@ -889,7 +908,7 @@ class LabApi {
         .order('created_at', ascending: false)
         .limit(30);
     return (
-      lateOrders: List<Map<String, dynamic>>.from(lateRows),
+      lateOrders: lateOnly,
       notes: List<Map<String, dynamic>>.from(noteRows),
     );
   }

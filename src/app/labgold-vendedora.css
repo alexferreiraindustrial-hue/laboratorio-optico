@@ -1,0 +1,111 @@
+/* =====================================================================
+   LabGold · cara do app da vendedora (creme, dourado e azul-marinho)
+   Importado por ÚLTIMO em src/app/layout.tsx, depois de labgold-whatsapp.css.
+   Só muda cores, cantos, sombras e fundos. Não mexe em dados, regras, OS,
+   colunas ou clientes. Impressão continua igual (tudo dentro de @media screen).
+   Ícones ilustrados das etapas: public/icones/*.png
+   ===================================================================== */
+
+@media screen {
+
+/* ---------- Tema claro (padrão): creme do app da vendedora ---------- */
+:root, :root[data-theme="light"] {
+  color-scheme: light;
+  --background: #f3ebd6;   --surface: #ffffff;   --surface-secondary: #ece2c9;
+  --ink: #2c2714;          --muted: #6f6656;     --line: #e8e0cc;
+  --accent: #2a5e98;       --accent-strong: #1f4a7a; --accent-soft: #e6f0fc;
+  --link: #2a5e98;         --focus: #2a5e98;     --on-accent: #ffffff;
+  --gold: #d6bd6d;         --gold-light: #e8daab;
+  --gold-deep: #c4a552;    --gold-shine: #e8daab; --on-gold: #2c2714; --on-gold-muted: #4f4630;
+  --ok: #2a7048;           --ok-soft: #e3f3e8;
+  --warning: #8a5a00;      --warning-soft: #fff1d0;
+  --danger: #b42f26;       --danger-soft: #fde6e2; --danger-solid: #b42f26; --solid-ink: #2c2714;
+  --shadow-soft: 0 2px 12px rgb(80 60 20 / .08);
+  --shadow-lift: 0 10px 30px rgb(60 45 15 / .16);
+  --radius-control: 12px;  --radius-panel: 20px; --radius-overlay: 26px;
+  --sidebar-bg: #ffffff;   --sidebar-text: #4f4630;
+  --sidebar-active: #e6f0fc; --sidebar-active-text: #1f4a7a;
+  --chat-bg: #efe6cf;      --bubble-out: #e6f0fc; --bubble-in: #ffffff;
+  --badge: #2a5e98;        --badge-ink: #ffffff;
+  --control-line: #9a8d6e;
+  --stage-lentes: #2a5e98; --stage-montagem: #a07a1c; --stage-conferencia: #8a5a00;
+  --stage-correcao: #6b4bb8; --stage-pronto: #2a7048; --stage-atrasada: #b42f26;
+}
+
+/* ---------- Tema escuro: marrom-escuro com ouro queimado ---------- */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #17130d;   --surface: #241f17;   --surface-secondary: #1d1912;
+  --ink: #f3ebd6;          --muted: #c9bd9f;     --line: #3a3224;
+  --accent: #8fb6e8;       --accent-strong: #b0cdf2; --accent-soft: #1d2c40;
+  --link: #a9c8f0;         --focus: #8fb6e8;     --on-accent: #100d08;
+  --gold: #7a6130;         --gold-light: #9a7f45;
+  --gold-deep: #5c4720;    --gold-shine: #9a7f45; --on-gold: #fbf3df; --on-gold-muted: #efe2c0;
+  --ok: #7fd3a0;           --ok-soft: #183325;
+  --warning: #ffd27a;      --warning-soft: #3a3018;
+  --danger: #ff9a8c;       --danger-soft: #3d1d18; --danger-solid: #b42f26; --solid-ink: #f3ebd6;
+  --shadow-soft: 0 2px 12px rgb(0 0 0 / .35);
+  --shadow-lift: 0 10px 30px rgb(0 0 0 / .5);
+  --radius-control: 12px;  --radius-panel: 20px; --radius-overlay: 26px;
+  --sidebar-bg: #1d1912;   --sidebar-text: #e3d6b8;
+  --sidebar-active: #1d2c40; --sidebar-active-text: #cfe0f7;
+  --chat-bg: #17130d;      --bubble-out: #1d2c40; --bubble-in: #241f17;
+  --badge: #8fb6e8;        --badge-ink: #100d08;
+  --control-line: #857858;
+  --stage-lentes: #8fb6e8; --stage-montagem: #e3c27a; --stage-conferencia: #ffd27a;
+  --stage-correcao: #c3b0ff; --stage-pronto: #7fd3a0; --stage-atrasada: #ff9a8c;
+  /* tons auxiliares que o tema verde deixava esverdeados */
+  --bg-c3e7e5: rgb(143 182 232 / .14); --bg-6e4b2a: #3a3018;
+  --edge-2e7d5b: #8fb6e8; --edge-9fd5b4: rgb(143 182 232 / .45); --edge-b5ddd0: rgb(143 182 232 / .4); --edge-cfe6d8: rgb(143 182 232 / .35);
+}
+
+/* ---------- Fundo creme liso ---------- */
+:root[data-theme] body, :root body { background: var(--background); }
+
+/* ---------- Lateral branca, item ativo em pílula azul ---------- */
+:root[data-theme] .lab-sidebar { background: var(--sidebar-bg); border-right: 1px solid var(--line); }
+:root[data-theme] .lab-sidebar nav a { border-radius: 999px; }
+:root[data-theme] .lab-sidebar nav a[aria-current="page"] { background: var(--sidebar-active); color: var(--sidebar-active-text); }
+:root[data-theme] .lg-brand-mark { color: var(--gold-deep); }
+
+/* ---------- Topo e barra do celular flutuante ---------- */
+:root[data-theme] .lg-topbar { background: var(--background); border-color: transparent; }
+:root[data-theme] .lg-mobile-dock { background: var(--surface); border: 0; border-radius: 30px; box-shadow: var(--shadow-lift); }
+:root[data-theme] .lg-mobile-dock a[aria-current="page"] { background: var(--sidebar-active); color: var(--sidebar-active-text); border-radius: 999px; }
+
+/* ---------- Cartões brancos arredondados com sombra quente ---------- */
+:root[data-theme] .lg-glass { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-panel); box-shadow: var(--shadow-soft); }
+:root[data-theme] .lg-card { background: var(--surface); border: 0; border-radius: 18px; box-shadow: var(--shadow-soft); }
+:root[data-theme] .lg-card[data-urgency="late"],
+:root[data-theme] .lg-card[data-urgency="critical"] { box-shadow: 0 0 0 2px var(--danger), var(--shadow-soft); }
+:root[data-theme] .lg-lane { background: var(--surface-secondary); border: 0; border-top: 0; border-radius: 22px; }
+:root[data-theme] .lg-preview-card { background: var(--surface); border: 0; border-radius: 14px; box-shadow: var(--shadow-soft); }
+:root[data-theme] .bk-column { background: var(--surface-secondary); border: 0; border-radius: 22px; }
+:root[data-theme] .bk-card { background: var(--bench-fill, var(--surface)); border: 0; border-left: 4px solid var(--bench-color, transparent); border-radius: 16px; box-shadow: var(--shadow-soft); }
+:root[data-theme] .lens-list-row { border-radius: 14px; }
+
+/* ---------- Botão principal: azul-marinho em pílula ---------- */
+:root[data-theme] .lg-gold,
+:root[data-theme] .bench-compact-card .lg-bench-action,
+:root[data-theme] .lab-launch :is(form footer button[type="submit"], section[role="status"] button) { background: var(--accent); color: var(--on-accent); border-radius: 999px; }
+:root[data-theme] .lg-gold:hover { background: var(--accent-strong); }
+:root[data-theme] .bk-next:not(.is-done):not(.is-idle) { background: var(--accent); color: var(--on-accent); }
+
+/* ---------- Resumo da produção: blocos brancos com ícone ilustrado ---------- */
+:root[data-theme] .lg-dashboard-summary a { background: var(--surface); border: 0; border-radius: 20px; box-shadow: var(--shadow-soft); }
+:root[data-theme] .lg-dashboard-summary a:hover { box-shadow: var(--shadow-lift); }
+:root[data-theme] .lab-metric-strip .lab-reference-kpi { border: 0; border-radius: 20px; box-shadow: var(--shadow-soft); }
+.lg-stage-icon { filter: drop-shadow(0 3px 4px rgb(60 45 15 / .28)); }
+
+/* ---------- Trilho de etapas: azul como no app ---------- */
+.lg-track [data-done] { background: var(--accent); }
+.lg-track b[data-current] { border-color: var(--accent); }
+.lg-step-track [data-done="true"] { background: var(--accent); }
+.lg-bar > span { background: var(--lane, var(--accent)); }
+
+/* ---------- Seleção e campos ---------- */
+:root[data-theme] .lab-launch button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
+:root[data-theme] .lg-week-day[data-today="true"] { border-color: var(--accent); background: var(--accent-soft); }
+:root[data-theme] .lg-selection-bar { border-color: var(--accent); }
+:root[data-theme] :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { border-color: var(--control-line); border-radius: var(--radius-control); }
+}

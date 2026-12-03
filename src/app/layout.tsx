@@ -6,6 +6,7 @@ import { Toaster } from "sonner";
 import "./globals.css";
 import "./labgold-dark.css";
 import "./labgold-whatsapp.css";
+import "./labgold-vendedora.css";
 
 // Fonte do modelo do designer (versão limpa): Inter.
 const jakarta = localFont({
@@ -38,11 +39,12 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#07070a",
+  themeColor: "#c4a552",
 };
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  const dark = (await cookies()).get("lab_theme")?.value !== "light";
+  // Padrão claro (creme do app da vendedora); quem escolheu o escuro continua no escuro.
+  const dark = (await cookies()).get("lab_theme")?.value === "dark";
   return (
     <html data-theme={dark ? "dark" : "light"} lang="pt-BR" className={`${jakarta.variable} ${mono.variable} h-full`}>
       <body className="min-h-full antialiased">

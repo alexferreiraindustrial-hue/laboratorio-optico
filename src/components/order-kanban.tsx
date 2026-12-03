@@ -20,7 +20,7 @@ import type { OrderRow } from "@/lib/types";
 import { changeOrderStatus } from "@/server/actions";
 import { RISK_LABEL, RISK_TONE } from "@/lib/domain/forecast";
 import { orderForecast, selectBoardOrders, type BoardFocus, type BoardSort } from "@/lib/domain/kanban";
-import { stageStyle, StepTrack } from "./production-visuals";
+import { StageIcon, stageStyle, StepTrack } from "./production-visuals";
 import { LensGauge } from "./lens";
 import { Feedback } from "./ui";
 
@@ -127,7 +127,7 @@ function Column({ status, orders, hrefBase, drawerBase, limit, total, collapsed,
     >
       {collapsed ? <h2 className="kanban-column-heading"><button type="button" onClick={onToggle} aria-expanded={false} aria-label={`Expandir coluna ${STATUS_LABEL[status]}`} className="kanban-column-strip"><ChevronRight size={16}/><span>{STATUS_LABEL[status]}</span><span>{orders.length}</span></button></h2> : <>
       <div className="kanban-column-heading flex items-center gap-2 px-1 pb-1.5 pt-1">
-        <span className="h-2 w-2 rounded-[2px]" style={{ background: "var(--lane)" }} />
+        <StageIcon status={status} size={26} />
         <h2 className="flex-1 text-[13px] font-semibold"><button type="button" onClick={onToggle} aria-label={`Recolher coluna ${STATUS_LABEL[status]}`} aria-expanded={!collapsed} className="flex min-h-11 w-full items-center gap-1 text-left">{collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}{STATUS_LABEL[status]}</button></h2>
         {limit ? (
           <span

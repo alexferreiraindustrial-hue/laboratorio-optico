@@ -9,11 +9,11 @@ export async function saveMedicalReview(id:string,required:boolean,version:strin
  const {error}=await supabase.rpc("configure_medical_review",{p_order_id:id,p_required:required,p_expected_updated_at:version});
  if(error)return {ok:false,message:actionError(error,"Não foi possível salvar a indicação médica.")??"Erro ao salvar."};refresh();revalidatePath(`/laboratorio/${id}`);return {ok:true,message:"Indicação médica atualizada."};
 }
-export async function approveMedicalReview(id:string,note:string,version:string){
+export async function approveMedicalReview(id:string,note:string,version:string,drawerConfirmed=false){
  const {supabase,role}=await requireProfile();if(!can(role,"orders.write"))return {ok:false,message:"Sem permissão."};
  const trimmed=note.trim();
  if(trimmed.length<3 || trimmed.length>900)return {ok:false,message:"Informe quem conferiu e o resultado (3 a 900 caracteres)."};
- const {error}=await supabase.rpc("approve_medical_review",{p_order_id:id,p_note:`${trimmed}\n${MEDICAL_DRAWER_NOTE}`,p_expected_updated_at:version});
+ const {error}=await supabase.rpc("approve_medical_review",{p_order_id:id,p_note:drawerConfirmed===true?`${trimmed}\n${MEDICAL_DRAWER_NOTE}`:trimmed,p_expected_updated_at:version});
  if(error)return {ok:false,message:actionError(error,"Não foi possível registrar o retorno médico.")??"Erro ao salvar."};refresh();revalidatePath(`/laboratorio/${id}`);return {ok:true,message:"Retorno médico registrado. Serviço liberado para retirada."};
 }
 export async function createAssistance(input:{original:string;reference:string;kind:string;description:string;due:string;needsLenses:boolean;medical:boolean}){

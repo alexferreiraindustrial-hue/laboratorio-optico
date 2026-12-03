@@ -18,7 +18,7 @@ export default async function AssistenciaPage({ searchParams }: { searchParams: 
   const { supabase, role } = await requireProfile();
   const assistance=await supabase.from("service_orders").select("id,number,client_name,assistance_kind,assistance_origin_order_id,assistance_reference,status,due_at").not("assistance_kind","is",null).not("status","in","(entregue,cancelado)").order("due_at",{ascending:true,nullsFirst:false}).limit(200);
   const tracked=await supabase.from("service_orders").select("id,number,external_order_id,client_name,status,due_at,followup_reason,followup_note,followup_since").not("followup_reason","is",null).not("status","eq","cancelado").order("followup_since",{ascending:true}).limit(300);
-  const doctorQuery=await supabase.from("service_orders").select("id,number,client_name,status,due_at,seller_id,updated_at",{count:"exact"}).is("audit_off_at",null).eq("medical_review_required",true).is("medical_review_approved_at",null).in("status",["em_conferencia","pronto"]).order("due_at",{ascending:true,nullsFirst:false}).limit(200);
+  const doctorQuery=await supabase.from("service_orders").select("id,number,client_name,status,due_at,seller_id,updated_at",{count:"exact"}).is("audit_off_at",null).eq("medical_review_required",true).is("medical_review_approved_at",null).eq("status","em_conferencia").order("due_at",{ascending:true,nullsFirst:false}).limit(200);
   const doctorCount=doctorQuery.count??0;
   const doctorRows=doctorQuery.error?[]:(doctorQuery.data??[]);
   const sellerIds=[...new Set(doctorRows.map(row=>row.seller_id).filter(Boolean))] as string[];
@@ -69,7 +69,7 @@ export default async function AssistenciaPage({ searchParams }: { searchParams: 
           return <li key={item.id} className="flex flex-wrap items-center gap-2 px-4 py-2"><Link href={`/laboratorio/${item.id}`} className="flex min-h-11 min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 text-sm hover:underline">
             <span className="min-w-0 flex-1"><strong>{item.client_name}</strong><span className="ml-2 font-mono text-xs text-[var(--muted)]">OS {item.number}</span><span className="block text-xs text-[var(--muted)]">{item.seller_name || "Sem vendedora"}</span></span>
             <span className={`rounded-full px-3 py-1 text-xs font-semibold ${exceeded ? "bg-[var(--warning-soft)] text-[var(--warning)]" : "bg-[var(--accent-soft)] text-[var(--link)]"}`}>{exceeded ? "Prazo excedido · já pronta" : "Pronta · no médico"}</span>
-          </Link>{item.status==="em_conferencia" && can(role,"orders.write") && <DoctorReturnButton order={{id:item.id,number:item.number,status:item.status,clientName:item.client_name,detailsHref:`/laboratorio/${item.id}`,updatedAt:item.updated_at}} />}</li>;
+          </Link>{can(role,"orders.write") && <DoctorReturnButton order={{id:item.id,number:item.number,status:item.status,clientName:item.client_name,detailsHref:`/laboratorio/${item.id}`,updatedAt:item.updated_at}} />}</li>;
         })}</ul>}
         <p className="border-t border-[var(--line)] px-4 py-2 text-xs text-[var(--muted)]">Não contam como atrasadas: o serviço do laboratório já terminou.</p>
       </section>

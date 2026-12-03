@@ -263,7 +263,7 @@ export function DoctorReturnDialog({ order, onClose }: { order: MenuOrder; onClo
           start(async () => {
             setError(null);
             try {
-              const result = await approveMedicalReview(order.id, note.trim(), order.updatedAt!);
+              const result = await approveMedicalReview(order.id, note.trim(), order.updatedAt!, drawerConfirmed);
               if (!result.ok) { setError(result.message ?? "Não foi possível registrar o retorno médico."); return; }
               toast.success(`OS ${order.number}: conferida pelo médico e na gaveta para entrega.`);
               onClose();

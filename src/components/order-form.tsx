@@ -205,7 +205,7 @@ export function OrderForm({
             onClick={() => setShowReceita((v) => !v)}
             className="flex min-h-12 w-full items-center justify-between px-4 py-3 text-sm font-semibold text-[var(--muted)] hover:bg-[var(--background)]"
           >
-            <span className="flex items-center gap-2">{/* eslint-disable-next-line @next/next/no-img-element */}<img src="/icones/receita.png" alt="" width={22} height={22} />Receita e medidas da loja</span>
+            <span className="flex items-center gap-2">{/* eslint-disable-next-line @next/next/no-img-element */}<img src="/icones/receita.png" alt="" width={22} height={22} />Receita e medidas da loja · opcional</span>
             <span className="text-xs font-normal text-[var(--muted)]">{showReceita ? "▲ Fechar" : "▼ Abrir"}</span>
           </button>
           <div className={`grid gap-3 border-t border-[var(--line)] p-4 sm:grid-cols-4 ${showReceita ? "" : "hidden"}`}>

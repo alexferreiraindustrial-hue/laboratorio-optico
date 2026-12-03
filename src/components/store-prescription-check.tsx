@@ -15,7 +15,7 @@ export function StorePrescriptionCheck({spec, supplier}: {spec: LensSpec; suppli
   return (
     <section className="mt-4 rounded-xl border border-[var(--line)] p-3 sm:p-4" aria-label="Conferência da receita">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold">Conferência da receita</h2>
+        <h2 className="text-sm font-semibold">Conferência interna da receita <span className="font-normal text-[var(--muted)]">· opcional</span></h2>
         <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${differences ? "bg-[var(--warning-soft)] text-[var(--warning)]" : "bg-[var(--surface)] text-[var(--muted)]"}`}>
           {differences ? `Diferença detectada · ${differences}` : compared ? missing ? "Conferência parcial" : "Grau e medidas conferidos" : "Aguardando dados para comparar"}
         </span>

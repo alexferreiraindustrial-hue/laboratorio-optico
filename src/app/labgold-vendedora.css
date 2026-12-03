@@ -109,3 +109,54 @@
 :root[data-theme] .lg-selection-bar { border-color: var(--accent); }
 :root[data-theme] :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { border-color: var(--control-line); border-radius: var(--radius-control); }
 }
+
+/* ---------- Atalhos com ícone (Lançar, Lentes e outros) ---------- */
+.lg-action {
+  display: inline-flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 16px 6px 8px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink);
+  font-weight: 650; font-size: 14px; line-height: 1.2; box-shadow: var(--shadow-soft); cursor: pointer;
+  transition: border-color .15s, box-shadow .15s, transform .15s; text-decoration: none;
+}
+.lg-action:hover { border-color: var(--gold-deep); box-shadow: var(--shadow-lift); transform: translateY(-1px); }
+.lg-action:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.lg-action[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.lg-action-icon { display: grid; place-items: center; width: 36px; height: 36px; flex: none; }
+.lg-action-icon img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 2px 3px rgb(60 45 15 / .3)); }
+.lg-action-coin {
+  display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; color: #4a3a17;
+  background: radial-gradient(circle at 35% 28%, #fff7df, #e3c983 60%, #c4a552);
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / .55), 0 2px 4px rgb(60 45 15 / .3);
+}
+.lg-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+
+/* As abas da seção apareciam duas vezes (no topo e embaixo): o display:flex do
+   globals.css vencia o hidden/lg:hidden do Tailwind. Mostra só uma por tamanho de tela. */
+@media (min-width: 1024px) { .lab-section-tabs.lg\:hidden { display: none; } }
+@media (max-width: 1023px) { .lab-section-tabs.hidden { display: none; } }
+
+/* ---------- Bancada "Por coluna": etapas em blocos dourados no topo (como a prévia) ---------- */
+@media screen {
+  :root[data-theme] .bc-wrap { grid-template-columns: minmax(0, 1fr); gap: 14px; border: 0; background: transparent; overflow: visible; min-height: 0; }
+  :root[data-theme] .bc-lanes {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; padding: 16px;
+    border: 0; border-radius: 26px;
+    background: linear-gradient(118deg, var(--gold-deep) 0%, var(--gold) 34%, var(--gold-shine) 62%, var(--gold) 82%, var(--gold-deep) 100%);
+  }
+  :root[data-theme] .bc-lane {
+    position: relative; flex-direction: column; justify-content: center; gap: 6px; min-height: 0; padding: 14px 8px 12px;
+    border: 1px solid rgb(255 255 255 / .45); border-radius: 20px; background: rgb(255 255 255 / .3); color: var(--on-gold); text-align: center;
+  }
+  :root[data-theme] .bc-lane:hover { background: rgb(255 255 255 / .5); }
+  :root[data-theme] .bc-lane[aria-pressed="true"] { background: var(--surface); border-color: var(--surface); box-shadow: var(--shadow-lift); color: var(--ink); }
+  :root[data-theme] .bc-lane::after { content: ""; width: 34px; height: 3px; border-radius: 999px; background: var(--lane); }
+  :root[data-theme] .bc-lane-text { align-items: center; flex: none; }
+  :root[data-theme] .bc-lane-title { font-weight: 750; font-size: 14px; }
+  :root[data-theme] .bc-lane-hint { display: none; }
+  :root[data-theme] .bc-count { position: absolute; top: 8px; right: 10px; min-width: 28px; height: 28px; border-radius: 999px; background: #fff; color: #2c2714; font-size: 13px; font-weight: 800; box-shadow: 0 2px 6px rgb(60 45 15 / .3); }
+  :root[data-theme] .bc-count[data-alert] { background: #d0342c; color: #fff; }
+  :root[data-theme] .bc-main { border-radius: 22px; background: var(--surface); box-shadow: var(--shadow-soft); overflow: hidden; }
+  :root[data-theme] .bc-head { background: var(--surface); }
+  :root[data-theme] .bc-row:hover { background: color-mix(in srgb, var(--accent-soft) 45%, transparent); }
+  :root[data-theme] .bk-col-head .lg-stage-icon { margin: -4px 0; }
+  :root[data-theme="dark"] .bc-lane { background: rgb(0 0 0 / .25); border-color: rgb(255 255 255 / .12); }
+}

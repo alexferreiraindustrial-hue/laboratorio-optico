@@ -5,12 +5,10 @@ import { OrderWorkspace } from "@/components/order-workspace";
 import { loadOrderDetail } from "@/server/order-detail";
 import { loadCatalogs } from "@/server/queries";
 import { visibleOrderNumber } from "@/lib/domain/orders";
-import { ScanLine } from "lucide-react";
-import Link from "next/link";
+import { Factory, Megaphone } from "lucide-react";
+import { IconLink } from "@/components/icon-action";
 import { LensBoard } from "@/components/lens-board";
 import { Kpi, MetricStrip } from "@/components/lean-ui";
-import { PageHeading } from "@/components/shell";
-import { Button } from "@/components/ui";
 import {waitingForFrame} from "@/lib/domain/operations";
 import { lensRisk } from "@/lib/domain/flow";
 import { can } from "@/lib/domain/permissions";
@@ -32,17 +30,12 @@ export default async function LentesPage({ searchParams }: { searchParams: Promi
   return (
     <>
     <div className="lab-reference-lenses flex flex-col gap-3">
-      <PageHeading
-        title={<>Lentes <span className="lab-reference-heading-accent">a chegar</span></>}
-        description="Acompanhe os pedidos por prioridade. Ao receber a lente, envie a OS para montagem."
-      >
-        <Button asChild variant="secondary"><Link href="/lentes/fornecedores">Pedidos por laboratório</Link></Button>
-        <Button asChild>
-          <Link href="/laboratorio/rapido?modo=lentes">
-            <ScanLine size={16} /> Bipar lentes que chegaram
-          </Link>
-        </Button>
-      </PageHeading>
+      <h1 className="sr-only">Lentes</h1>
+      <div className="lg-actions">
+        <IconLink href="/laboratorio/rapido?modo=lentes" image="lentes">Bipar lentes que chegaram</IconLink>
+        <IconLink href="/lentes/fornecedores" icon={Factory}>Puxar prazos lab</IconLink>
+        <IconLink href="/avisos" icon={Megaphone}>Avisos por vendedora</IconLink>
+      </div>
       {error ? (
         <p className="rounded-lg border border-[var(--edge-f3c9c4)] bg-[var(--danger-soft)] px-3 py-2 text-sm text-[var(--danger)]">Não foi possível carregar as previsões. Verifique se a migração do fluxo de produção foi aplicada.</p>
       ) : null}

@@ -5,7 +5,7 @@
 // Só muda a tela: lê os mesmos dados e usa as mesmas ações do servidor (changeOrderStatus e advanceStep).
 import { KANBAN_AUTO_SCROLL, KanbanViewport, type KanbanViewportHandle } from "./kanban-viewport";
 import { sellerFilterNames } from "@/lib/domain/seller-filters";
-import { stageStyle } from "./production-visuals";
+import { StageIcon, stageStyle } from "./production-visuals";
 import { LensGauge } from "./lens";
 import { ExpressCountdown } from "./order-operations";
 import { QuickOrderPhoto } from "./quick-order-photo";
@@ -373,7 +373,7 @@ function BenchLane({ lane, orders, total, collapsed, width, laneSort, simple, ex
       <header className="bk-col-head">
         <div className="bk-col-title">
           <button type="button" onClick={onToggle} aria-expanded aria-label={`Recolher coluna ${lane.title}`} className="bk-icon-btn is-small"><ChevronDown size={15} /></button>
-          <h2 className="min-w-0 flex-1 truncate">{lane.title}</h2>
+          <StageIcon status={lane.status} size={26} /><h2 className="min-w-0 flex-1 truncate">{lane.title}</h2>
           <span className="bk-count">{orders.length}{orders.length !== total ? `/${total}` : ""}</span>
           <Menu label={`Opções da coluna ${lane.title}`} icon={<MoreHorizontal size={17} />}>
             {(close) => <>
@@ -575,7 +575,7 @@ function BenchColumns({ lanes, orders, visible, lane, onLane, query, onQuery, so
           const late = orders.some((order) => order.status === item.status && ["late", "critical"].includes(benchDeadlineSignal(order, now).level));
           return (
             <button key={item.status} type="button" aria-pressed={item.status === selected.status} onClick={() => onLane(item.status)} className="bc-lane" style={stageStyle(item.status)}>
-              <span className="bc-dot" aria-hidden />
+              <StageIcon status={item.status} size={52} />
               <span className="bc-lane-text"><span className="bc-lane-title">{item.title}</span><span className="bc-lane-hint">{item.hint}</span></span>
               <span className="bc-count" data-alert={late || undefined} aria-label={`${count} OS${late ? ", com atraso" : ""}`}>{count}</span>
             </button>

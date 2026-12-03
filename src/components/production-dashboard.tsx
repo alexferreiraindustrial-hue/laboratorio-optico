@@ -2,7 +2,7 @@ import { drawerWaitingFrame } from "@/lib/domain/operations";
 import {ClientFollowupNotice} from "./client-followup-notice";
 import Link from "next/link";
 import {hasProductionOverview} from "@/lib/domain/simple-nav";
-import {ProductionOverview,ProductionSummary,ProductionGoal} from "@/components/production-overview";
+import {ProductionSummary} from "@/components/production-overview";
 import { PageHeading } from "@/components/shell";
 import { LabWorkflow, type LabShortcut } from "./lab-workflow";
 import workflowStyles from "./lab-workflow.module.css";
@@ -11,7 +11,6 @@ import { Button, Panel, PanelHeader, Select } from "@/components/ui";
 import { addDays, dayRange, monthRange, weekRange, zonedStart, zonedYmd } from "@/lib/domain/calendar";
 import { QUEUE_STATUSES, STATUS_LABEL, type AppRole, type OrderStatus } from "@/lib/domain/constants";
 import { can } from "@/lib/domain/permissions";
-import { countByKey, qualityRate } from "@/lib/domain/quality";
 import { countCompleted, dailySeries, goalPercent, projectProduction, type ProductionOrder } from "@/lib/domain/production";
 import { stockTone } from "@/lib/domain/stock";
 import { dueDeltaLabel, type Urgency } from "@/lib/domain/urgency";
@@ -159,8 +158,6 @@ export default async function ProductionDashboard({
     .map((order) => ({ order, forecast: forecastOrder({ status: order.status, dueAt: order.due_at, lensExpectedAt: order.lens_expected_at, stepsDone: stepsDone.get(order.id) ?? 0, now, waitingFrame: waitingFrame(order) }) }))
     .filter(({ order, forecast }) => forecast.risk in RISK_ORDER || openQualityOrders.has(order.id) || isToday(order))
     .sort((a, b) => (RISK_ORDER[a.forecast.risk] ?? 3) - (RISK_ORDER[b.forecast.risk] ?? 3) || (a.forecast.slackHours ?? 0) - (b.forecast.slackHours ?? 0));
-  const riskCount = radar.filter(({ forecast }) => forecast.risk === "risco").length;
-  const lateCount = radar.filter(({ forecast }) => forecast.risk === "atrasada").length;
   const attention = radar.slice(0, 10).map(({ order, forecast }) => {
     const seller = order.seller_id ? sellerById.get(order.seller_id) : undefined;
     const message = sellerUpdateMessage({
@@ -197,18 +194,6 @@ export default async function ProductionDashboard({
   const last14Start = zonedStart(addDays(todayYmd, -13));
   const bars = dailySeries(normalized, last14Start, day.end, dailyGoal).map((item) => ({ day: item.day.slice(8), produced: item.produced }));
   const barMax = Math.max(1, dailyGoal ?? 0, ...bars.map((bar) => bar.produced));
-
-  const byCategory = countByKey(
-    quality.map((item) => {
-      const category = item.quality_categories as { name?: string } | { name?: string }[] | null;
-      return (Array.isArray(category) ? category[0]?.name : category?.name) ?? "Sem categoria";
-    }),
-  );
-  const categoryMax = Math.max(1, ...byCategory.map((item) => item.count));
-  const enteredIds = normalized
-    .filter((order) => order.enteredAt && new Date(order.enteredAt) >= periodStart && new Date(order.enteredAt) < periodEnd)
-    .map((order) => order.id);
-  const rate = qualityRate(enteredIds, quality.map((item) => item.order_id));
 
   const periodHref = (key: Period) => {
     const params = new URLSearchParams();
@@ -283,96 +268,9 @@ export default async function ProductionDashboard({
         </form>
       ) : null}
 
-      {riskCount + lateCount > 0 ? (
-        <a
-          href="#radar"
-          className="flex flex-wrap items-center gap-4 rounded-xl border border-[var(--edge-f3c4be)] bg-[var(--danger-soft)] px-5 py-3.5 transition-colors hover:border-[var(--danger)]"
-        >
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--danger-solid)] text-base font-bold text-white">!</span>
-          <span className="flex flex-1 flex-col">
-            <span className="text-[15px] font-semibold text-[var(--danger)]">
-              {riskCount > 0 ? `${riskCount} OS ${riskCount > 1 ? "vão" : "vai"} atrasar se nada mudar` : ""}
-              {riskCount > 0 && lateCount > 0 ? " · " : ""}
-              {lateCount > 0 ? `${lateCount} já atrasada${lateCount > 1 ? "s" : ""}` : ""}
-            </span>
-            <span className="text-[13px] text-[var(--fg-7a2a22)]">Priorize na bancada e avise o vendedor agora, antes que o cliente cobre.</span>
-          </span>
-          <span className="text-[13px] font-semibold text-[var(--danger)]">Ver radar ↓</span>
-        </a>
-      ) : open.length > 0 ? (
-        <div className="flex items-center gap-3 rounded-xl border border-[var(--edge-cfe6d8)] bg-[var(--ok-soft)] px-5 py-3 text-[13px] font-medium text-[var(--ok)]">
-          <span className="grid h-6 w-6 place-items-center rounded-full bg-[var(--bg-2e7d5b)] text-xs text-white">✓</span>
-          Nenhuma OS em risco de atraso. Todas as previsões cabem no prazo.
-        </div>
-      ) : null}
+      {/* Etapas com os ícones: primeiro o que está na fila */}
+      <ProductionSummary stages={pipeline} total={open.length}/>
 
-
-      <Panel className="overflow-hidden">
-        <PanelHeader title="Produção">Conta a data de conclusão da montagem</PanelHeader>
-        <div className="grid grid-cols-1 gap-px bg-[var(--bg-e2ddd5)] sm:grid-cols-2 xl:grid-cols-4">
-          <Stat label="Concluídas hoje" value={doneToday} suffix={dailyGoal ? `/ meta ${dailyGoal}` : undefined}>
-            <ProductionGoal done={doneToday} goal={dailyGoal}/>
-            {todayPct != null ? (
-              <>
-                <div className="h-1.5 overflow-hidden rounded-[3px] bg-[var(--surface-secondary)]">
-                  <div className="h-full bg-[var(--accent)]" style={{ width: `${Math.min(100, todayPct * 100)}%` }} />
-                </div>
-                <span className="text-xs text-[var(--muted)]">{formatPercent(todayPct)} da meta diária</span>
-              </>
-            ) : (
-              <GoalHint />
-            )}
-          </Stat>
-          <Stat label="Na semana" value={doneWeek} suffix={weeklyGoal ? `/ meta ${weeklyGoal}` : undefined}>
-            {weeklyGoal ? <span className="text-xs text-[var(--muted)]">{formatPercent(goalPercent(doneWeek, weeklyGoal))} da meta semanal</span> : <GoalHint scope="semanal" />}
-          </Stat>
-          <Stat label="No mês" value={doneMonth} suffix={monthlyGoal ? `/ meta ${monthlyGoal}` : undefined}>
-            {monthlyGoal ? <span className="text-xs text-[var(--muted)]">{formatPercent(goalPercent(doneMonth, monthlyGoal))} da meta mensal</span> : <GoalHint scope="mensal" />}
-          </Stat>
-          <Stat
-            label="Projeção do período"
-            value={projection.projected == null ? "—" : formatNumber(projection.projected, 1)}
-            suffix={projection.projected == null ? undefined : "montagens"}
-          >
-            <span className="text-pretty text-xs text-[var(--muted)]">
-              {projection.dailyAverage == null
-                ? projection.note
-                : `Média diária ${formatNumber(projection.dailyAverage, 1)} · ${projection.remainingWorkingDays} dias de funcionamento restantes. Estimativa, não garantia.`}
-            </span>
-          </Stat>
-        </div>
-        <div className="border-t border-[var(--line)] px-5 pb-4 pt-[18px]">
-          <div className="mb-2 flex justify-between text-xs text-[var(--muted)]">
-            <span>Montagens concluídas por dia · últimos 14 dias</span>
-            {dailyGoal ? (
-              <span className="flex items-center gap-1.5">
-                <span className="w-3.5 border-t border-dashed border-[var(--focus)]" />
-                Meta diária {dailyGoal}
-              </span>
-            ) : null}
-          </div>
-          <div className="relative grid h-[120px] grid-cols-[repeat(14,minmax(0,1fr))] items-end gap-2 border-b border-[var(--line)]">
-            {dailyGoal ? (
-              <div className="absolute inset-x-0 border-t border-dashed border-[var(--focus)] opacity-60" style={{ bottom: `${(dailyGoal / barMax) * 100}%` }} />
-            ) : null}
-            {bars.map((bar, index) => (
-              <div
-                key={bar.day + index}
-                title={`${bar.produced} montagem(ns)`}
-                className="lg-production-bar min-h-[2px] rounded-t-[3px]"
-                style={{ height: `${(bar.produced / barMax) * 100}%`, background: "var(--accent)" }}
-              />
-            ))}
-          </div>
-          <div className="mt-1.5 grid grid-cols-[repeat(14,minmax(0,1fr))] gap-2">
-            {bars.map((bar, index) => (
-              <span key={bar.day + index} className="text-center font-mono text-[10px] text-[var(--muted)]">{bar.day}</span>
-            ))}
-          </div>
-        </div>
-      </Panel>
-
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,420px),1fr))] items-start gap-5">
         <Panel className="overflow-hidden">
           <div id="radar" className="scroll-mt-20" />
           <PanelHeader title="Radar de prazos">
@@ -411,48 +309,73 @@ export default async function ProductionDashboard({
           ) : null}
         </Panel>
 
-        <Panel className="overflow-hidden">
-          <PanelHeader title="Qualidade no período">
-            <Link href="/relatorios" className="font-medium text-[var(--link)] hover:underline">Relatório</Link>
-          </PanelHeader>
-          <div className="grid grid-cols-2 gap-px border-b border-[var(--line)] bg-[var(--bg-e2ddd5)]">
-            <div className="flex flex-col gap-1.5 bg-[var(--surface)] px-5 py-4">
-              <span className="text-[13px] font-medium text-[var(--muted)]">OS com ocorrência</span>
-              <span className="tabular text-[28px] font-semibold leading-none tracking-[-0.03em]">
-                {rate.percent == null ? "—" : formatPercent(rate.percent)}
-              </span>
-              <span className="text-xs text-[var(--muted)]">{rate.affected} de {rate.orders} OS</span>
-            </div>
-            <div className="flex flex-col gap-1.5 bg-[var(--surface)] px-5 py-4">
-              <span className="text-[13px] font-medium text-[var(--muted)]">Ocorrências abertas</span>
-              <span className={`tabular text-[28px] font-semibold leading-none tracking-[-0.03em] ${openQuality.length ? "text-[var(--danger)]" : ""}`}>
-                {openQuality.length}
-              </span>
-              <span className="text-xs text-[var(--muted)]">Bloqueia “Pronto”</span>
-            </div>
-          </div>
-          <div className="flex flex-col gap-2.5 px-5 pb-[18px] pt-3.5">
-            <span className="text-xs font-semibold text-[var(--muted)]">Por categoria</span>
-            {byCategory.length === 0 ? (
-              <span className="text-[13px] text-[var(--muted)]">Nenhuma ocorrência no período.</span>
-            ) : (
-              byCategory.slice(0, 6).map((item) => (
-                <div key={item.key} className="grid grid-cols-[minmax(0,1fr)_120px_24px] items-center gap-3 text-[13px]">
-                  <span className="truncate">{item.key}</span>
-                  <div className="h-1.5 rounded-[3px] bg-[var(--surface-secondary)]">
-                    <div className="h-full rounded-[3px] bg-[var(--danger-solid)]" style={{ width: `${(item.count / categoryMax) * 100}%` }} />
-                  </div>
-                  <span className="text-right font-mono">{item.count}</span>
+      <Panel className="overflow-hidden">
+        <PanelHeader title="Produção">Montagens concluídas</PanelHeader>
+        <div className="grid grid-cols-1 gap-px bg-[var(--bg-e2ddd5)] sm:grid-cols-2 xl:grid-cols-4">
+          <Stat label="Concluídas hoje" value={doneToday} suffix={dailyGoal ? `/ meta ${dailyGoal}` : undefined}>
+            {todayPct != null ? (
+              <>
+                <div className="h-1.5 overflow-hidden rounded-[3px] bg-[var(--surface-secondary)]">
+                  <div className="h-full bg-[var(--accent)]" style={{ width: `${Math.min(100, todayPct * 100)}%` }} />
                 </div>
-              ))
+                <span className="text-xs text-[var(--muted)]">{formatPercent(todayPct)} da meta diária</span>
+              </>
+            ) : (
+              <GoalHint />
             )}
+          </Stat>
+          <Stat label="Na semana" value={doneWeek} suffix={weeklyGoal ? `/ meta ${weeklyGoal}` : undefined}>
+            {weeklyGoal ? <span className="text-xs text-[var(--muted)]">{formatPercent(goalPercent(doneWeek, weeklyGoal))} da meta semanal</span> : <GoalHint scope="semanal" />}
+          </Stat>
+          <Stat label="No mês" value={doneMonth} suffix={monthlyGoal ? `/ meta ${monthlyGoal}` : undefined}>
+            {monthlyGoal ? <span className="text-xs text-[var(--muted)]">{formatPercent(goalPercent(doneMonth, monthlyGoal))} da meta mensal</span> : <GoalHint scope="mensal" />}
+          </Stat>
+          <Stat
+            label="Projeção do período"
+            value={projection.projected == null ? "—" : formatNumber(projection.projected, 1)}
+            suffix={projection.projected == null ? undefined : "montagens"}
+          >
+            <span className="text-pretty text-xs text-[var(--muted)]">
+              {projection.dailyAverage == null
+                ? projection.note
+                : `Média diária ${formatNumber(projection.dailyAverage, 1)} · ${projection.remainingWorkingDays} dias de funcionamento restantes. Estimativa, não garantia.`}
+            </span>
+          </Stat>
+        </div>
+        <details className="border-t border-[var(--line)] px-5 pb-3 pt-2.5">
+          <summary className="cursor-pointer text-xs font-semibold text-[var(--link)]">Ver gráfico dos últimos 14 dias</summary>
+          <div className="pt-3">
+          <div className="mb-2 flex justify-between text-xs text-[var(--muted)]">
+            <span>Montagens concluídas por dia · últimos 14 dias</span>
+            {dailyGoal ? (
+              <span className="flex items-center gap-1.5">
+                <span className="w-3.5 border-t border-dashed border-[var(--focus)]" />
+                Meta diária {dailyGoal}
+              </span>
+            ) : null}
           </div>
-        </Panel>
-      </div>
+          <div className="relative grid h-[120px] grid-cols-[repeat(14,minmax(0,1fr))] items-end gap-2 border-b border-[var(--line)]">
+            {dailyGoal ? (
+              <div className="absolute inset-x-0 border-t border-dashed border-[var(--focus)] opacity-60" style={{ bottom: `${(dailyGoal / barMax) * 100}%` }} />
+            ) : null}
+            {bars.map((bar, index) => (
+              <div
+                key={bar.day + index}
+                title={`${bar.produced} montagem(ns)`}
+                className="lg-production-bar min-h-[2px] rounded-t-[3px]"
+                style={{ height: `${(bar.produced / barMax) * 100}%`, background: "var(--accent)" }}
+              />
+            ))}
+          </div>
+          <div className="mt-1.5 grid grid-cols-[repeat(14,minmax(0,1fr))] gap-2">
+            {bars.map((bar, index) => (
+              <span key={bar.day + index} className="text-center font-mono text-[10px] text-[var(--muted)]">{bar.day}</span>
+            ))}
+          </div>
+          </div>
+        </details>
+      </Panel>
 
-      {/* Fila por etapa e atalhos (mesmos dados, abaixo dos indicadores principais) */}
-      <ProductionSummary stages={pipeline} total={open.length}/>
-      <ProductionOverview canLaunch={can(role,"orders.write")} orders={open.map(order=>({id:order.id,number:visibleOrderNumber(order),clientName:order.client_name,status:order.status,dueAt:order.due_at,sellerName:order.seller_name,stepsDone:stepsDone.get(order.id)??0}))}/>
     </div>
   );
 }
@@ -469,10 +392,10 @@ function Stat({
   children?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-2 bg-[var(--surface)] px-5 py-[18px]">
+    <div className="flex flex-col gap-1 bg-[var(--surface)] px-4 py-3">
       <span className="text-[13px] font-medium text-[var(--muted)]">{label}</span>
       <div className="flex items-baseline gap-1.5">
-        <span className="tabular text-[34px] font-semibold leading-none tracking-[-0.03em]">{value}</span>
+        <span className="tabular text-[24px] font-bold leading-none tracking-[-0.02em]">{value}</span>
         {suffix ? <span className="text-sm text-[var(--muted)]">{suffix}</span> : null}
       </div>
       {children}

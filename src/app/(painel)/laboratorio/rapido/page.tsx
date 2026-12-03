@@ -1,9 +1,8 @@
 import {ReadyEntry} from "@/components/ready-entry";
 import {can} from "@/lib/domain/permissions";
-import Link from "next/link";
 import { QuickLaunch } from "@/components/quick-launch";
-import { PageHeading } from "@/components/shell";
-import { Button } from "@/components/ui";
+import { IconLink } from "@/components/icon-action";
+import { Tags } from "lucide-react";
 import { loadCatalogs } from "@/server/queries";
 import { requireProfile } from "@/server/session";
 
@@ -13,22 +12,14 @@ export default async function LancamentoRapidoPage({ searchParams }: { searchPar
   const initialMode = modo === "saida" || modo === "lentes" ? modo : "entrada";
   return (
     <div className="flex flex-col gap-1">
-      <PageHeading
-        title="Lançar serviço"
-        description="Registre uma OS ou uma manutenção rápida. Escolha o serviço, informe o prazo e salve."
-      >
-        <Button variant="secondary" asChild>
-          <Link href="/laboratorio/etiquetas?periodo=hoje">Etiquetas dos lançamentos de hoje</Link>
-        </Button>
-        <Button variant="secondary" asChild>
-          <Link href="/laboratorio/nova">Cadastro completo</Link>
-        </Button>
-        {can(role, "orders.write") && (
-          <Button variant="secondary" asChild>
-            <Link href="/assistencia?nova=1">Lançar assistência</Link>
-          </Button>
-        )}
-      </PageHeading>
+      <h1 className="sr-only">Lançar OS</h1>
+        <div className="lg-actions mb-2">
+          <IconLink href="/laboratorio/etiquetas?periodo=hoje" icon={Tags}>Etiquetas de hoje</IconLink>
+          <IconLink href="/laboratorio/nova" image="receita">Cadastro completo</IconLink>
+          {can(role, "orders.write") && (
+            <IconLink href="/assistencia?nova=1" image="montagem">Lançar assistência</IconLink>
+          )}
+        </div>
       {can(role,"orders.write")&&<ReadyEntry sellers={catalogs.sellers}/>}
       <QuickLaunch
         role={role}

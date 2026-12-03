@@ -1,6 +1,7 @@
 "use client";
 
-import { ArrowRight, Check, PackageCheck, PackageOpen, ScanLine, X, Zap } from "lucide-react";
+import { ArrowRight, Check, ClipboardPen, PackageCheck, PackageOpen, ScanBarcode, ScanLine, X, Zap } from "lucide-react";
+import { IconButton } from "./icon-action";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { STATUS_LABEL, type AppRole, type OrderStatus } from "@/lib/domain/constants";
 import { visibleOrderNumber } from "@/lib/domain/orders";
@@ -101,7 +102,7 @@ export function QuickLaunch({
             : "Seu perfil não tem permissão para esta operação."}
         </Panel>
       ) : mode === "entrada" ? (
-        <div className="grid gap-3"><div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]"><span>{batch?"Lançamento em lote · atalhos e leitor de código":"Um serviço por vez · preencha e salve"}</span><button type="button" aria-pressed={batch} onClick={()=>setBatch(value=>!value)} className="min-h-11 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 font-semibold text-[var(--link)]">{batch?"Voltar ao lançamento simples":"Lançar várias OS / leitor"}</button></div><div hidden={batch} inert={batch}><GuidedEntry laboratories={laboratories} sellers={sellers} stores={stores} sellerLinks={sellerLinks}/></div><div hidden={!batch} inert={!batch}><EntryLaunch laboratories={laboratories} sellers={sellers} stores={stores} sellerLinks={sellerLinks}/></div></div>
+        <div className="grid gap-3"><div className="flex flex-wrap items-center justify-end gap-2"><IconButton aria-pressed={batch} onClick={()=>setBatch(value=>!value)} icon={batch?ClipboardPen:ScanBarcode}>{batch?"Voltar ao lançamento simples":"Lançar várias OS / leitor"}</IconButton></div><div hidden={batch} inert={batch}><GuidedEntry laboratories={laboratories} sellers={sellers} stores={stores} sellerLinks={sellerLinks}/></div><div hidden={!batch} inert={!batch}><EntryLaunch laboratories={laboratories} sellers={sellers} stores={stores} sellerLinks={sellerLinks}/></div></div>
       ) : (
         <MoveMode key={mode} mode={mode} />
       )}

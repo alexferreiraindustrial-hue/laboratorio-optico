@@ -162,7 +162,7 @@ export function OrderWorkspace({
         </Panel>
 
         <ForecastPanel order={order} steps={steps} seller={seller} messages={messages} role={role} />
-        {supplierOrder&&<SupplierOrderPanel key={`${order.id}-${order.lens_supplier_ref??""}-${visibleOrderNumber(order)}`} orderId={order.id} orderNumber={visibleOrderNumber(order)} supplierRef={order.lens_supplier_ref??null} laboratory={{id:order.laboratory_id,code:order.laboratory_code,name:order.laboratory_name}} data={supplierOrder} editable={can(role,"orders.write")}/>}
+        {supplierOrder&&<SupplierOrderPanel key={`${order.id}-${order.lens_supplier_ref??""}-${visibleOrderNumber(order)}`} orderId={order.id} orderNumber={visibleOrderNumber(order)} supplierRef={order.lens_supplier_ref??null} laboratory={{id:order.laboratory_id,code:order.laboratory_code,name:order.laboratory_name}} data={supplierOrder} canConsult={order.status==="aguardando_lentes"&&!order.lens_arrived_at&&!order.audit_off_at} editable={can(role,"orders.write")}/>}
 
         <div id="fotos" className="scroll-mt-24"><AttachmentBox
           title="Fotos do serviço"

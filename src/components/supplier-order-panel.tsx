@@ -3,29 +3,34 @@
 import {useState,useTransition} from "react";
 import {useRouter} from "next/navigation";
 import {FileCheck2,FileUp,FlaskConical} from "lucide-react";
-import {normalizeSupplierReport,supplierRouting,supplierReference,type SupplierOrderData,type SupplierSnapshot} from "@/lib/domain/supplier-orders";
+import {normalizeSupplierReport,sameSupplierOrder,supplierRouting,supplierReference,type SupplierOrderData,type SupplierSnapshot} from "@/lib/domain/supplier-orders";
 import {importSupplierReport} from "@/server/supplier-actions";
 import {Button,Feedback,Field,Input,Panel} from "./ui";
 import {SupplierSingleSync} from "./supplier-single-sync";
 
 const show=(value?:string|null)=>value||"Não informado";
-export function SupplierOrderPanel({orderId,orderNumber,supplierRef,laboratory,data,editable}:{orderId:string;orderNumber:string;supplierRef:string|null;laboratory:{id?:string|null;code?:string|null;name?:string|null};data:SupplierOrderData;editable:boolean}){
+export function SupplierOrderPanel({orderId,orderNumber,supplierRef,laboratory,data,editable,canConsult}:{orderId:string;orderNumber:string;supplierRef:string|null;laboratory:{id?:string|null;code?:string|null;name?:string|null};data:SupplierOrderData;editable:boolean;canConsult:boolean}){
   const router=useRouter();const[pending,start]=useTransition();const[error,setError]=useState<string|null>(null);const[message,setMessage]=useState<string|null>(null);
   const reference=supplierReference({number:orderNumber,lens_supplier_ref:supplierRef}); const [json,setJson]=useState("");const[queryRef,setQueryRef]=useState(reference.queryRef??"");const[account,setAccount]=useState("");const[confirmed,setConfirmed]=useState(false);const[preview,setPreview]=useState<SupplierSnapshot|null>(null);
   const routing=supplierRouting(laboratory);const essilor=routing==="essilor"||routing==="essilor_provisorio";const zeiss=routing==="zeiss";const eligible=essilor||zeiss;
   const latest=data.snapshots[0];
+  const related=latest?data.snapshots.filter(item=>sameSupplierOrder(latest.data,item.data)):[];
+  const identified=related.find(item=>item.data.supplier_id?.trim());
+  const technical=related.find(({data:s})=>s.products.length||s.prescription.OD?.lens_description||s.prescription.OE?.lens_description
+    ||s.prescription.OD?.fields.some(field=>field.value?.trim())||s.prescription.OE?.fields.some(field=>field.value?.trim()));
+  const history=related.find(item=>item.data.history.length);
   function review(){setError(null);setMessage(null);setPreview(null);try{const snapshot=normalizeSupplierReport(JSON.parse(json),{queryRef,account,orderId});if((snapshot.provider==="zeiss")!==zeiss)throw new Error("O arquivo pertence a outro laboratório.");setPreview(snapshot);}catch(cause){setError(cause instanceof SyntaxError?"Escolha um arquivo JSON técnico válido.":cause instanceof Error?cause.message:"Não foi possível conferir o arquivo.");}}
   return <Panel className="p-4 sm:p-5" aria-label="Pedido no laboratório fornecedor">
     <header className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-2"><FlaskConical size={18} className="text-[var(--link)]"/><h2 className="font-semibold">Laboratório fornecedor</h2></div><span className="text-xs text-[var(--muted)]">Fabricação externa · separada da montagem</span></header>
     {!data.available?<p className="mt-3 text-sm text-[var(--muted)]">{data.error}</p>:latest?<>
-      <SnapshotSummary snapshot={latest.data}/>
+      <SnapshotSummary snapshot={{...latest.data,supplier_id:identified?.data.supplier_id??null}}/>
       <p className="mt-3 text-xs text-[var(--muted)]">Consulta em {new Date(latest.collected_at).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})} · {latest.data.account}. Datas do pedido preservadas como exibidas no fornecedor.</p>
-      <details className="mt-4 border-t border-[var(--line)] pt-2"><summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">Receita completa e produtos pedidos</summary><Prescription snapshot={latest.data}/></details>
-      <details className="border-t border-[var(--line)] pt-2"><summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">Histórico no fornecedor · {latest.data.history.length} movimentações</summary><ol className="max-h-80 space-y-4 overflow-y-auto py-3">{latest.data.history.map((event,index)=><li key={index} className="border-l-2 border-[var(--line)] pl-4 text-sm"><p className="font-medium">{show(event.description)}</p><p className="mt-1 text-xs text-[var(--muted)]">{show(event.date_raw)} {event.time_raw} · Local {show(event.local)}</p>{event.observation&&<p className="mt-1 text-xs">{event.observation}</p>}</li>)}</ol>{!latest.data.history.length&&<p className="py-3 text-sm text-[var(--muted)]">Histórico não disponível nesta consulta.</p>}</details>
+      {technical&&<details open className="mt-4 border-t border-[var(--line)] pt-2"><summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">Receita completa e produtos pedidos</summary>{technical!==latest&&<SnapshotDate date={technical.collected_at}/>}<Prescription snapshot={technical.data}/></details>}
+      <details className="border-t border-[var(--line)] pt-2"><summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">Histórico no fornecedor · {history?.data.history.length??0} movimentações</summary>{history&&history!==latest&&<SnapshotDate date={history.collected_at}/>}<ol className="max-h-80 space-y-4 overflow-y-auto py-3">{history?.data.history.map((event,index)=><li key={index} className="border-l-2 border-[var(--line)] pl-4 text-sm"><p className="font-medium">{show(event.description)}</p><p className="mt-1 text-xs text-[var(--muted)]">{show(event.date_raw)} {event.time_raw} · Local {show(event.local)}</p>{event.observation&&<p className="mt-1 text-xs">{event.observation}</p>}</li>)}</ol>{!history&&<p className="py-3 text-sm text-[var(--muted)]">Histórico não disponível nesta consulta.</p>}</details>
       {data.snapshots.length>1&&<details className="border-t border-[var(--line)] pt-2"><summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">Consultas anteriores · até 10 mais recentes</summary><p className="text-xs text-[var(--muted)]">Cada consulta preserva o que estava disponível naquele momento. Campos ausentes na consulta atual não apagam as consultas anteriores.</p>{data.snapshots.slice(1).map(item=><details key={item.id} className="mt-3"><summary className="min-h-11 cursor-pointer py-2 text-sm">{new Date(item.collected_at).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})}</summary><SnapshotSummary snapshot={item.data}/><Prescription snapshot={item.data}/></details>)}</details>}
     </>:<p className="mt-3 text-sm text-[var(--muted)]">Nenhuma consulta recebida. ID, lente, dioptria, datas, nota e movimentações aparecerão aqui quando disponíveis.</p>}
     {routing==="essilor_provisorio"&&<p className="mt-3 text-xs text-[var(--muted)]">Sem laboratório definido: consulta provisória na Essilor. O cadastro original será mantido.</p>}
-    {editable&&eligible&&reference.hasOrderNumber&&data.sync&&<SupplierSingleSync key={data.sync.agentId??"unpaired"} orderId={orderId} initial={data.sync} provider={zeiss?"zeiss":"essilor-grown"}/>}
+    {editable&&canConsult&&eligible&&reference.hasOrderNumber&&data.sync&&<SupplierSingleSync key={data.sync.agentId??"unpaired"} orderId={orderId} initial={data.sync} provider={zeiss?"zeiss":"essilor-grown"}/>}
     {editable&&eligible&&reference.hasOrderNumber&&data.available&&<details className="mt-4 border-t border-[var(--line)] pt-2"><summary className="flex min-h-11 cursor-pointer items-center gap-2 py-2 text-sm font-semibold text-[var(--link)]"><FileUp size={16}/>{zeiss?"Receber consulta ZEISS desta OS":"Receber consulta Essilor"}</summary>
       <p className="my-3 text-xs leading-relaxed text-[var(--muted)]">Use o JSON técnico do coletor local. Confira a ordem de compra e a conta da loja antes de vincular. A consulta não substitui a receita da OS nem confirma o recebimento das lentes.</p>
       <div className="grid gap-3 sm:grid-cols-2"><Field label="Ordem de compra no fornecedor"><Input value={queryRef} maxLength={80} readOnly={Boolean(supplierRef?.trim())} onChange={event=>{setQueryRef(event.target.value);setPreview(null);setConfirmed(false);}}/></Field><Field label={zeiss?"Conta/loja no portal ZEISS":"Conta/loja no portal Essilor"}><Input value={account} maxLength={2000} placeholder="Ex.: Goldfinger Cruzeiro" onChange={event=>{setAccount(event.target.value);setPreview(null);setConfirmed(false);}}/></Field></div>
@@ -36,6 +41,9 @@ export function SupplierOrderPanel({orderId,orderNumber,supplierRef,laboratory,d
     </details>}
     {!reference.hasOrderNumber&&<p className="mt-3 text-xs text-[var(--muted)]">Serviço sem OS da empresa: não é pesquisado no fornecedor.</p>}{!eligible&&editable&&<p className="mt-3 text-xs text-[var(--muted)]">Laboratório preservado. A integração deste fornecedor será habilitada separadamente.</p>}
   </Panel>;
+}
+function SnapshotDate({date}:{date:string}){
+  return <p className="text-xs text-[var(--muted)]">Dados da consulta de {new Date(date).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})}.</p>;
 }
 function SnapshotSummary({snapshot:s}:{snapshot:SupplierSnapshot}){
   const values=[[s.provider==="zeiss"?"ID do pedido ZEISS":"ID no laboratório",s.supplier_id],["Referência da consulta",s.query_ref],["Data do pedido",s.ordered_at_raw],["Última etapa registrada",s.last_stage],["Previsão do fornecedor",s.expected_delivery_raw],["Expedição",s.dispatched_at_raw],["Nota fiscal · número",s.invoice_number],["Data de faturamento",s.invoiced_at_raw],["Romaneio",s.shipment_number]];

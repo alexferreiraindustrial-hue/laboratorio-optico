@@ -114,6 +114,12 @@ export function normalizeSupplierReport(input:unknown, expected:{queryRef:string
 }
 
 export type SupplierSnapshotRecord={id:string;order_id:string;collected_at:string;received_at:string;data:SupplierSnapshot};
+export function sameSupplierOrder(a:SupplierSnapshot,b:SupplierSnapshot){
+  return a.provider===b.provider && a.query_ref===b.query_ref
+    && normalizeSupplierText(a.account)===normalizeSupplierText(b.account)
+    && (!a.supplier_id || !b.supplier_id || a.supplier_id===b.supplier_id);
+}
+
 export type SupplierOrderSync={agentId:string|null;paused:boolean;job:{id:string;status:string}|null};
 export type SupplierOrderData={available:boolean;error?:string;snapshots:SupplierSnapshotRecord[];sync?:SupplierOrderSync};
 

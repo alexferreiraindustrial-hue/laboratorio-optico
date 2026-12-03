@@ -160,3 +160,26 @@
   :root[data-theme] .bk-col-head .lg-stage-icon { margin: -4px 0; }
   :root[data-theme="dark"] .bc-lane { background: rgb(0 0 0 / .25); border-color: rgb(255 255 255 / .12); }
 }
+
+/* ---------- Grau das lentes (vindo do laboratório) ---------- */
+.lg-rx { margin-top: 14px; padding: 14px 16px; border-radius: 18px; background: var(--surface); box-shadow: 0 0 0 1px var(--line), var(--shadow-soft); }
+.lg-rx-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.lg-rx-head img { flex: none; object-fit: contain; filter: drop-shadow(0 2px 3px rgb(60 45 15 / .3)); }
+.lg-rx-tag { padding: 4px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-strong); font-size: 11.5px; font-weight: 700; }
+.lg-rx-tag[data-manual] { background: var(--warning-soft); color: var(--warning); }
+.lg-rx-table { margin-top: 12px; overflow-x: auto; }
+.lg-rx-row { display: grid; grid-template-columns: 44px repeat(var(--rx-cols, 6), minmax(64px, 1fr)); align-items: center; min-width: 440px; border-bottom: 1px solid var(--line); }
+.lg-rx-row:last-child { border-bottom: 0; }
+.lg-rx-row > span { padding: 9px 8px; font-family: var(--font-ui-mono, ui-monospace, monospace); font-size: 15px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
+.lg-rx-th > span { padding-block: 4px 6px; font-family: inherit; font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.lg-rx-eye { display: grid; place-items: center; width: 34px; height: 28px; padding: 0 !important; border-radius: 999px; background: var(--accent-soft); color: var(--accent-strong); font-family: inherit !important; font-size: 12.5px !important; font-weight: 800 !important; }
+.lg-rx-lens { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); font-size: 13px; color: var(--muted); }
+
+/* ---------- Blocos que ficam recolhidos na OS ---------- */
+.lg-more { margin-top: 14px; border-radius: 14px; background: var(--surface-secondary); padding: 0 14px; }
+.lg-more > summary { display: flex; align-items: center; min-height: 46px; cursor: pointer; font-size: 13.5px; font-weight: 650; color: var(--ink); list-style: none; }
+.lg-more > summary::-webkit-details-marker { display: none; }
+.lg-more > summary::before { content: "▸"; margin-right: 8px; color: var(--muted); transition: transform .15s; }
+.lg-more[open] > summary::before { transform: rotate(90deg); }
+.lg-more[open] { padding-bottom: 14px; }
+.lg-os-buttons > * { border-radius: 999px; }

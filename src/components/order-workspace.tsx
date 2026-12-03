@@ -4,6 +4,7 @@ import {ClientContact,type ClientContactInfo} from "./client-contact";
 import {OffBanner} from "./off-banner";
 import { FollowupBanner } from "./acompanhamento";
 import {SupplierOrderPanel} from "./supplier-order-panel";
+import { LabPrescription } from "./lab-prescription";
 import type {SupplierOrderData} from "@/lib/domain/supplier-orders";
 
 import type {ClientDelivery} from "@/lib/domain/client-followup";
@@ -113,6 +114,7 @@ export function OrderWorkspace({
           <div className="mt-3"><StageArrows waitingDoctor={awaitingDoctor({status:order.status,medicalRequired:order.medical_review_required,medicalApproved:order.medical_review_approved_at})} status={order.status} role={role} orderId={order.id} number={osNumber} /></div>
           {can(role,"orders.write")&&awaitingDoctor({status:order.status,medicalRequired:order.medical_review_required,medicalApproved:order.medical_review_approved_at})?<div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl bg-[var(--warning-soft)] px-3 py-2.5"><p className="min-w-0 flex-1 text-sm text-[var(--warning)]"><b>Aguardando retorno do médico.</b> Quando voltar liberado, confirme aqui.</p><DoctorReturnButton order={{id:order.id,number:osNumber,status:order.status,clientName:order.client_name,detailsHref:"#",medicalRequired:order.medical_review_required,medicalApproved:order.medical_review_approved_at,updatedAt:order.updated_at}}/></div>:null}
           <OrderCodeCard id={order.id} number={osNumber} dueAt={order.due_at} labAt={order.lens_expected_at} />
+          <LabPrescription supplier={supplierOrder} spec={spec} laboratory={order.laboratory_name} />
           <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
             <div><dt className="text-[var(--muted)]">Loja</dt><dd>{order.store_name || "—"}</dd></div>
             <div><dt className="text-[var(--muted)]">Laboratório</dt><dd>{order.laboratory_name}</dd></div>
@@ -130,21 +132,21 @@ export function OrderWorkspace({
           <MedicalReview key={`medical-${order.updated_at}`} id={order.id} order={order} status={order.status} editable={can(role,"orders.write")}/>
           {order.audit_off_at&&<OffBanner id={order.id} offAt={order.audit_off_at} editable={can(role,"orders.status")}/>}
           {order.status!=="cancelado"&&<FollowupBanner orderId={order.id} number={osNumber} clientName={order.client_name} state={{reason:order.followup_reason??null,note:order.followup_note??null,since:order.followup_since??null}} editable={["admin","gestor","montador","estoquista"].includes(role)}/>}
-          {clientContact&&order.status!=="cancelado"&&<ClientContact key={`contact-${order.updated_at}`} clientName={order.client_name} id={order.id} status={order.status} contact={clientContact} editable={can(role,"orders.write")}/>}
           <ExpressCountdown operations={order} nowIso={nowIso}/>
+          <details className="lg-more">
+            <summary>WhatsApp do cliente, armação, tempo de montagem e laboratório</summary>
+            <div className="grid gap-3 pt-2">
+          {clientContact&&order.status!=="cancelado"&&<ClientContact key={`contact-${order.updated_at}`} clientName={order.client_name} id={order.id} status={order.status} contact={clientContact} editable={can(role,"orders.write")}/>}
           {can(role,"orders.write")&&!["pronto","entregue","cancelado"].includes(order.status)&&<div className="mt-3"><OrderOperationsEditor key={order.updated_at} id={order.id} operations={order} status={order.status}/></div>}
-          {order.status === "aguardando_lentes" ? (
-            <p className="mt-3 rounded-md bg-[var(--accent-soft)] px-3 py-2 text-sm text-[var(--warning)]">
-              Esta OS aguarda lentes. A montagem não está em execução.
-            </p>
-          ) : null}
+              {can(role,"orders.write") && <OrderLaboratory orderId={order.id}/>}
+            </div>
+          </details>
           {order.notes ? <p className="mt-3 text-sm">{order.notes}</p> : null}
-          <div className="mt-4 flex flex-wrap gap-2">
+          <div className="lg-os-buttons mt-4 flex flex-wrap gap-2">
             {mode === "laboratorio" ? (
               <Button variant="secondary" asChild><Link href={`/laboratorio/${order.id}/editar`}>Editar dados</Link></Button>
             ) : null}
-            <Button variant="secondary" asChild><Link href={`/laboratorio/etiquetas?ids=${order.id}`}>Imprimir etiqueta</Link></Button>
-            <PrintButton label="Imprimir relatório da OS" />
+            <PrintButton label="Imprimir relatório" />
             <Button variant="secondary" asChild><Link href={mode === "montagem" ? `/laboratorio/${order.id}` : `/montagem/${order.id}`}>
               {mode === "montagem" ? "Ver no laboratório" : "Abrir na montagem"}
             </Link></Button>
@@ -159,7 +161,6 @@ export function OrderWorkspace({
           </div>
         </Panel>
 
-        {can(role,"orders.write") && <Panel className="p-4"><OrderLaboratory orderId={order.id}/></Panel>}
         <ForecastPanel order={order} steps={steps} seller={seller} messages={messages} role={role} />
         {supplierOrder&&<SupplierOrderPanel key={`${order.id}-${order.lens_supplier_ref??""}-${visibleOrderNumber(order)}`} orderId={order.id} orderNumber={visibleOrderNumber(order)} supplierRef={order.lens_supplier_ref??null} laboratory={{id:order.laboratory_id,code:order.laboratory_code,name:order.laboratory_name}} data={supplierOrder} editable={can(role,"orders.write")}/>}
 
@@ -172,17 +173,6 @@ export function OrderWorkspace({
           attachments={attachments.filter((item) => item.entity_type === "order")}
         /></div>
 
-        <Panel className="p-4">
-          <h2 className="font-medium">Lentes e armação informadas na OS</h2>
-          <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
-            <div>OD {spec.od_sphere || "—"} {spec.od_cylinder || ""} eixo {spec.od_axis || "—"}</div>
-            <div>OE {spec.oe_sphere || "—"} {spec.oe_cylinder || ""} eixo {spec.oe_axis || "—"}</div>
-            <div>Adição {spec.addition || "—"}</div>
-            <div>Armação {spec.frame || "—"}</div>
-          </dl>
-          {spec.lens_notes ? <p className="mt-2 text-sm text-[var(--muted)]">{spec.lens_notes}</p> : null}
-          <p className="mt-2 text-xs text-[var(--muted)]">Estes dados não dão baixa no estoque. O consumo é uma operação separada.</p>
-        </Panel>
 
         <Panel className="p-4">
 <details><summary className="min-h-11 cursor-pointer text-sm font-semibold">Etapas técnicas · acompanhamento opcional</summary>          <h2 className="font-medium">Etapas técnicas · consulta e registro opcional</h2>
@@ -213,7 +203,8 @@ export function OrderWorkspace({
 </details>        </Panel>
 
         <Panel className="p-4">
-          <h2 className="font-medium">BOs impeditivos · exigem resolução antes da liberação</h2>
+          <details open={openOccurrences > 0}>
+          <summary className="min-h-11 cursor-pointer text-sm font-semibold">BOs impeditivos{openOccurrences ? ` · ${openOccurrences} aberto(s)` : " · nenhum aberto"}</summary>
           <div className="mt-3 grid gap-3">
             {occurrences.length === 0 ? <p className="text-sm text-[var(--muted)]">Nenhuma ocorrência nesta OS.</p> : null}
             {occurrences.map((item) => (
@@ -221,6 +212,7 @@ export function OrderWorkspace({
             ))}
           </div>
           {can(role, "quality.write") ? <OccurrenceForm orderId={order.id} categories={categories} /> : null}
+          </details>
         </Panel>
 
       </div>

@@ -549,13 +549,23 @@ bool sellerNeedsAttention(Map<String, dynamic> row) {
 enum SellerFilter { all, production, ready, alerts, followup, closed }
 
 /// Divisão dentro da aba: Produção (lentes/montagem) e Prontas (gaveta/médico).
-enum SellerSub { all, lenses, assembly, drawer, frame, doctor }
+enum SellerSub { all, lenses, pendingOrder, assembly, drawer, frame, doctor, assistance }
+
+bool sellerIsAssistance(Map<String, dynamic> row) =>
+    sellerValueOf(row['assistance_kind']) != null;
+
+bool sellerOrderNeedsConfirmation(Map<String, dynamic> row) =>
+    row['status'] == 'aguardando_lentes' &&
+    !sellerWaitingFrame(row) &&
+    row['supplier_order_confirmed'] == false;
 
 bool sellerMatchesSub(Map<String, dynamic> row, SellerSub sub) {
   final status = '${row['status']}';
   return switch (sub) {
     SellerSub.all => true,
     SellerSub.lenses => sellerInProduction(row) && status == 'aguardando_lentes',
+    SellerSub.pendingOrder => sellerOrderNeedsConfirmation(row),
+    SellerSub.assistance => sellerIsAssistance(row),
     SellerSub.assembly =>
       sellerInProduction(row) && status != 'aguardando_lentes',
     SellerSub.drawer => sellerInDrawer(row),

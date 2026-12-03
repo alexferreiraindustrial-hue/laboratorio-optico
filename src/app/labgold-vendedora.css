@@ -183,3 +183,16 @@
 .lg-more[open] > summary::before { transform: rotate(90deg); }
 .lg-more[open] { padding-bottom: 14px; }
 .lg-os-buttons > * { border-radius: 999px; }
+
+/* ---------- Acompanhamento / assistência: blocos dourados com ícones ---------- */
+.lg-follow-tiles {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; padding: 16px; border-radius: 26px;
+  background: linear-gradient(118deg, var(--gold-deep, #c4a552) 0%, var(--gold, #d6bd6d) 34%, var(--gold-shine, #e8daab) 62%, var(--gold, #d6bd6d) 82%, var(--gold-deep, #c4a552) 100%);
+}
+.lg-follow-tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 8px 12px; border: 1px solid rgb(255 255 255 / .45); border-radius: 20px; background: rgb(255 255 255 / .32); color: var(--on-gold, #2c2714); font-weight: 750; font-size: 13.5px; text-align: center; text-decoration: none; transition: background-color .15s, transform .15s; }
+.lg-follow-tile:hover { background: var(--surface); transform: translateY(-1px); }
+.lg-follow-tile img { width: 52px; height: 52px; object-fit: contain; filter: drop-shadow(0 3px 4px rgb(60 45 15 / .3)); }
+.lg-follow-n { position: absolute; top: 8px; right: 10px; min-width: 28px; height: 28px; padding: 0 7px; display: grid; place-items: center; border-radius: 999px; background: #fff; color: #2c2714; font-size: 13px; font-weight: 800; box-shadow: 0 2px 6px rgb(60 45 15 / .3); }
+.lg-follow-n[data-alert] { background: #d0342c; color: #fff; }
+:root[data-theme="dark"] .lg-follow-tile { background: rgb(0 0 0 / .25); border-color: rgb(255 255 255 / .12); }
+:root[data-theme="dark"] .lg-follow-tile:hover { background: rgb(0 0 0 / .4); }

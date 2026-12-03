@@ -33,7 +33,7 @@ import { advanceStep, moveStock, removeAttachment, saveOccurrence, updateOccurre
 import type { OrderMessage } from "@/server/order-detail";
 import { replyMessage } from "@/server/parties";
 import { isReadOnly } from "@/lib/domain/permissions";
-import { JOURNEY, forecastOrder, formatForecastDate, journeyIndex, sellerUpdateMessage, whatsappLink } from "@/lib/domain/forecast";
+import { JOURNEY, forecastOrder, orderAtDoctor, formatForecastDate, journeyIndex, sellerUpdateMessage, whatsappLink } from "@/lib/domain/forecast";
 import { NotifySeller, RiskChip } from "./forecast-ui";
 import { LensGauge } from "./lens";
 import { PrintButton } from "./print-button";
@@ -243,7 +243,7 @@ function ForecastPanel({
   role: AppRole;
 }) {
   const stepsDone = steps.filter((step) => step.status === "concluida").length;
-  const forecast = forecastOrder({ status: order.status, dueAt: order.due_at, lensExpectedAt: order.lens_expected_at, stepsDone });
+  const forecast = forecastOrder({ status: order.status, dueAt: order.due_at, lensExpectedAt: order.lens_expected_at, stepsDone , atDoctor: orderAtDoctor(order) });
   const current = journeyIndex(order.status);
   const message = sellerUpdateMessage({
     sellerName: seller?.name ?? order.seller_name,

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { STATUS_LABEL, type OrderStatus } from "@/lib/domain/constants";
-import { JOURNEY, forecastOrder, formatForecastDate, journeyIndex, type Forecast, type Risk } from "@/lib/domain/forecast";
+import { JOURNEY, forecastOrder, orderAtDoctor, formatForecastDate, journeyIndex, type Forecast, type Risk } from "@/lib/domain/forecast";
 import { visibleOrderNumber } from "@/lib/domain/orders";
 import { dueDeltaLabel } from "@/lib/domain/urgency";
 import { formatDate, formatDateTime } from "@/lib/format";
@@ -22,7 +22,7 @@ import { Button, Feedback } from "./ui";
 /** No portal não temos as etapas internas; suavizamos o alerta durante a montagem. */
 function portalForecast(order: { status: string; due_at: string | null; frame_state?: string | null; lens_arrived_at?: string | null }): Forecast & { risk: Risk } {
   const status = order.status as OrderStatus;
-  const result = forecastOrder({ status, dueAt: order.due_at, stepsDone: status === "em_montagem" ? 2 : 0, waitingFrame: drawerWaitingFrame(order) });
+  const result = forecastOrder({ status, dueAt: order.due_at, stepsDone: status === "em_montagem" ? 2 : 0, waitingFrame: drawerWaitingFrame(order) , atDoctor: orderAtDoctor(order) });
   if (result.risk === "risco" && (status === "em_montagem" || status === "em_correcao" || status === "em_conferencia")) {
     return { ...result, risk: "atencao" };
   }

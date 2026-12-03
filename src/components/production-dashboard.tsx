@@ -19,7 +19,7 @@ import type { StockRow } from "@/lib/types";
 import { NotifySeller, ProgressBar, RiskChip } from "@/components/forecast-ui";
 import { forecastOrder, formatForecastDate, sellerUpdateMessage, whatsappLink } from "@/lib/domain/forecast";
 import { visibleOrderNumber } from "@/lib/domain/orders";
-import { followupMarks, loadCatalogs, stepsDoneByOrder } from "@/server/queries";
+import { doctorMarks, followupMarks, loadCatalogs, stepsDoneByOrder } from "@/server/queries";
 import { redirect } from "next/navigation";
 import { requireProfile } from "@/server/session";
 import { isSimpleMode } from "@/server/view-mode";
@@ -129,8 +129,10 @@ export default async function ProductionDashboard({
   // VTA com a lente na gaveta: só falta o cliente trazer a armação; não conta atraso e aparece como pronto.
   const marks = await followupMarks(open.map((order) => order.id));
   const waitingFrame = (order: OpenOrder) => drawerWaitingFrame({ status: order.status, frame_state: marks.get(order.id)?.frame, lens_arrived_at: marks.get(order.id)?.lensArrived });
+  const doctor = await doctorMarks(open.map((order) => order.id));
   const boardStatus = (order: OpenOrder): OrderStatus => (waitingFrame(order) ? "pronto" : order.status);
-  const isLate = (order: OpenOrder) => !waitingFrame(order) && !!order.due_at && new Date(order.due_at).getTime() < now.getTime();
+  // No médico: prazo pode ter passado, mas a OS já está pronta. Não entra nas atrasadas.
+  const isLate = (order: OpenOrder) => !waitingFrame(order) && !doctor.has(order.id) && !!order.due_at && new Date(order.due_at).getTime() < now.getTime();
   const isToday = (order: OpenOrder) => !waitingFrame(order) && !!order.due_at && !isLate(order) && zonedYmd(new Date(order.due_at)) === todayYmd;
 
   const quality = qualityResult.data ?? [];
@@ -155,7 +157,7 @@ export default async function ProductionDashboard({
   const sellerById = new Map(catalogs.sellers.map((seller) => [seller.id, seller]));
   const RISK_ORDER: Record<string, number> = { atrasada: 0, risco: 1, atencao: 2 };
   const radar = open
-    .map((order) => ({ order, forecast: forecastOrder({ status: order.status, dueAt: order.due_at, lensExpectedAt: order.lens_expected_at, stepsDone: stepsDone.get(order.id) ?? 0, now, waitingFrame: waitingFrame(order) }) }))
+    .map((order) => ({ order, forecast: forecastOrder({ status: order.status, dueAt: order.due_at, lensExpectedAt: order.lens_expected_at, stepsDone: stepsDone.get(order.id) ?? 0, now, waitingFrame: waitingFrame(order), atDoctor: doctor.has(order.id) }) }))
     .filter(({ order, forecast }) => forecast.risk in RISK_ORDER || openQualityOrders.has(order.id) || isToday(order))
     .sort((a, b) => (RISK_ORDER[a.forecast.risk] ?? 3) - (RISK_ORDER[b.forecast.risk] ?? 3) || (a.forecast.slackHours ?? 0) - (b.forecast.slackHours ?? 0));
   const attention = radar.slice(0, 10).map(({ order, forecast }) => {

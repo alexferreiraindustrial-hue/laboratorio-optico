@@ -34,6 +34,7 @@ export type { BenchOrder } from "@/lib/domain/bench";
 import { STEP_KEYS, STEP_LABEL, STEP_STATUS_LABEL, STATUS_LABEL, type AppRole, type StepKey } from "@/lib/domain/constants";
 import { formatHoursShort } from "@/lib/domain/forecast";
 import { dueDeltaLabel } from "@/lib/domain/urgency";
+import { orderAtDoctor } from "@/lib/domain/forecast";
 import { formatDateTime } from "@/lib/format";
 import { visibleOrderNumber } from "@/lib/domain/orders";
 import { allowedTargets, canTransition } from "@/lib/domain/status";
@@ -500,7 +501,7 @@ function BenchCard({ order, expanded, onToggle, role, now, boardPending, onMove,
 
       <span {...stop}><StageArrows waitingDoctor={awaitingDoctor({ status: order.status, medicalRequired: order.medical_review_required, medicalApproved: order.medical_review_approved_at })} status={order.status} role={role} orderId={order.id} number={number} disabled={pending || boardPending} onMove={(to) => onMove(order, to)} /></span>
       <div className="bk-card-foot">
-        <span className="bk-due" title={order.dueAt ? `Prazo ${formatDateTime(order.dueAt)}` : undefined}>{deadline.label}{order.dueAt ? ` · ${dueDeltaLabel(order.dueAt, now, order.status)}` : ""}</span>
+        <span className="bk-due" title={order.dueAt ? `Prazo ${formatDateTime(order.dueAt)}` : undefined}>{deadline.label}{order.dueAt && !orderAtDoctor(order) ? ` · ${dueDeltaLabel(order.dueAt, now, order.status)}` : ""}</span>
         <span className="flex-1" />
         {running ? <span className="bk-avatar" title={`${STEP_LABEL[running.key]} com ${running.assignee ?? "responsável"} desde ${timeOf(running.startedAt)}`}>{initials(running.assignee)}</span> : null}
         <span {...stop}><OrderActionsButton role={role} order={{ id: order.id, number, status: order.status, clientName: order.clientName, detailsHref: `/montagem?os=${order.id}`, medicalRequired: order.medical_review_required, medicalApproved: order.medical_review_approved_at, updatedAt: order.updated_at }} /></span>
@@ -647,7 +648,7 @@ function BenchRow({ order, role, now, boardPending, onProgress }: { order: Bench
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
             <span className="text-[15px] font-semibold">{order.clientName}</span>
-            <span className="bc-signal" data-tone={tone}>{deadline.label}{order.dueAt && order.status !== "pronto" ? ` · ${dueDeltaLabel(order.dueAt, now, order.status)}` : ""}</span>
+            <span className="bc-signal" data-tone={tone}>{deadline.label}{order.dueAt && order.status !== "pronto" && !orderAtDoctor(order) ? ` · ${dueDeltaLabel(order.dueAt, now, order.status)}` : ""}</span>
             {order.urgent ? <span className="lg-badge">urgente</span> : null}
             {order.medical_review_required ? <span className="bk-tag" data-tone="warn">Conferência médica</span> : null}
             {(order.openOccurrences ?? 0) > 0 ? <span className="bk-tag" data-tone="late">{order.openOccurrences} ocorrência(s)</span> : null}

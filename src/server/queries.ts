@@ -56,9 +56,11 @@ export async function loadOrderTabCounts() {
   const { supabase } = await requireProfile();
   const ids = await openOccurrenceOrderIds();
   const base = () => supabase.from("orders_enriched").select("id", { count: "exact", head: true });
-  const [andamento, atrasadas, vtaGaveta, ocorrencia, prontas, encerradas, todas] = await Promise.all([
+  const [andamento, atrasadas, noMedico, vtaGaveta, ocorrencia, prontas, encerradas, todas] = await Promise.all([
     base().in("status", IN_PROGRESS),
     base().in("status", TAB_FILTERS.atrasadas!).lt("due_at", new Date().toISOString()),
+    // No médico: já está pronta, só falta a conferência do médico. Não conta como atrasada.
+    supabase.from("service_orders").select("id", { count: "exact", head: true }).eq("status", "em_conferencia").eq("medical_review_required", true).is("medical_review_approved_at", null).is("audit_off_at", null).lt("due_at", new Date().toISOString()),
     // VTA com a lente na gaveta: não conta como atrasada
     supabase.from("service_orders").select("id", { count: "exact", head: true }).eq("status", "aguardando_lentes").eq("frame_state", "vta").not("lens_arrived_at", "is", null).is("audit_off_at", null).lt("due_at", new Date().toISOString()),
     ids.length ? base().in("id", ids) : Promise.resolve({ count: 0 }),
@@ -68,7 +70,7 @@ export async function loadOrderTabCounts() {
   ]);
   return {
     andamento: andamento.count ?? 0,
-    atrasadas: Math.max(0, (atrasadas.count ?? 0) - (vtaGaveta.error ? 0 : vtaGaveta.count ?? 0)),
+    atrasadas: Math.max(0, (atrasadas.count ?? 0) - (vtaGaveta.error ? 0 : vtaGaveta.count ?? 0) - (noMedico.error ? 0 : noMedico.count ?? 0)),
     ocorrencia: ocorrencia.count ?? 0,
     prontas: prontas.count ?? 0,
     encerradas: encerradas.count ?? 0,
@@ -142,6 +144,20 @@ async function offMarks(ids: string[]) {
 }
 
 /** Etiqueta "Em acompanhamento" e VTA (armação do cliente) das OS da lista: colunas fora da visão orders_enriched. */
+/** OS montadas que estão na conferência do médico (ainda sem retorno). Não contam como atrasadas. */
+export async function doctorMarks(ids: string[]) {
+  const set = new Set<string>();
+  if (!ids.length) return set;
+  const { supabase } = await requireProfile();
+  for (let i = 0; i < ids.length; i += 150) {
+    const { data, error } = await supabase.from("service_orders").select("id").in("id", ids.slice(i, i + 150))
+      .eq("medical_review_required", true).is("medical_review_approved_at", null).in("status", ["em_conferencia", "pronto"]);
+    if (error) return set;
+    for (const row of data ?? []) set.add(row.id as string);
+  }
+  return set;
+}
+
 export async function followupMarks(ids: string[]) {
   const map = new Map<string, { reason: string | null; note: string | null; frame: string | null; lensArrived: string | null }>();
   if (!ids.length) return map;
@@ -198,6 +214,7 @@ export async function loadOrders(filters: OrderFilters, options?: { statuses?: O
 
   const { data, error, count } = await query;
   const rows = (data ?? []) as OrderRow[];
+  const doctor = filters.tab === "atrasadas" ? await doctorMarks(rows.map((row) => row.id)) : new Set<string>();
   const [counts, phones, offs, follow] = await Promise.all([stepsDoneByOrder(rows.map((row) => row.id)), clientPhones(rows.map((row) => row.id)), q ? offMarks(rows.map((row) => row.id)) : Promise.resolve(new Map<string, string>()), followupMarks(rows.map((row) => row.id))]);
   return {
     orders: rows
@@ -207,7 +224,8 @@ export async function loadOrders(filters: OrderFilters, options?: { statuses?: O
         // VTA com a lente na gaveta: aguarda o cliente trazer a armação, não é atraso.
         return drawerWaitingFrame(merged) ? { ...merged, urgency: "cinza" as const } : merged;
       })
-      .filter((row) => !(drawerWaitingFrame(row) && (filters.urgency === "vermelho" || filters.urgency === "amarelo" || filters.tab === "atrasadas"))),
+      .filter((row) => !(drawerWaitingFrame(row) && (filters.urgency === "vermelho" || filters.urgency === "amarelo" || filters.tab === "atrasadas")))
+      .filter((row) => !doctor.has(row.id)),
     count: count ?? 0,
     page,
     pageSize,

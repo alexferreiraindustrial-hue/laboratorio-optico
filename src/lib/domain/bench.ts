@@ -1,6 +1,6 @@
 import type {OrderOperations} from "./operations";
 import { type AppRole, type OrderStatus, type StepKey, type StepStatus } from "./constants";
-import { forecastOrder, type Risk } from "./forecast";
+import { forecastOrder, orderAtDoctor, type Risk } from "./forecast";
 import { can } from "./permissions";
 import { canTransition } from "./status";
 import { visibleOrderNumber } from "./orders";
@@ -65,12 +65,12 @@ export const BENCH_LANES: { status: BenchOrder["status"]; title: string; hint: s
 ];
 
 export function benchForecast(order: BenchOrder, now: Date) {
-  return forecastOrder({ status: order.status, dueAt: order.dueAt, stepsDone: order.steps.filter((step) => step.status === "concluida").length, now });
+  return forecastOrder({ status: order.status, dueAt: order.dueAt, stepsDone: order.steps.filter((step) => step.status === "concluida").length, now, atDoctor: orderAtDoctor(order) });
 }
 
 export type BenchFocus = "all" | "risk" | "mine" | "unassigned" | "critical";
 export type BenchSort = "risk" | "deadline" | "oldest";
-const RANK: Record<Risk, number> = { atrasada: 0, risco: 1, atencao: 2, sem_prazo: 3, no_prazo: 4, pronta: 5, aguardando_armacao: 5, entregue: 6, cancelada: 7 };
+const RANK: Record<Risk, number> = { atrasada: 0, risco: 1, atencao: 2, sem_prazo: 3, no_prazo: 4, pronta: 5, no_medico: 5, aguardando_armacao: 5, entregue: 6, cancelada: 7 };
 const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
 
 export function selectBenchOrders(orders: BenchOrder[], options: { query: string; focus: BenchFocus; assigneeId: string; sort: BenchSort; userId: string }, now: Date) {
@@ -100,8 +100,10 @@ export function selectBenchOrders(orders: BenchOrder[], options: { query: string
 
 /** Deadline signals remain explicit even when the card is collapsed. */
 export function benchDeadlineSignal(order: BenchOrder, now: Date): { level: "late" | "critical" | "soon" | "attention" | "normal" | "none"; label: string } {
- if(order.status==="pronto")return {level:"normal",label:"Pronto para retirada"};
  const hours = order.dueAt ? (Date.parse(order.dueAt)-now.getTime())/3600000 : NaN;
+ // Pronta e só esperando o médico: mostra que o prazo passou, mas não é atraso do laboratório.
+ if(orderAtDoctor(order))return {level:"normal",label:Number.isFinite(hours)&&hours<0?"Prazo excedido · pronta, conferindo no médico":"Pronta · conferindo no médico"};
+ if(order.status==="pronto")return {level:"normal",label:"Pronto para retirada"};
  if (Number.isFinite(hours) && hours < 0) return {level:"late",label:"Em atraso"};
  if (order.urgent) return {level:"critical",label:"Prioridade crítica"};
  if (!Number.isFinite(hours)) return {level:"none",label:"Sem prazo informado"};

@@ -2,12 +2,9 @@ import {AssistanceEntry} from "@/components/assistance-entry";
 import {STATUS_LABEL,type OrderStatus} from "@/lib/domain/constants";
 import {formatDateTime} from "@/lib/format";
 import {followupLabel, assistanceKindLabel} from "@/lib/domain/acompanhamento";
-import { Wrench } from "lucide-react";
 import Link from "next/link";
 import { BoBoard } from "@/components/bo-board";
 import { Kpi } from "@/components/lean-ui";
-import { PageHeading } from "@/components/shell";
-import { Button } from "@/components/ui";
 import { STEP_KEYS, STEP_LABEL } from "@/lib/domain/constants";
 import { boStage } from "@/lib/domain/flow";
 import { can } from "@/lib/domain/permissions";
@@ -20,6 +17,8 @@ export default async function AssistenciaPage({ searchParams }: { searchParams: 
   const { supabase, role } = await requireProfile();
   const assistance=await supabase.from("service_orders").select("id,number,client_name,assistance_kind,assistance_origin_order_id,assistance_reference,status,due_at").not("assistance_kind","is",null).not("status","in","(entregue,cancelado)").order("due_at",{ascending:true,nullsFirst:false}).limit(200);
   const tracked=await supabase.from("service_orders").select("id,number,external_order_id,client_name,status,due_at,followup_reason,followup_note,followup_since").not("followup_reason","is",null).not("status","eq","cancelado").order("followup_since",{ascending:true}).limit(300);
+  const doctorQuery=await supabase.from("service_orders").select("id,number,client_name,status,due_at,seller_name").eq("medical_review_required",true).is("medical_review_approved_at",null).in("status",["em_conferencia","pronto"]).order("due_at",{ascending:true,nullsFirst:false}).limit(200);
+  const atDoctor=doctorQuery.error?[]:(doctorQuery.data??[]);
   const assistanceOrders = assistance.data ?? [];
   const waitingForLenses = assistanceOrders.filter((item) => item.status === "aguardando_lentes");
   const inOtherStages = assistanceOrders.filter((item) => item.status !== "aguardando_lentes");
@@ -38,19 +37,38 @@ export default async function AssistenciaPage({ searchParams }: { searchParams: 
 
   return (
     <div className="flex flex-col gap-5">
-      <PageHeading
-        title="Assistência e garantias"
-        description="Garantias, refações e alterações de prescrição com acompanhamento separado da OS original. As ocorrências da montagem continuam disponíveis abaixo."
-      >
-        <Button variant="secondary" asChild>
-          <Link href="/montagem">
-            <Wrench size={16} /> Ir para a bancada
-          </Link>
-        </Button>
-      </PageHeading>
+      <h1 className="sr-only">Acompanhamento e assistência</h1>
+      <nav className="lg-follow-tiles" aria-label="Resumo do acompanhamento">
+        {[
+          { href: "#no-medico", image: "conferencia", label: "No médico", count: atDoctor.length },
+          { href: "#acompanhamento", image: "lensometro", label: "Em acompanhamento", count: tracked.data?.length ?? 0 },
+          { href: "#assistencias-em-andamento", image: "lentes", label: "Assist. · lente", count: waitingForLenses.length },
+          { href: "#assistencias-em-andamento", image: "montagem", label: "Assist. · produção", count: inOtherStages.length },
+          { href: "#bo", image: "atencao", label: "BO abertos", count: rows.length, alert: rows.length > 0 },
+        ].map((tile) => (
+          <a key={tile.label} href={tile.href} className="lg-follow-tile">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={`/icones/${tile.image}.png`} alt="" width={52} height={52} />
+            <span className="lg-follow-n" data-alert={tile.alert || undefined}>{tile.count}</span>
+            <span className="lg-follow-label">{tile.label}</span>
+          </a>
+        ))}
+      </nav>
       {can(role,"orders.write")&&<AssistanceEntry original={original} initiallyOpen={params.nova === "1"}/>}
-      <section aria-labelledby="assistencias-em-andamento" className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4">
-        <h2 id="assistencias-em-andamento" className="text-base font-semibold">OS de assistência em andamento</h2>
+      <section id="no-medico" className="scroll-mt-20 overflow-hidden rounded-[20px] bg-[var(--surface)] shadow-[var(--shadow-soft)]">
+        <h2 className="flex items-center gap-2 px-4 py-3 text-[15px] font-bold">No médico · prontas aguardando conferência <span className="text-[var(--muted)]">{atDoctor.length}</span></h2>
+        {!atDoctor.length ? <p className="px-4 pb-4 text-sm text-[var(--muted)]">Nenhuma OS esperando o médico.</p> :
+        <ul className="divide-y divide-[var(--line)]">{atDoctor.map((item) => {
+          const exceeded = Boolean(item.due_at) && Date.parse(item.due_at as string) < nowMs;
+          return <li key={item.id}><Link href={`/laboratorio/${item.id}`} className="flex min-h-14 flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-sm hover:bg-[var(--background)]">
+            <span className="min-w-0 flex-1"><strong>{item.client_name}</strong><span className="ml-2 font-mono text-xs text-[var(--muted)]">OS {item.number}</span><span className="block text-xs text-[var(--muted)]">{item.seller_name || "Sem vendedora"}</span></span>
+            <span className={`rounded-full px-3 py-1 text-xs font-semibold ${exceeded ? "bg-[var(--warning-soft)] text-[var(--warning)]" : "bg-[var(--accent-soft)] text-[var(--link)]"}`}>{exceeded ? "Prazo excedido · já pronta" : "Pronta · no médico"}</span>
+          </Link></li>;
+        })}</ul>}
+        <p className="border-t border-[var(--line)] px-4 py-2 text-xs text-[var(--muted)]">Não contam como atrasadas: o serviço do laboratório já terminou.</p>
+      </section>
+      <section aria-labelledby="assistencias-em-andamento" className="scroll-mt-20 rounded-[20px] bg-[var(--surface)] p-4 shadow-[var(--shadow-soft)]">
+        <h2 id="assistencias-em-andamento" className="text-[15px] font-bold">OS de assistência em andamento</h2>
         {assistance.error ? (
           <p role="alert" className="mt-2 text-sm text-[var(--danger)]">Não foi possível carregar as assistências.</p>
         ) : (
@@ -88,13 +106,15 @@ export default async function AssistenciaPage({ searchParams }: { searchParams: 
           </div>
         )}
       </section>
-      <section className="overflow-hidden rounded-xl border border-[var(--warning)] bg-[var(--surface)]">
-        <h2 className="px-4 py-3 text-sm font-semibold">Em acompanhamento · {tracked.data?.length??0}<span className="ml-2 font-normal text-[var(--muted)]">aparecem para a vendedora no app · coloque pelo botão direito na OS ou na tela da OS</span></h2>
+      <section id="acompanhamento" className="scroll-mt-20 overflow-hidden rounded-[20px] bg-[var(--surface)] shadow-[var(--shadow-soft)]">
+        <h2 className="px-4 py-3 text-[15px] font-bold">Em acompanhamento · {tracked.data?.length??0}<span className="ml-2 text-xs font-normal text-[var(--muted)]">a vendedora também vê no app</span></h2>
         {tracked.error?<p className="px-4 pb-4 text-sm text-[var(--muted)]">O acompanhamento ainda não foi instalado no banco.</p>:!tracked.data?.length?<p className="px-4 pb-4 text-sm text-[var(--muted)]">Nenhuma OS em acompanhamento.</p>:
         <ul className="divide-y divide-[var(--line)]">{tracked.data.map(item=><li key={item.id}><Link href={`/laboratorio/${item.id}`} className="grid min-h-14 gap-1 px-4 py-3 text-sm hover:bg-[var(--background)] sm:grid-cols-[1.2fr_1.6fr_auto]"><span><strong>{item.client_name}</strong><span className="ml-2 font-mono text-xs text-[var(--muted)]">{item.external_order_id||item.number}</span><span className="block text-xs text-[var(--muted)]">{STATUS_LABEL[item.status as OrderStatus]}</span></span><span><b className="text-[var(--warning)]">{followupLabel(item.followup_reason)}</b>{item.followup_note?<span className="text-[var(--muted)]"> — {item.followup_note}</span>:null}</span><time className="text-xs text-[var(--muted)]">desde {formatDateTime(item.followup_since)}</time></Link></li>)}</ul>}
       </section>
 
-      <h2 className="text-base font-semibold">Ocorrências da montagem · BO</h2>
+      <details id="bo" open={rows.length > 0} className="lg-more scroll-mt-20">
+      <summary>Ocorrências da montagem · BO · {rows.length} aberto(s)</summary>
+      <div className="grid gap-4 pt-2">
       {error ? <p className="rounded-lg border border-[var(--edge-f3c9c4)] bg-[var(--danger-soft)] px-3 py-2 text-sm text-[var(--danger)]">{error}</p> : null}
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -128,6 +148,8 @@ export default async function AssistenciaPage({ searchParams }: { searchParams: 
           ))}
         </ul>
       </section>
+      </div>
+      </details>
     </div>
   );
 }

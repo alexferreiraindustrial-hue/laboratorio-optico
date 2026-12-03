@@ -1,7 +1,7 @@
 // PDV da produção: agrupa as OS abertas pelo risco de prazo para o radar da tela de bipe.
 import { drawerWaitingFrame } from "./operations";
 import type { OrderStatus } from "./constants";
-import { forecastOrder, formatHoursShort } from "./forecast";
+import { forecastOrder, orderAtDoctor, formatHoursShort } from "./forecast";
 
 export type RadarOrder = { id: string; number: string; external_order_id: string | null; client_name: string; status: OrderStatus; due_at: string | null; lens_expected_at: string | null; seller_name?: string | null; entered_at?: string | null; completed_at?: string | null; medical_review_required?: boolean | null; medical_review_approved_at?: string | null; frame_state?: string | null; lens_arrived_at?: string | null };
 export type RadarLane = "atrasada" | "risco" | "atencao";
@@ -16,7 +16,7 @@ export function radarGroups(orders: RadarOrder[], now: Date) {
     if (order.status === "pronto") continue;
     // VTA com a lente na gaveta: aguarda a armação do cliente, fora do radar de atraso.
     if (drawerWaitingFrame(order)) continue;
-    const forecast = forecastOrder({ status: order.status, dueAt: order.due_at, lensExpectedAt: order.lens_expected_at, now });
+    const forecast = forecastOrder({ status: order.status, dueAt: order.due_at, lensExpectedAt: order.lens_expected_at, now, atDoctor: orderAtDoctor(order) });
     if (forecast.risk === "atrasada" || forecast.risk === "risco" || forecast.risk === "atencao") lanes[forecast.risk].push({ order, reason: forecast.reason });
   }
   const byDue = (a: { order: RadarOrder }, b: { order: RadarOrder }) => Date.parse(a.order.due_at ?? "9999") - Date.parse(b.order.due_at ?? "9999");

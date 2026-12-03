@@ -13,7 +13,7 @@ import { ORDER_STATUSES, STATUS_LABEL, type AppRole, type OrderStatus } from "@/
 import { can } from "@/lib/domain/permissions";
 import { visibleOrderNumber } from "@/lib/domain/orders";
 import { groupByStoreThenSeller, sellerColor, storeColor } from "@/lib/domain/queue-groups";
-import { forecastOrder } from "@/lib/domain/forecast";
+import { forecastOrder, orderAtDoctor } from "@/lib/domain/forecast";
 import { RiskChip } from "@/components/forecast-ui";
 import { dueDeltaLabel } from "@/lib/domain/urgency";
 import type { Laboratory, OrderRow } from "@/lib/types";
@@ -315,7 +315,7 @@ export function OrderScreen({
             <tbody>
               {bySeller.map((order,index) => {
                 const deltaLabel = dueDeltaLabel(order.due_at, new Date(), order.status);
-                const forecast = forecastOrder({ status: order.status, dueAt: order.due_at, stepsDone: order.steps_done, lensExpectedAt: order.lens_expected_at });
+                const forecast = forecastOrder({ status: order.status, dueAt: order.due_at, stepsDone: order.steps_done, lensExpectedAt: order.lens_expected_at , atDoctor: orderAtDoctor(order) });
                 return (
                   <Fragment key={order.id}>{(index===0 || bySeller[index-1].seller_id!==order.seller_id) && <tr><th colSpan={5} scope="rowgroup" className="bg-[var(--accent-soft)] px-4 py-3 text-sm font-semibold text-[var(--link)]">{order.seller_name || "Sem vendedora"} · {bySeller.filter(item=>item.seller_id===order.seller_id).length} OS nesta página</th></tr>}<OrderMenuRow role={role} order={{ id: order.id, number: visibleOrderNumber(order), status: order.status, clientName: order.client_name, detailsHref: orderHref(order.id), medicalRequired: order.medical_review_required, medicalApproved: order.medical_review_approved_at, updatedAt: order.updated_at }} className="group border-b border-[var(--line)] last:border-b-0 hover:bg-[var(--background)]">
                     {/* OS + Lab */}

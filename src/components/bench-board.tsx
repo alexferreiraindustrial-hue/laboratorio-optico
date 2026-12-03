@@ -3,6 +3,7 @@
 // Filtros, Colunas, Compacto), colunas com barra de cor, contador, menu, largura ajustável e cartões
 // com número, prioridade, tempo na etapa, progresso das etapas e menu de ações.
 // Só muda a tela: lê os mesmos dados e usa as mesmas ações do servidor (changeOrderStatus e advanceStep).
+import { MedicalReturnChip } from "./medical-return-chip";
 import { SupplierPositionChip } from "./supplier-position-chip";
 import { KANBAN_AUTO_SCROLL, KanbanViewport, type KanbanViewportHandle } from "./kanban-viewport";
 import { sellerFilterNames } from "@/lib/domain/seller-filters";
@@ -487,6 +488,7 @@ function BenchCard({ order, expanded, onToggle, role, now, boardPending, onMove,
         {order.serviceDescription ? <span className="bk-card-desc">{order.serviceDescription}</span> : null}
         <span className="bk-card-tags">
           <SupplierPositionChip position={order.supplierPosition} />
+          <MedicalReturnChip order={order} />
           {order.medical_review_required ? <span className="bk-tag" data-tone="warn">Conferência médica</span> : null}
           {order.assistance_kind ? <span className="bk-tag" data-tone="info">Assistência · {order.assistance_kind}</span> : null}
           {(order.openOccurrences ?? 0) > 0 ? <span className="bk-tag" data-tone="late">{order.openOccurrences} ocorrência(s)</span> : null}
@@ -657,6 +659,7 @@ function BenchRow({ order, role, now, boardPending, onProgress }: { order: Bench
           </p>
           <p className="mt-0.5 truncate text-[13px] text-[var(--muted)]"><span className="font-mono text-xs">{number}</span>{order.sellerName ? ` · ${order.sellerName}` : ""}{who ? ` · ${who}` : ""}</p>
           <SupplierPositionChip position={order.supplierPosition} />
+          <MedicalReturnChip order={order} />
           <ExpressCountdown operations={order} nowIso={now.toISOString()} />
           {error ? <Feedback error={error} /> : null}
         </div>

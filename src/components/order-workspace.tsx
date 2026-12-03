@@ -5,6 +5,7 @@ import {OffBanner} from "./off-banner";
 import { FollowupBanner } from "./acompanhamento";
 import {SupplierOrderPanel} from "./supplier-order-panel";
 import { LabPrescription } from "./lab-prescription";
+import { MedicalReturnChip } from "./medical-return-chip";
 import { SupplierPositionChip } from "./supplier-position-chip";
 import { StorePrescriptionCheck } from "./store-prescription-check";
 import type {SupplierOrderData} from "@/lib/domain/supplier-orders";
@@ -115,6 +116,7 @@ export function OrderWorkspace({
           <StatusFlow status={order.status} medical={Boolean(order.medical_review_required)} />
           <div className="mt-3"><StageArrows waitingDoctor={awaitingDoctor({status:order.status,medicalRequired:order.medical_review_required,medicalApproved:order.medical_review_approved_at})} status={order.status} role={role} orderId={order.id} number={osNumber} /></div>
           {can(role,"orders.write")&&awaitingDoctor({status:order.status,medicalRequired:order.medical_review_required,medicalApproved:order.medical_review_approved_at})?<div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl bg-[var(--warning-soft)] px-3 py-2.5"><p className="min-w-0 flex-1 text-sm text-[var(--warning)]"><b>Aguardando retorno do médico.</b> Quando voltar liberado, confirme aqui.</p><DoctorReturnButton order={{id:order.id,number:osNumber,status:order.status,clientName:order.client_name,detailsHref:"#",medicalRequired:order.medical_review_required,medicalApproved:order.medical_review_approved_at,updatedAt:order.updated_at}}/></div>:null}
+          {order.medical_review_approved_at && <div className="mt-3"><MedicalReturnChip order={order} /></div>}
           <OrderCodeCard id={order.id} number={osNumber} dueAt={order.due_at} labAt={order.lens_expected_at} />
           {supplierOrder?.snapshots[0] && <div className="mt-3"><SupplierPositionChip position={{
             stage:supplierOrder.snapshots[0].data.last_stage,

@@ -4,7 +4,7 @@ do $migration$
 declare
   fn text := pg_get_functiondef('public.assert_supplier_snapshot(jsonb)'::regprocedure);
   allowed text := '''prescription'',''products'',''history''';
-  anchor text := '  for e in select key,value from jsonb_each(p_data->''prescription'') loop';
+  anchor text := 'for e in select key,value from jsonb_each(p_data->''prescription'') loop';
 begin
   if position(allowed in fn)=0 or position(anchor in fn)=0 then
     raise exception 'Unexpected supplier snapshot validator definition';

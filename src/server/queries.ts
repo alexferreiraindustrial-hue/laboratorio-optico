@@ -160,18 +160,18 @@ export async function doctorMarks(ids: string[]) {
 }
 
 export async function followupMarks(ids: string[]) {
-  const map = new Map<string, { reason: string | null; note: string | null; frame: string | null; lensArrived: string | null }>();
+  const map = new Map<string, { reason: string | null; note: string | null; frame: string | null; lensArrived: string | null; medicalRequired?: boolean; medicalApproved?: string | null; medicalNote?: string | null; updatedAt?: string }>();
   if (!ids.length) return map;
   const { supabase } = await requireProfile();
   for (let i = 0; i < ids.length; i += 150) {
-    const { data, error } = await supabase.from("service_orders").select("id,followup_reason,followup_note,frame_state,lens_arrived_at").in("id", ids.slice(i, i + 150)).or("followup_reason.not.is.null,frame_state.eq.vta");
+    const { data, error } = await supabase.from("service_orders").select("id,followup_reason,followup_note,frame_state,lens_arrived_at,medical_review_required,medical_review_approved_at,medical_review_note,updated_at").in("id", ids.slice(i, i + 150)).or("followup_reason.not.is.null,frame_state.eq.vta,medical_review_required.eq.true,medical_review_approved_at.not.is.null");
     if (error) {
       // banco sem a etiqueta: ainda traz o VTA
       const vta = await supabase.from("service_orders").select("id,frame_state,lens_arrived_at").in("id", ids.slice(i, i + 150)).eq("frame_state", "vta");
       for (const row of vta.data ?? []) map.set(row.id as string, { reason: null, note: null, frame: "vta", lensArrived: (row.lens_arrived_at as string | null) ?? null });
       continue;
     }
-    for (const row of data ?? []) map.set(row.id as string, { reason: (row.followup_reason as string | null) ?? null, note: (row.followup_note as string | null) ?? null, frame: (row.frame_state as string | null) ?? null, lensArrived: (row.lens_arrived_at as string | null) ?? null });
+    for (const row of data ?? []) map.set(row.id as string, { reason: (row.followup_reason as string | null) ?? null, note: (row.followup_note as string | null) ?? null, medicalRequired: Boolean(row.medical_review_required), medicalApproved: row.medical_review_approved_at, medicalNote: row.medical_review_note, updatedAt: row.updated_at, frame: (row.frame_state as string | null) ?? null, lensArrived: (row.lens_arrived_at as string | null) ?? null });
   }
   return map;
 }
@@ -221,7 +221,7 @@ export async function loadOrders(filters: OrderFilters, options?: { statuses?: O
     orders: rows
       .map((row) => {
         const mark = follow.get(row.id);
-        const merged: OrderRow = { ...row, supplier_position: supplierPositions.get(row.id), steps_done: counts.get(row.id) ?? 0, client_phone: phones.get(row.id) ?? null, audit_off_at: offs.get(row.id) ?? null, followup_reason: mark?.reason ?? null, followup_note: mark?.note ?? null, frame_state: (mark?.frame as OrderRow["frame_state"]) ?? null, lens_arrived_at: row.lens_arrived_at ?? mark?.lensArrived ?? null };
+        const merged: OrderRow = { ...row, supplier_position: supplierPositions.get(row.id), medical_review_required: mark?.medicalRequired, medical_review_approved_at: mark?.medicalApproved, medical_review_note: mark?.medicalNote, updated_at: mark?.updatedAt ?? row.updated_at, steps_done: counts.get(row.id) ?? 0, client_phone: phones.get(row.id) ?? null, audit_off_at: offs.get(row.id) ?? null, followup_reason: mark?.reason ?? null, followup_note: mark?.note ?? null, frame_state: (mark?.frame as OrderRow["frame_state"]) ?? null, lens_arrived_at: row.lens_arrived_at ?? mark?.lensArrived ?? null };
         // VTA com a lente na gaveta: aguarda o cliente trazer a armação, não é atraso.
         return drawerWaitingFrame(merged) ? { ...merged, urgency: "cinza" as const } : merged;
       })

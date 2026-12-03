@@ -1,3 +1,4 @@
+import { DoctorReturnButton } from "@/components/order-context-menu";
 import {AssistanceEntry} from "@/components/assistance-entry";
 import {STATUS_LABEL,type OrderStatus} from "@/lib/domain/constants";
 import {formatDateTime} from "@/lib/format";
@@ -17,7 +18,8 @@ export default async function AssistenciaPage({ searchParams }: { searchParams: 
   const { supabase, role } = await requireProfile();
   const assistance=await supabase.from("service_orders").select("id,number,client_name,assistance_kind,assistance_origin_order_id,assistance_reference,status,due_at").not("assistance_kind","is",null).not("status","in","(entregue,cancelado)").order("due_at",{ascending:true,nullsFirst:false}).limit(200);
   const tracked=await supabase.from("service_orders").select("id,number,external_order_id,client_name,status,due_at,followup_reason,followup_note,followup_since").not("followup_reason","is",null).not("status","eq","cancelado").order("followup_since",{ascending:true}).limit(300);
-  const doctorQuery=await supabase.from("service_orders").select("id,number,client_name,status,due_at,seller_id").eq("medical_review_required",true).is("medical_review_approved_at",null).in("status",["em_conferencia","pronto"]).order("due_at",{ascending:true,nullsFirst:false}).limit(200);
+  const doctorQuery=await supabase.from("service_orders").select("id,number,client_name,status,due_at,seller_id,updated_at",{count:"exact"}).is("audit_off_at",null).eq("medical_review_required",true).is("medical_review_approved_at",null).in("status",["em_conferencia","pronto"]).order("due_at",{ascending:true,nullsFirst:false}).limit(200);
+  const doctorCount=doctorQuery.count??0;
   const doctorRows=doctorQuery.error?[]:(doctorQuery.data??[]);
   const sellerIds=[...new Set(doctorRows.map(row=>row.seller_id).filter(Boolean))] as string[];
   const sellerNames=new Map<string,string>();
@@ -44,7 +46,7 @@ export default async function AssistenciaPage({ searchParams }: { searchParams: 
       <h1 className="sr-only">Acompanhamento e assistência</h1>
       <nav className="lg-follow-tiles" aria-label="Resumo do acompanhamento">
         {[
-          { href: "#no-medico", image: "conferencia", label: "No médico", count: atDoctor.length },
+          { href: "#no-medico", image: "conferencia", label: "No médico", count: doctorCount },
           { href: "#acompanhamento", image: "lensometro", label: "Em acompanhamento", count: tracked.data?.length ?? 0 },
           { href: "#assistencias-em-andamento", image: "lentes", label: "Assist. · lente", count: waitingForLenses.length },
           { href: "#assistencias-em-andamento", image: "montagem", label: "Assist. · produção", count: inOtherStages.length },
@@ -60,14 +62,14 @@ export default async function AssistenciaPage({ searchParams }: { searchParams: 
       </nav>
       {can(role,"orders.write")&&<AssistanceEntry original={original} initiallyOpen={params.nova === "1"}/>}
       <section id="no-medico" className="scroll-mt-20 overflow-hidden rounded-[20px] bg-[var(--surface)] shadow-[var(--shadow-soft)]">
-        <h2 className="flex items-center gap-2 px-4 py-3 text-[15px] font-bold">No médico · prontas aguardando conferência <span className="text-[var(--muted)]">{atDoctor.length}</span></h2>
-        {!atDoctor.length ? <p className="px-4 pb-4 text-sm text-[var(--muted)]">Nenhuma OS esperando o médico.</p> :
+        <h2 className="flex items-center gap-2 px-4 py-3 text-[15px] font-bold">No médico · aguardando retorno <span className="text-[var(--muted)]">{doctorCount}</span></h2>
+        {doctorQuery.error ? <p role="alert" className="px-4 pb-4 text-sm text-[var(--danger)]">Não foi possível conferir a lista do médico.</p> : !atDoctor.length ? <p className="px-4 pb-4 text-sm text-[var(--muted)]">Nenhuma OS esperando o médico.</p> :
         <ul className="divide-y divide-[var(--line)]">{atDoctor.map((item) => {
           const exceeded = Boolean(item.due_at) && Date.parse(item.due_at as string) < nowMs;
-          return <li key={item.id}><Link href={`/laboratorio/${item.id}`} className="flex min-h-14 flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-sm hover:bg-[var(--background)]">
+          return <li key={item.id} className="flex flex-wrap items-center gap-2 px-4 py-2"><Link href={`/laboratorio/${item.id}`} className="flex min-h-11 min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 text-sm hover:underline">
             <span className="min-w-0 flex-1"><strong>{item.client_name}</strong><span className="ml-2 font-mono text-xs text-[var(--muted)]">OS {item.number}</span><span className="block text-xs text-[var(--muted)]">{item.seller_name || "Sem vendedora"}</span></span>
             <span className={`rounded-full px-3 py-1 text-xs font-semibold ${exceeded ? "bg-[var(--warning-soft)] text-[var(--warning)]" : "bg-[var(--accent-soft)] text-[var(--link)]"}`}>{exceeded ? "Prazo excedido · já pronta" : "Pronta · no médico"}</span>
-          </Link></li>;
+          </Link>{item.status==="em_conferencia" && can(role,"orders.write") && <DoctorReturnButton order={{id:item.id,number:item.number,status:item.status,clientName:item.client_name,detailsHref:`/laboratorio/${item.id}`,updatedAt:item.updated_at}} />}</li>;
         })}</ul>}
         <p className="border-t border-[var(--line)] px-4 py-2 text-xs text-[var(--muted)]">Não contam como atrasadas: o serviço do laboratório já terminou.</p>
       </section>

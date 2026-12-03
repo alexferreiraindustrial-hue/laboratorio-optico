@@ -11,6 +11,7 @@ export type BenchOrder = OrderOperations & {
   clientName: string;
   serviceDescription?: string | null;
   laboratoryName: string | null;
+  supplierPosition?: { stage: string | null; collectedAt: string };
   sellerName: string | null;
   storeName: string | null;
   externalOrderId: string | null;

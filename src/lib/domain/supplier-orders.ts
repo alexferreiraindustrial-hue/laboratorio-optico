@@ -17,6 +17,7 @@ const sourceReport = z.object({
   identity: z.object({"id do pedido": optionalText, "ordem de compra": text, cliente: text.min(1), emissao: optionalText, tipo: optionalText}),
   logistics: z.array(technicalField).max(30).default([]),
   prescription: z.object({OD: eye.optional(), OE: eye.optional()}).default({}),
+  frame_measures: z.array(technicalField).max(20).default([]),
   products: z.array(z.object({"Código":optionalText,"Descrição":optionalText,UN:optionalText,"Qtde.":optionalText})).max(100).default([]),
   history: z.array(z.object({LOCAL:optionalText,"DESCRIÇÃO":optionalText,DATA:optionalText,HORA:optionalText,"OBSERVAÇÃO":optionalText})).max(1000).default([]),
   steps: z.array(z.object({label:text,details:optionalText,marked_visited:z.boolean()})).max(100).default([]),
@@ -49,9 +50,40 @@ export type SupplierSnapshot = {
   observation:string|null;
   last_stage:string|null;
   prescription:{OD?:{lens_description:string|null;fields:{label:string;source_id:string;value:string|null}[]};OE?:{lens_description:string|null;fields:{label:string;source_id:string;value:string|null}[]}};
+  frame_measures?: Partial<Record<FrameMeasure, string>>;
   products:{code:string|null;description:string|null;unit:string|null;quantity:string|null}[];
   history:{local:string|null;description:string|null;date_raw:string|null;time_raw:string|null;observation:string|null}[];
 };
+export const FRAME_MEASURES = ["width", "height", "bridge", "diagonal"] as const;
+type FrameMeasure = typeof FRAME_MEASURES[number];
+const essilorFrameFields: Record<FrameMeasure, string> = {
+  width: "mha", height: "mva", bridge: "ponte", diagonal: "dma",
+};
+const measurePattern = /^\d{1,3}(?:[.,]\d{1,3})?(?:\s*mm)?$/i;
+
+function essilorFrameMeasures(fields: z.infer<typeof technicalField>[]) {
+  const result: SupplierSnapshot["frame_measures"] = {};
+  for (const key of FRAME_MEASURES) {
+    const matches = fields.filter(field => field.source_id === essilorFrameFields[key]);
+    const value = matches.length === 1 ? matches[0].value : null;
+    if (value && measurePattern.test(value)) result[key] = value;
+  }
+  return result;
+}
+
+function zeissFrameMeasures(input?: string): SupplierSnapshot["frame_measures"] {
+  const parts = input?.split(/\s*[/×x]\s*/i);
+  if (parts?.length !== 4 || !parts.every(value => measurePattern.test(value))) return {};
+  const [bridge, height, width, diagonal] = parts;
+  return { bridge, height, width, diagonal };
+}
+
+function zeissEyeMeasure(input: string | undefined, eye: "OD" | "OE") {
+  const matches = [...(input ?? "").matchAll(/\b(OD|OE)\s*[:=]?\s*(\d{1,3}(?:[.,]\d{1,3})?(?:\s*mm)?)(?![\d.,])/gi)]
+    .filter(match => match[1].toUpperCase() === eye);
+  return matches.length === 1 ? matches[0][2] : null;
+}
+
 const approvedPrescription = new Set(["longeEsferico","longeCilindrico","longeEixo","adicao","pertoEsferico","dnp","altura","Base","descentracao"].flatMap(key=>[`${key}OD`,`${key}OE`]));
 const gradeLabels:Record<string,string>={longeEsferico:"Esférico de longe",longeCilindrico:"Cilíndrico de longe",longeEixo:"Eixo",adicao:"Adição",pertoEsferico:"Esférico de perto",dnp:"DNP",altura:"Altura",Base:"Base",descentracao:"Descentração"};
 const money = /[$€£¥]|\b(?:BRL|USD|EUR|pre[cç]os?|valor(?:es)?|custos?|descontos?|subtotal|pagamento|boleto|parcelas?|comiss[aã]o)\b/i;
@@ -75,18 +107,23 @@ function normalizeZeissReport(input:unknown,expected:{queryRef:string;account:st
   const keys={sphere:"longeEsferico",cylinder:"longeCilindrico",axis:"longeEixo",addition:"adicao"} as const;
   for(const eye of ["OD","OE"] as const){
     const grades=report.prescription[eye];
-    if(!grades)continue;
+    const dnp=zeissEyeMeasure(report.details.pupillary_distance,eye);
+    const height=zeissEyeMeasure(report.details.fitting_height,eye);
+    if(!grades&&!dnp&&!height)continue;
     prescription[eye]={lens_description:report.details.product??null,fields:Object.entries(keys).flatMap(([key,id])=>{
-      const value=grades[key as keyof typeof keys];
+      const value=grades?.[key as keyof typeof keys];
       return value?[{label:gradeLabels[id],source_id:`${id}${eye}`,value}]:[];
     })};
+    if (dnp) prescription[eye].fields.push({label:"DNP",source_id:`dnp${eye}`,value:dnp});
+    if (height) prescription[eye].fields.push({label:"Altura",source_id:`altura${eye}`,value:height});
   }
+  const frameMeasures=zeissFrameMeasures(report.details.frame_dimensions);
   const snapshot:SupplierSnapshot={
     provider:"zeiss",query_ref:report.query_ref.toUpperCase(),account:expected.account.trim(),collected_at:report.collected_at,
     supplier_id:report.supplier_id,ordered_at_raw:null,expected_delivery_raw:report.expected_delivery_raw,
     dispatched_at_raw:null,invoiced_at_raw:null,invoice_number:null,shipment_number:null,last_stage:report.last_stage,
     observation:Object.entries(report.details).map(([key,value])=>`${zeissFields[key as keyof typeof zeissFields]}: ${value}`).join("\n")||null,
-    prescription,products:[],history:[],
+    prescription,...(Object.keys(frameMeasures ?? {}).length ? {frame_measures:frameMeasures} : {}),products:[],history:[],
   };
   if(!snapshot.account||money.test(JSON.stringify(snapshot)))throw new Error("Conta ausente ou conteúdo financeiro no arquivo ZEISS.");
   return snapshot;
@@ -108,7 +145,8 @@ export function normalizeSupplierReport(input:unknown, expected:{queryRef:string
   const invoice=report.steps.find(s=>normalizeSupplierText(s.label)==="nfe"&&s.marked_visited);
   const invoiceNumber=invoice?.details?.match(/^\s*([\d.\/-]+)\s+Conclu[ií]do\s*:/i)?.[1]??report.history.map(h=>h["OBSERVAÇÃO"]?.match(/\bNF(?:e)?\.?\s*:\s*([\d.\/-]+)/i)?.[1]).find(Boolean)??null;
   const stage=[...report.steps].reverse().find(s=>s.marked_visited&&normalizeSupplierText(s.label)!=="nfe");
-  const result:SupplierSnapshot={provider:ESSILOR_PROVIDER,query_ref:query,account:report.identity.cliente,collected_at:report.collected_at,supplier_id:report.identity["id do pedido"]??null,ordered_at_raw:report.identity.emissao??null,expected_delivery_raw:value("PrevisaoEntrega"),dispatched_at_raw:value("DataSaida"),invoiced_at_raw:value("DataFaturamento"),invoice_number:invoiceNumber,shipment_number:value("Romaneio"),observation:value("Obs"),last_stage:stage?.label??null,prescription,products:report.products.map(p=>({code:p["Código"]??null,description:p["Descrição"]??null,unit:p.UN??null,quantity:p["Qtde."]??null})),history:report.history.map(h=>({local:h.LOCAL??null,description:h["DESCRIÇÃO"]??null,date_raw:h.DATA??null,time_raw:h.HORA??null,observation:h["OBSERVAÇÃO"]??null}))};
+  const frameMeasures=essilorFrameMeasures(report.frame_measures);
+  const result:SupplierSnapshot={provider:ESSILOR_PROVIDER,query_ref:query,account:report.identity.cliente,collected_at:report.collected_at,supplier_id:report.identity["id do pedido"]??null,ordered_at_raw:report.identity.emissao??null,expected_delivery_raw:value("PrevisaoEntrega"),dispatched_at_raw:value("DataSaida"),invoiced_at_raw:value("DataFaturamento"),invoice_number:invoiceNumber,shipment_number:value("Romaneio"),observation:value("Obs"),last_stage:stage?.label??null,prescription,...(Object.keys(frameMeasures ?? {}).length ? {frame_measures:frameMeasures} : {}),products:report.products.map(p=>({code:p["Código"]??null,description:p["Descrição"]??null,unit:p.UN??null,quantity:p["Qtde."]??null})),history:report.history.map(h=>({local:h.LOCAL??null,description:h["DESCRIÇÃO"]??null,date_raw:h.DATA??null,time_raw:h.HORA??null,observation:h["OBSERVAÇÃO"]??null}))};
   if(money.test(JSON.stringify(result)))throw new Error("Conteúdo financeiro detectado. A importação foi bloqueada.");
   return result;
 }

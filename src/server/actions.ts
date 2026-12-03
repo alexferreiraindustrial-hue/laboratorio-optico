@@ -21,6 +21,18 @@ function lensSpec(input: {
   oeCylinder?: string;
   oeAxis?: string;
   addition?: string;
+  odAddition?: string;
+  oeAddition?: string;
+  odDnp?: string;
+  oeDnp?: string;
+  odHeight?: string;
+  oeHeight?: string;
+  frameWidth?: string;
+  frameHeight?: string;
+  frameBridge?: string;
+  frameDiagonal?: string;
+  lensName?: string;
+  lensKind?: "" | "pronta" | "surfacada";
   frame?: string;
   lensNotes?: string;
 }) {
@@ -32,6 +44,18 @@ function lensSpec(input: {
     oe_cylinder: input.oeCylinder?.trim() || "",
     oe_axis: input.oeAxis?.trim() || "",
     addition: input.addition?.trim() || "",
+    od_addition: input.odAddition?.trim() || "",
+    oe_addition: input.oeAddition?.trim() || "",
+    od_dnp: input.odDnp?.trim() || "",
+    oe_dnp: input.oeDnp?.trim() || "",
+    od_height: input.odHeight?.trim() || "",
+    oe_height: input.oeHeight?.trim() || "",
+    frame_width: input.frameWidth?.trim() || "",
+    frame_height: input.frameHeight?.trim() || "",
+    frame_bridge: input.frameBridge?.trim() || "",
+    frame_diagonal: input.frameDiagonal?.trim() || "",
+    lens_name: input.lensName?.trim() || "",
+    lens_kind: input.lensKind || "",
     frame: input.frame?.trim() || "",
     lens_notes: input.lensNotes?.trim() || "",
   };
@@ -166,6 +190,18 @@ export async function saveOrder(formData: FormData): Promise<ActionResult> {
     oeCylinder: formData.get("oeCylinder") || "",
     oeAxis: formData.get("oeAxis") || "",
     addition: formData.get("addition") || "",
+    odAddition: formData.get("odAddition") || "",
+    oeAddition: formData.get("oeAddition") || "",
+    odDnp: formData.get("odDnp") || "",
+    oeDnp: formData.get("oeDnp") || "",
+    odHeight: formData.get("odHeight") || "",
+    oeHeight: formData.get("oeHeight") || "",
+    frameWidth: formData.get("frameWidth") || "",
+    frameHeight: formData.get("frameHeight") || "",
+    frameBridge: formData.get("frameBridge") || "",
+    frameDiagonal: formData.get("frameDiagonal") || "",
+    lensName: formData.get("lensName") || "",
+    lensKind: formData.get("lensKind") || "",
     frame: formData.get("frame") || "",
     lensNotes: formData.get("lensNotes") || "",
   });

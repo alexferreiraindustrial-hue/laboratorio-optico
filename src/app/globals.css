@@ -556,6 +556,19 @@ body { background: var(--background); line-height: 1.45; }
 
 /* Colunas */
 .bk-column { position: relative; gap: 0; padding: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--bk-col); overflow: visible; }
+/* The assembly board uses the workspace width and leaves most of the viewport to the lanes. */
+.bk-board[data-view="kanban"] .kanban-viewport { --kanban-column-width: clamp(320px, 26vw, 410px); }
+.bk-board[data-view="kanban"] .kanban-scroller { height: clamp(440px, calc(100dvh - 225px), 1100px); }
+.bk-board[data-view="kanban"] .bk-card { padding: 12px 13px; }
+.bk-board[data-view="kanban"] .bk-card-title { font-size: 16px; }
+.supplier-position-chip { display: inline-block; width: fit-content; max-width: 100%; overflow-wrap: anywhere; border-radius: 6px; padding: 2px 7px; background: var(--accent-soft); color: var(--link); font-size: 11.5px; font-weight: 650; }
+@media (min-width: 1024px) {
+  .lab-workspace:has(.bk-board[data-view="kanban"]) { padding-inline-start: 16px; padding-inline-end: 16px; }
+}
+@media (max-width: 767px) {
+  .bk-board[data-view="kanban"] .kanban-viewport { --kanban-column-width: min(87vw, 365px); }
+  .bk-board[data-view="kanban"] .kanban-scroller { height: clamp(350px, 73dvh, 720px); }
+}
 .bk-column.is-over { outline: 2px solid var(--lane); outline-offset: -1px; }
 .bk-col-bar { display: block; flex: none; height: 3px; border-radius: 14px 14px 0 0; background: var(--lane); }
 .bk-col-head { flex: none; padding: 8px 10px 8px; }

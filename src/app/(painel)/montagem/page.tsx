@@ -1,3 +1,4 @@
+import { loadSupplierPositions } from "@/server/supplier-orders";
 import {loadOperations} from "@/server/operations";
 import { OrderDrawer } from "@/components/order-drawer";
 import { OrderWorkspace } from "@/components/order-workspace";
@@ -49,7 +50,7 @@ export default async function MontagemPage({ searchParams }: { searchParams: Pro
 
   const catalogs = await loadCatalogs();
   const ids = (orders ?? []).map((order) => order.id as string);
-  const operations=await loadOperations(supabase,ids);
+  const [operations, supplierPositions] = await Promise.all([loadOperations(supabase,ids), loadSupplierPositions(supabase,ids)]);
   let boardError = error?.message ?? null;
   const occurrenceCount = new Map<string, number>();
   let occurrencesLoaded = true;
@@ -90,6 +91,7 @@ export default async function MontagemPage({ searchParams }: { searchParams: Pro
   const bench: BenchOrder[] = (orders ?? []).map((order) => ({
     ...operations.get(order.id),
     id: order.id as string,
+    supplierPosition: supplierPositions.get(order.id),
     number: order.number as string,
     clientName: order.client_name as string,
     serviceDescription: (order.service_description as string | null) ?? null,

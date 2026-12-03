@@ -60,6 +60,18 @@ export type LensSpec = {
   oe_cylinder?: string;
   oe_axis?: string;
   addition?: string;
+  od_addition?: string;
+  oe_addition?: string;
+  od_dnp?: string;
+  oe_dnp?: string;
+  od_height?: string;
+  oe_height?: string;
+  frame_width?: string;
+  frame_height?: string;
+  frame_bridge?: string;
+  frame_diagonal?: string;
+  lens_name?: string;
+  lens_kind?: "" | "pronta" | "surfacada";
   frame?: string;
   lens_notes?: string;
 };
@@ -91,6 +103,7 @@ export type OrderRow = OrderOperations & {
   status: OrderStatus;
   priority: "normal" | "critica";
   lens_spec: LensSpec;
+  supplier_position?: { stage: string | null; collectedAt: string };
   completed_at: string | null;
   delivered_at: string | null;
   urgency: Urgency;

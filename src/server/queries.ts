@@ -2,6 +2,7 @@ import { drawerWaitingFrame } from "@/lib/domain/operations";
 import { cache } from "react";
 import type { OrderStatus } from "@/lib/domain/constants";
 import type { Laboratory, OrderRow, Seller, SellerStoreLink, Store } from "@/lib/types";
+import { loadSupplierPositions } from "./supplier-orders";
 import { requireProfile } from "./session";
 
 export type OrderFilters = {
@@ -215,12 +216,12 @@ export async function loadOrders(filters: OrderFilters, options?: { statuses?: O
   const { data, error, count } = await query;
   const rows = (data ?? []) as OrderRow[];
   const doctor = filters.tab === "atrasadas" ? await doctorMarks(rows.map((row) => row.id)) : new Set<string>();
-  const [counts, phones, offs, follow] = await Promise.all([stepsDoneByOrder(rows.map((row) => row.id)), clientPhones(rows.map((row) => row.id)), q ? offMarks(rows.map((row) => row.id)) : Promise.resolve(new Map<string, string>()), followupMarks(rows.map((row) => row.id))]);
+  const [counts, phones, offs, follow, supplierPositions] = await Promise.all([stepsDoneByOrder(rows.map((row) => row.id)), clientPhones(rows.map((row) => row.id)), q ? offMarks(rows.map((row) => row.id)) : Promise.resolve(new Map<string, string>()), followupMarks(rows.map((row) => row.id)), loadSupplierPositions(supabase, rows.map(row => row.id))]);
   return {
     orders: rows
       .map((row) => {
         const mark = follow.get(row.id);
-        const merged: OrderRow = { ...row, steps_done: counts.get(row.id) ?? 0, client_phone: phones.get(row.id) ?? null, audit_off_at: offs.get(row.id) ?? null, followup_reason: mark?.reason ?? null, followup_note: mark?.note ?? null, frame_state: (mark?.frame as OrderRow["frame_state"]) ?? null, lens_arrived_at: row.lens_arrived_at ?? mark?.lensArrived ?? null };
+        const merged: OrderRow = { ...row, supplier_position: supplierPositions.get(row.id), steps_done: counts.get(row.id) ?? 0, client_phone: phones.get(row.id) ?? null, audit_off_at: offs.get(row.id) ?? null, followup_reason: mark?.reason ?? null, followup_note: mark?.note ?? null, frame_state: (mark?.frame as OrderRow["frame_state"]) ?? null, lens_arrived_at: row.lens_arrived_at ?? mark?.lensArrived ?? null };
         // VTA com a lente na gaveta: aguarda o cliente trazer a armação, não é atraso.
         return drawerWaitingFrame(merged) ? { ...merged, urgency: "cinza" as const } : merged;
       })

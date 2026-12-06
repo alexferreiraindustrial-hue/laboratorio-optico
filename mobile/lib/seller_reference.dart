@@ -654,17 +654,27 @@ class SellerStatusPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
+    final assistance = sellerIsAssistance(row);
     final follow = sellerFollowupLabel(row);
-    final (text, color, icon) = follow != null
-        ? (follow, c.danger, Icons.visibility_outlined)
-        : sellerAtDoctor(row)
+    final (text, color, icon) = sellerAtDoctor(row)
         ? ('No médico', c.accent, Icons.medical_services_outlined)
         : sellerWaitingFrame(row)
         ? ('Na gaveta · aguardando armação', c.accent, Icons.inventory_2_outlined)
         : sellerInDrawer(row)
         ? ('Na gaveta · pronta', c.ok, Icons.inventory_2_outlined)
-        : (sellerStageOf('${row['status']}').label, c.muted, Icons.schedule_rounded);
-    return Row(
+        : (sellerStageLabel(row), c.muted, Icons.schedule_rounded);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (assistance)
+          Chip(
+            avatar: Icon(Icons.build_outlined, color: c.accent, size: 14),
+            label: Text('Assistência · ${assistanceKindLabel[sellerValueOf(row['assistance_kind'])] ?? 'Garantia'}'),
+          ),
+        if (follow != null && (!assistance || row['followup_reason'] != null))
+          Text(follow, style: TextStyle(color: c.danger, fontWeight: FontWeight.w700)),
+        Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         Icon(icon, size: 12, color: color),
@@ -680,6 +690,8 @@ class SellerStatusPill extends StatelessWidget {
               color: color,
             ),
           ),
+        ),
+      ],
         ),
       ],
     );
@@ -723,8 +735,13 @@ String _tabHint(SellerFilter filter) => switch (filter) {
 List<(SellerSub, String)> _subs(SellerFilter filter) => switch (filter) {
   SellerFilter.production => const [
     (SellerSub.all, 'Todas'),
+    (SellerSub.pendingOrder, 'Pedido a confirmar'),
     (SellerSub.lenses, 'Aguardando lentes'),
     (SellerSub.assembly, 'Na montagem'),
+  ],
+  SellerFilter.followup => const [
+    (SellerSub.all, 'Todas'),
+    (SellerSub.assistance, 'Assistências'),
   ],
   SellerFilter.ready => const [
     (SellerSub.all, 'Todas'),

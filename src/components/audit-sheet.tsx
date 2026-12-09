@@ -81,6 +81,7 @@ export function AuditSheet({ preview }: { preview?: SheetOrder[] } = {}) {
   return (
     <div className="au">
       <div className="no-print au-toolbar">
+        <Link href="/laboratorio/auditoria-local" className="ocm-trigger">Auditoria por local e etiquetas QR</Link>
         <Link href="/pdv" className="ocm-trigger"><ArrowLeft size={15} />PDV</Link>
         <div className="au-chips" role="radiogroup" aria-label="Imprimir por parte">
           <button type="button" role="radio" aria-checked={only === "todas"} onClick={() => setOnly("todas")}>Todas <b>{orders.length}</b></button>

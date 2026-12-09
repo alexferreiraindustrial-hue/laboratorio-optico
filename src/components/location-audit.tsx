@@ -146,7 +146,7 @@ export function LocationAudit({ canMarkOff }: { canMarkOff: boolean }) {
     setBusy(true);
     try {
       const result = await auditMoveOrder(order.id, destination(order, location));
-      setMessage(result.message);
+      setMessage(result.message ?? (result.ok ? "Alteração registrada." : "Não foi possível salvar a alteração."));
       if (result.ok && (!order.audit_off_at || result.reactivated)) {
         setSeen(current => current.map(row => row.id === order.id ? {
           ...row, audit_off_at: null, status: destination(order, location) === "vta" ? "aguardando_lentes" : destination(order, location),
@@ -160,7 +160,7 @@ export function LocationAudit({ canMarkOff }: { canMarkOff: boolean }) {
     setBusy(true);
     try {
       const result = await markLocalAuditMissing(missing.filter(row => selected.includes(row.id)).map(row => ({ id: row.id, updated_at: row.updated_at })));
-      setMessage(result.message);
+      setMessage(result.message ?? (result.ok ? "Alteração registrada." : "Não foi possível salvar a alteração."));
       if (result.ok) {
         setExpected(current => current.filter(row => !result.ids?.includes(row.id)));
         setSelected([]);

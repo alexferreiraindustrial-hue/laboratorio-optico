@@ -145,3 +145,16 @@ export async function importLocalAudit(ids: string[]): Promise<ActionResult & { 
   refreshGeneral();
   return { ok: true, marked, message: `${marked} OS conferidas foram levadas para a auditoria geral.` };
 }
+
+export async function markLocalAuditMissing(orders: { id: string; updated_at: string }[]): Promise<ActionResult & { ids?: string[] }> {
+  const { supabase, role } = await requireProfile();
+  if (!["admin", "gestor"].includes(role)) return { ok: false, message: "Somente administrador ou gestor pode colocar OS em Off." };
+  const { data, error } = await supabase.rpc("mark_local_audit_missing", { p_orders: orders });
+  if (error) return { ok: false, message: actionError(error, "Não foi possível colocar as OS em Off.") ?? "Erro ao salvar." };
+  const ids = (data ?? []) as string[];
+  refreshGeneral();
+  revalidatePath("/laboratorio/auditoria-local");
+  return { ok: true, ids, message: ids.length === orders.length
+    ? `${ids.length} OS em Off.`
+    : `${ids.length} OS em Off. Houve mudanças após a abertura da conferência. Confira as restantes novamente.` };
+}

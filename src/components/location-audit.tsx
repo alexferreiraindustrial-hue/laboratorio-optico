@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Barcode } from "./barcode";
 import { useCallback, useEffect, useState } from "react";
 import { AUDIT_OPEN_STATUSES, auditPositionOf, type AuditPosition } from "@/lib/domain/audit";
+import { locationNumbers } from "@/lib/domain/location-code";
 import { visibleOrderNumber } from "@/lib/domain/orders";
 import { createClient } from "@/lib/supabase/client";
 import { auditMoveOrder, markLocalAuditMissing } from "@/server/audit-actions";
@@ -14,7 +15,7 @@ type Order = {
   frame_state: string | null; lens_arrived_at: string | null;
   audit_off_at: string | null; updated_at: string;
 };
-type Location = { key: string; label: string };
+type Location = { key: string; label: string; number: string };
 const fields = "id,number,external_order_id,client_name,status,seller_id,laboratory_id,frame_state,lens_arrived_at,audit_off_at,updated_at";
 
 function locationBarcode(key: string) {
@@ -24,6 +25,11 @@ function locationBarcode(key: string) {
   const encoded = btoa(String.fromCharCode(...bytes.map(byte => Number.parseInt(byte, 16))))
     .replace(/=+$/, "").replaceAll("+", "-").replaceAll("/", "_");
   return "LG-" + (kind === "seller" ? "V" : "L") + encoded;
+}
+
+/** Nome curto para a etiqueta pequena: "Gaveta · Miriele" → "Miriele". */
+function shortLabel(label: string) {
+  return label.replace(/^Gaveta · /, "").replace(/^Aguardando lente · /, "Lente · ");
 }
 
 function belongs(order: Order, key: string) {
@@ -52,7 +58,6 @@ export function LocationAudit({ canMarkOff }: { canMarkOff: boolean }) {
   const [review, setReview] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [labels, setLabels] = useState<Record<string, string>>({});
   const [printing, setPrinting] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
 
@@ -88,28 +93,26 @@ export function LocationAudit({ canMarkOff }: { canMarkOff: boolean }) {
     const db = createClient();
     let active = true;
     void Promise.all([
-      db.from("sellers").select("id,name").eq("active", true).order("name"),
-      db.from("laboratories").select("id,name").eq("active", true).order("name"),
+      db.from("sellers").select("id,name,quick_code,created_at").eq("active", true).order("name"),
+      db.from("laboratories").select("id,name,created_at").eq("active", true).order("name"),
     ]).then(async ([sellers, labs]) => {
       if (sellers.error || labs.error) throw new Error("Não foi possível carregar os locais.");
-      const items = [
-        ...sellers.data.map(row => ({ key: "seller:" + row.id, label: "Gaveta · " + row.name })),
-        ...labs.data.map(row => ({ key: "lab:" + row.id, label: "Aguardando lente · " + row.name })),
+      const base = [
+        ...sellers.data.map(row => ({ key: "seller:" + row.id, label: "Gaveta · " + row.name, quickCode: row.quick_code as number | null, createdAt: row.created_at as string })),
+        ...labs.data.map(row => ({ key: "lab:" + row.id, label: "Aguardando lente · " + row.name, createdAt: row.created_at as string })),
         { key: "montagem", label: "Montagem" }, { key: "medico", label: "Médico" },
       ];
+      const numbers = locationNumbers(base);
+      const items: Location[] = base.map(item => ({ key: item.key, label: item.label, number: numbers[item.key] }));
       if (!active) return;
       setLocations(items);
-      const requested = new URLSearchParams(window.location.search).get("local");
+      // ?codigo=99100004 vem do bipe da etiqueta no PDV; ?local=… dos QR antigos.
+      const params = new URLSearchParams(window.location.search);
+      const requested = items.find(item => item.number === params.get("codigo"))?.key ?? params.get("local");
       if (requested && items.some(item => item.key === requested)) {
         setLocation(requested);
         void start(requested);
       }
-      const QR = await import("qrcode");
-      const codes = await Promise.all(items.map(async item => [item.key, await QR.toDataURL(
-        window.location.origin + "/laboratorio/auditoria-local?local=" + encodeURIComponent(item.key),
-        { width: 220, margin: 3 },
-      )]));
-      if (active) setLabels(Object.fromEntries(codes));
     }).catch(error => { if (active) setMessage(error.message); });
     return () => { active = false; };
   }, [start]);
@@ -120,7 +123,8 @@ export function LocationAudit({ canMarkOff }: { canMarkOff: boolean }) {
     if (!fromManual) setScan("");
     let url: URL | null = null;
     try { url = new URL(value); } catch { /* Número digitado ou código de barras. */ }
-    const barcodeLocation = locations.find(item => locationBarcode(item.key) === value);
+    // Etiqueta numérica (atual) ou o código antigo LG-… das etiquetas já impressas.
+    const barcodeLocation = locations.find(item => item.number === value || locationBarcode(item.key) === value);
     if (!fromManual && (barcodeLocation || (url?.origin === window.location.origin && url.pathname === "/laboratorio/auditoria-local"))) {
       if (started && !window.confirm("Trocar de local e descartar a conferência aberta?")) return;
       const key = barcodeLocation?.key ?? url?.searchParams.get("local");
@@ -195,7 +199,7 @@ export function LocationAudit({ canMarkOff }: { canMarkOff: boolean }) {
           {locations.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
         </select>
         <button type="button" className="ocm-trigger" disabled={!location || started || busy} onClick={() => void start(location)}>Abrir local</button>
-        <button type="button" className="ocm-trigger" disabled={!locations.length || Object.keys(labels).length !== locations.length} onClick={() => {
+        <button type="button" className="ocm-trigger" disabled={!locations.length} onClick={() => {
           setPrinting(true);
           requestAnimationFrame(() => requestAnimationFrame(() => { window.print(); setPrinting(false); }));
         }}>Imprimir etiquetas dos locais</button>
@@ -232,12 +236,11 @@ export function LocationAudit({ canMarkOff }: { canMarkOff: boolean }) {
         <button type="button" className="ocm-trigger" disabled={busy} onClick={() => { setReview(false); setStarted(false); setSelected([]); setMessage(""); }}>Encerrar e trocar de local</button>
       </>}
     </div>
-    {printing && <div className="au-sheet grid grid-cols-2 gap-4 bg-white p-4 text-black">
-      {locations.map(item => <section key={item.key} className="break-inside-avoid border border-black p-4 text-center">
-        <h2 className="text-lg font-bold">{item.label}</h2>
-        <Barcode value={locationBarcode(item.key)} module={1} height={48} className="mx-auto max-w-full" />
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={labels[item.key]} alt="" width={150} height={150} className="mx-auto" />
+    {printing && <div className="au-sheet loc-tags">
+      {locations.map(item => <section key={item.key} className="loc-tag">
+        <b>{shortLabel(item.label)}</b>
+        <Barcode value={item.number} module={1} height={30} showText={false} className="loc-tag-bars" />
+        <span>{item.number}</span>
       </section>)}
     </div>}
   </main>;

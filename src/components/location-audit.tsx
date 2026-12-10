@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Barcode } from "./barcode";
 import { useEffect, useState } from "react";
 import { AUDIT_OPEN_STATUSES, auditPositionOf, type AuditPosition } from "@/lib/domain/audit";
 import { visibleOrderNumber } from "@/lib/domain/orders";
@@ -15,6 +16,15 @@ type Order = {
 };
 type Location = { key: string; label: string };
 const fields = "id,number,external_order_id,client_name,status,seller_id,laboratory_id,frame_state,lens_arrived_at,audit_off_at,updated_at";
+
+function locationBarcode(key: string) {
+  const [kind, id] = key.split(":");
+  if (!id) return "LG-" + kind.toUpperCase();
+  const bytes = id.replaceAll("-", "").match(/../g) ?? [];
+  const encoded = btoa(String.fromCharCode(...bytes.map(byte => Number.parseInt(byte, 16))))
+    .replace(/=+$/, "").replaceAll("+", "-").replaceAll("/", "_");
+  return "LG-" + (kind === "seller" ? "V" : "L") + encoded;
+}
 
 function belongs(order: Order, key: string) {
   const [kind, id] = key.split(":");
@@ -107,9 +117,10 @@ export function LocationAudit({ canMarkOff }: { canMarkOff: boolean }) {
     setScan("");
     let url: URL | null = null;
     try { url = new URL(value); } catch { /* Número digitado ou código de barras. */ }
-    if (url?.origin === window.location.origin && url.pathname === "/laboratorio/auditoria-local") {
+    const barcodeLocation = locations.find(item => locationBarcode(item.key) === value);
+    if (barcodeLocation || (url?.origin === window.location.origin && url.pathname === "/laboratorio/auditoria-local")) {
       if (started && !window.confirm("Trocar de local e descartar a conferência aberta?")) return;
-      await start(url.searchParams.get("local") ?? "");
+      await start(barcodeLocation?.key ?? url?.searchParams.get("local") ?? "");
       return;
     }
     if (!started || review) { setMessage("Abra um local antes de bipar a OS."); return; }
@@ -181,10 +192,10 @@ export function LocationAudit({ canMarkOff }: { canMarkOff: boolean }) {
         <button type="button" className="ocm-trigger" disabled={!locations.length || Object.keys(labels).length !== locations.length} onClick={() => {
           setPrinting(true);
           requestAnimationFrame(() => requestAnimationFrame(() => { window.print(); setPrinting(false); }));
-        }}>Imprimir QR Codes dos locais</button>
+        }}>Imprimir etiquetas dos locais</button>
       </div>
       <form className="flex gap-2" onSubmit={event => { event.preventDefault(); if (!busy) void readScan(); }}>
-        <input id="audit-location-scan" aria-label="Bipe o QR do local ou da OS" className="border p-2" value={scan} onChange={event => setScan(event.target.value)} placeholder="Bipe o QR do local ou da OS" />
+        <input id="audit-location-scan" aria-label="Bipe o código do local ou da OS" className="border p-2" value={scan} onChange={event => setScan(event.target.value)} placeholder="Bipe o código do local ou da OS" />
         <button className="ocm-trigger" disabled={busy || !scan.trim()}>Registrar bipe</button>
       </form>
       <p role="status">{message}</p>
@@ -209,6 +220,7 @@ export function LocationAudit({ canMarkOff }: { canMarkOff: boolean }) {
     {printing && <div className="au-sheet grid grid-cols-2 gap-4 bg-white p-4 text-black">
       {locations.map(item => <section key={item.key} className="break-inside-avoid border border-black p-4 text-center">
         <h2 className="text-lg font-bold">{item.label}</h2>
+        <Barcode value={locationBarcode(item.key)} module={1} height={48} className="mx-auto max-w-full" />
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={labels[item.key]} alt="" width={150} height={150} className="mx-auto" />
       </section>)}

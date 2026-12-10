@@ -27,6 +27,11 @@ function locationBarcode(key: string) {
   return "LG-" + (kind === "seller" ? "V" : "L") + encoded;
 }
 
+/** Nome curto para a etiqueta pequena: "Gaveta · Miriele" → "Miriele". */
+function shortLabel(label: string) {
+  return label.replace(/^Gaveta · /, "").replace(/^Aguardando lente · /, "Lente · ");
+}
+
 function belongs(order: Order, key: string) {
   const [kind, id] = key.split(":");
   const position = auditPositionOf(order);
@@ -53,7 +58,6 @@ export function LocationAudit({ canMarkOff }: { canMarkOff: boolean }) {
   const [review, setReview] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [labels, setLabels] = useState<Record<string, string>>({});
   const [printing, setPrinting] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
 
@@ -102,17 +106,13 @@ export function LocationAudit({ canMarkOff }: { canMarkOff: boolean }) {
       const items: Location[] = base.map(item => ({ key: item.key, label: item.label, number: numbers[item.key] }));
       if (!active) return;
       setLocations(items);
-      const requested = new URLSearchParams(window.location.search).get("local");
+      // ?codigo=99100004 vem do bipe da etiqueta no PDV; ?local=… dos QR antigos.
+      const params = new URLSearchParams(window.location.search);
+      const requested = items.find(item => item.number === params.get("codigo"))?.key ?? params.get("local");
       if (requested && items.some(item => item.key === requested)) {
         setLocation(requested);
         void start(requested);
       }
-      const QR = await import("qrcode");
-      const codes = await Promise.all(items.map(async item => [item.key, await QR.toDataURL(
-        window.location.origin + "/laboratorio/auditoria-local?local=" + encodeURIComponent(item.key),
-        { width: 220, margin: 3 },
-      )]));
-      if (active) setLabels(Object.fromEntries(codes));
     }).catch(error => { if (active) setMessage(error.message); });
     return () => { active = false; };
   }, [start]);
@@ -199,7 +199,7 @@ export function LocationAudit({ canMarkOff }: { canMarkOff: boolean }) {
           {locations.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
         </select>
         <button type="button" className="ocm-trigger" disabled={!location || started || busy} onClick={() => void start(location)}>Abrir local</button>
-        <button type="button" className="ocm-trigger" disabled={!locations.length || Object.keys(labels).length !== locations.length} onClick={() => {
+        <button type="button" className="ocm-trigger" disabled={!locations.length} onClick={() => {
           setPrinting(true);
           requestAnimationFrame(() => requestAnimationFrame(() => { window.print(); setPrinting(false); }));
         }}>Imprimir etiquetas dos locais</button>
@@ -236,13 +236,11 @@ export function LocationAudit({ canMarkOff }: { canMarkOff: boolean }) {
         <button type="button" className="ocm-trigger" disabled={busy} onClick={() => { setReview(false); setStarted(false); setSelected([]); setMessage(""); }}>Encerrar e trocar de local</button>
       </>}
     </div>
-    {printing && <div className="au-sheet grid grid-cols-2 gap-4 bg-white p-4 text-black">
-      {locations.map(item => <section key={item.key} className="break-inside-avoid border border-black p-4 text-center">
-        <h2 className="text-lg font-bold">{item.label}</h2>
-        <Barcode value={item.number} module={3} height={60} showText={false} className="mx-auto my-2 max-w-full" />
-        <p className="font-mono text-2xl font-bold tracking-widest">{item.number}</p>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={labels[item.key]} alt="" width={110} height={110} className="mx-auto" />
+    {printing && <div className="au-sheet loc-tags">
+      {locations.map(item => <section key={item.key} className="loc-tag">
+        <b>{shortLabel(item.label)}</b>
+        <Barcode value={item.number} module={1} height={30} showText={false} className="loc-tag-bars" />
+        <span>{item.number}</span>
       </section>)}
     </div>}
   </main>;

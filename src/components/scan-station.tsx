@@ -10,6 +10,7 @@ import { STATUS_LABEL, type AppRole, type OrderStatus } from "@/lib/domain/const
 import { deadlineText, pdvAlerts, RADAR_STATUSES, radarGroups, type RadarLane, type RadarOrder } from "@/lib/domain/pdv";
 import { can } from "@/lib/domain/permissions";
 import { isPublicCode } from "@/lib/domain/qr";
+import { isLocationNumber } from "@/lib/domain/location-code";
 import { parseScanCode, SCAN_ACTIONS, scanAlreadyDone, scanBlockReason, type ScanAction } from "@/lib/domain/scan";
 import { createClient } from "@/lib/supabase/client";
 import { changeOrderStatus } from "@/server/actions";
@@ -243,6 +244,8 @@ export function ScanStation({ role, embedded = false }: { role: AppRole; embedde
   function submit(raw: string) {
     const text = raw.trim();
     setCode("");
+    // Etiqueta fixa da gaveta/prateleira: abre direto a auditoria daquele local, em qualquer modo.
+    if (isLocationNumber(text)) { router.push(`/laboratorio/auditoria-local?codigo=${text}`); return; }
     if (!text || !action) return;
     if (inflight.current.has(text)) return;
     if (last.current && last.current.code === text && Date.now() < last.current.until) return;

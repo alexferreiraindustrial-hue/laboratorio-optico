@@ -1008,6 +1008,13 @@ h1, .display { letter-spacing: -0.02em; font-weight: 700; }
 .au-chips button b { margin-left: 4px; color: var(--ink); font-variant-numeric: tabular-nums; }
 .au-chips button[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
 .au-sheet { max-width: 1000px; padding: 24px; border-radius: 12px; background: #fff; color: #1d1d1d; }
+/* Etiqueta de local: pequena (≈ 50 × 20 mm) para colar na gaveta sem chamar atenção.
+   Barras com 38 mm de largura (≈ 0,38 mm por módulo), boas para leitor comum. */
+.loc-tags { display: grid; grid-template-columns: repeat(3, 52mm); gap: 4mm; color: #000; }
+.loc-tag { display: grid; justify-items: center; gap: 0.6mm; width: 52mm; padding: 1.5mm 0; border: 0.2mm dashed #bbb; break-inside: avoid; }
+.loc-tag b { max-width: 48mm; overflow: hidden; font: 600 7.5pt/1.1 var(--font-sans, sans-serif); white-space: nowrap; text-overflow: ellipsis; }
+.loc-tag-bars { width: 38mm !important; height: 9mm !important; }
+.loc-tag span { font: 500 7pt/1 ui-monospace, monospace; letter-spacing: 0.4mm; }
 .au-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; padding-bottom: 10px; border-bottom: 2px solid #1d1d1d; }
 .au-head h1 { margin: 0; font-size: 22px; font-weight: 700; }
 .au-head p { margin: 2px 0 0; font-size: 12px; color: #555; }

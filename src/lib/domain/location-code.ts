@@ -9,6 +9,11 @@
 
 export type LocationSource = { key: string; quickCode?: number | null; createdAt?: string | null };
 
+/** O bipe é a etiqueta fixa de um local (e não uma OS)? */
+export function isLocationNumber(value: string) {
+  return /^99[1-4]\d{5}$/.test(value.trim());
+}
+
 export const FIXED_LOCATION_NUMBERS: Record<string, string> = { montagem: "99300000", medico: "99400000" };
 
 const pad = (n: number) => String(n).padStart(5, "0");

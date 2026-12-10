@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { code128Widths } from "./code128";
-import { locationNumbers } from "./location-code";
+import { isLocationNumber, locationNumbers } from "./location-code";
 
 const SELLER = "seller:00000000-0000-0000-0000-000000000001";
 
@@ -25,6 +25,16 @@ describe("número fixo do local", () => {
     const both = locationNumbers([fresh, old]);
     expect(both[old.key]).toBe(alone);
     expect(both[fresh.key]).not.toBe(alone);
+  });
+});
+
+describe("bipe da etiqueta de local", () => {
+  it("reconhece a etiqueta e não confunde com número de OS", () => {
+    expect(isLocationNumber("99100004")).toBe(true);
+    expect(isLocationNumber(" 99300000\n")).toBe(true);
+    expect(isLocationNumber("488577")).toBe(false);
+    expect(isLocationNumber("99500000")).toBe(false);
+    expect(isLocationNumber("OS-2026-000123")).toBe(false);
   });
 });
 

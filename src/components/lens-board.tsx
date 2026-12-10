@@ -13,7 +13,7 @@ import { LENS_RISK, lensRisk, type LensRisk } from "@/lib/domain/flow";
 import { lensPriority, sortLensPriority } from "@/lib/domain/lens-priority";
 import { visibleOrderNumber } from "@/lib/domain/orders";
 import { dueDeltaLabel } from "@/lib/domain/urgency";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, toDateTimeLocalValue } from "@/lib/format";
 import { updateLensForecast } from "@/server/flow-actions";
 import { quickMoveOrders } from "@/server/quick-actions";
 import { receiveOrderFrame } from "@/server/operations-actions";
@@ -49,11 +49,12 @@ function LensLine({row,now,index,selected,onToggle,canEdit,canRelease,disabled}:
   <OrderReminder orderId={row.id} number={visibleOrderNumber(row)} clientName={row.client_name} reason={row.followup_reason} note={row.followup_note} editable={canEdit}/>
   <div id={panelId} hidden={!expanded} className="lens-list-expanded border-t border-[var(--line)] bg-[var(--background)] px-4 py-3">
    <div className="mb-2 flex flex-wrap gap-x-6 gap-y-1 text-xs text-[var(--muted)]"><span>Cliente: <strong className="text-[var(--ink)]">{row.client_name}</strong></span><span>Vendedora: {row.seller_name||"Não informada"}{row.store_name?` · ${row.store_name}`:""}</span><span>Laboratório: {row.laboratory_name||"Não informado"}</span>{row.due_at&&<span className="lens-priority-text font-semibold">{dueDeltaLabel(row.due_at,now,"aguardando_lentes")}</span>}</div>
-   {canEdit?<div className="grid gap-3 lg:grid-cols-[minmax(180px,1fr)_2fr]"><OrderLaboratory orderId={row.id}/><form className="grid items-end gap-2 sm:grid-cols-2 xl:grid-cols-[1fr_1fr_auto]" onSubmit={event=>{
+   {canEdit?<div className="grid gap-3 lg:grid-cols-[minmax(180px,1fr)_2fr]"><OrderLaboratory orderId={row.id}/><form className="grid items-end gap-2 sm:grid-cols-3 xl:grid-cols-[1fr_1fr_1fr_auto]" onSubmit={event=>{
       event.preventDefault();if(pending)return;const data=new FormData(event.currentTarget);
-      start(async()=>{setError(null);setMessage(null);try{const result=await updateLensForecast(row.id,String(data.get("date")||"")||null,String(data.get("ref")||"")||null);if(!result.ok){setError(result.message);return;}setMessage(result.message??"Pedido atualizado.");router.refresh();}catch{setError("Não foi possível salvar. Confira a conexão e tente novamente.");}});
+      start(async()=>{setError(null);setMessage(null);try{const result=await updateLensForecast(row.id,String(data.get("date")||"")||null,String(data.get("ref")||"")||null,String(data.get("due")||"")||null);if(!result.ok){setError(result.message);return;}setMessage(result.message??"Pedido atualizado.");router.refresh();}catch{setError("Não foi possível salvar. Confira a conexão e tente novamente.");}});
      }}>
-      <Field label="Previsão de chegada"><Input name="date" type="date" defaultValue={row.lens_expected_at?ymd.format(new Date(row.lens_expected_at)):""} disabled={pending}/></Field>
+      <Field label="Prazo do cliente"><Input name="due" type="datetime-local" defaultValue={toDateTimeLocalValue(row.due_at)} disabled={pending}/></Field>
+      <Field label="Chegada da lente"><Input name="date" type="date" defaultValue={row.lens_expected_at?ymd.format(new Date(row.lens_expected_at)):""} disabled={pending}/></Field>
       <Field label="Pedido no fornecedor"><Input name="ref" maxLength={60} defaultValue={row.lens_supplier_ref??""} disabled={pending}/></Field>
       <Button type="submit" size="sm" variant="secondary" disabled={pending}>{pending?"Salvando…":"Salvar pedido"}</Button><div className="col-span-full"><Feedback error={error} message={message}/></div>
      </form></div>:<p className="text-xs text-[var(--muted)]">Pedido no fornecedor: {row.lens_supplier_ref||"Não informado"}</p>}

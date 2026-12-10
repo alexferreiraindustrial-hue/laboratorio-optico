@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Barcode } from "./barcode";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AUDIT_OPEN_STATUSES, auditPositionOf, type AuditPosition } from "@/lib/domain/audit";
 import { visibleOrderNumber } from "@/lib/domain/orders";
 import { createClient } from "@/lib/supabase/client";
@@ -48,6 +48,7 @@ export function LocationAudit({ canMarkOff }: { canMarkOff: boolean }) {
   const [expected, setExpected] = useState<Order[]>([]);
   const [seen, setSeen] = useState<Order[]>([]);
   const [scan, setScan] = useState("");
+  const [manual, setManual] = useState("");
   const [review, setReview] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -55,36 +56,8 @@ export function LocationAudit({ canMarkOff }: { canMarkOff: boolean }) {
   const [printing, setPrinting] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
 
-  useEffect(() => {
-    const db = createClient();
-    let active = true;
-    void Promise.all([
-      db.from("sellers").select("id,name").eq("active", true).order("name"),
-      db.from("laboratories").select("id,name").eq("active", true).order("name"),
-    ]).then(async ([sellers, labs]) => {
-      if (sellers.error || labs.error) throw new Error("Não foi possível carregar os locais.");
-      const items = [
-        ...sellers.data.map(row => ({ key: "seller:" + row.id, label: "Gaveta · " + row.name })),
-        ...labs.data.map(row => ({ key: "lab:" + row.id, label: "Aguardando lente · " + row.name })),
-        { key: "montagem", label: "Montagem" }, { key: "medico", label: "Médico" },
-      ];
-      if (!active) return;
-      setLocations(items);
-      const requested = new URLSearchParams(window.location.search).get("local");
-      if (items.some(item => item.key === requested)) setLocation(requested!);
-      const QR = await import("qrcode");
-      const codes = await Promise.all(items.map(async item => [item.key, await QR.toDataURL(
-        window.location.origin + "/laboratorio/auditoria-local?local=" + encodeURIComponent(item.key),
-        { width: 220, margin: 3 },
-      )]));
-      if (active) setLabels(Object.fromEntries(codes));
-    }).catch(error => { if (active) setMessage(error.message); });
-    return () => { active = false; };
-  }, []);
-
   const [started, setStarted] = useState(false);
-  async function start(key: string) {
-    if (!locations.some(item => item.key === key)) return;
+  const start = useCallback(async (key: string) => {
     setBusy(true);
     try {
       const db = createClient();
@@ -109,18 +82,50 @@ export function LocationAudit({ canMarkOff }: { canMarkOff: boolean }) {
     } finally {
       setBusy(false);
     }
-  }
+  }, []);
 
-  async function readScan() {
-    const value = scan.trim();
+  useEffect(() => {
+    const db = createClient();
+    let active = true;
+    void Promise.all([
+      db.from("sellers").select("id,name").eq("active", true).order("name"),
+      db.from("laboratories").select("id,name").eq("active", true).order("name"),
+    ]).then(async ([sellers, labs]) => {
+      if (sellers.error || labs.error) throw new Error("Não foi possível carregar os locais.");
+      const items = [
+        ...sellers.data.map(row => ({ key: "seller:" + row.id, label: "Gaveta · " + row.name })),
+        ...labs.data.map(row => ({ key: "lab:" + row.id, label: "Aguardando lente · " + row.name })),
+        { key: "montagem", label: "Montagem" }, { key: "medico", label: "Médico" },
+      ];
+      if (!active) return;
+      setLocations(items);
+      const requested = new URLSearchParams(window.location.search).get("local");
+      if (requested && items.some(item => item.key === requested)) {
+        setLocation(requested);
+        void start(requested);
+      }
+      const QR = await import("qrcode");
+      const codes = await Promise.all(items.map(async item => [item.key, await QR.toDataURL(
+        window.location.origin + "/laboratorio/auditoria-local?local=" + encodeURIComponent(item.key),
+        { width: 220, margin: 3 },
+      )]));
+      if (active) setLabels(Object.fromEntries(codes));
+    }).catch(error => { if (active) setMessage(error.message); });
+    return () => { active = false; };
+  }, [start]);
+
+  async function readScan(fromManual = false) {
+    const value = (fromManual ? manual : scan).trim();
     if (!value) return;
-    setScan("");
+    if (!fromManual) setScan("");
     let url: URL | null = null;
     try { url = new URL(value); } catch { /* Número digitado ou código de barras. */ }
     const barcodeLocation = locations.find(item => locationBarcode(item.key) === value);
-    if (barcodeLocation || (url?.origin === window.location.origin && url.pathname === "/laboratorio/auditoria-local")) {
+    if (!fromManual && (barcodeLocation || (url?.origin === window.location.origin && url.pathname === "/laboratorio/auditoria-local"))) {
       if (started && !window.confirm("Trocar de local e descartar a conferência aberta?")) return;
-      await start(barcodeLocation?.key ?? url?.searchParams.get("local") ?? "");
+      const key = barcodeLocation?.key ?? url?.searchParams.get("local");
+      if (key && locations.some(item => item.key === key)) await start(key);
+      else setMessage("Local inválido ou inativo.");
       return;
     }
     if (!started || review) { setMessage("Abra um local antes de bipar a OS."); return; }
@@ -137,12 +142,13 @@ export function LocationAudit({ canMarkOff }: { canMarkOff: boolean }) {
       const order = data[0] as Order;
       if (!auditPositionOf(order)) { setMessage("OS entregue ou cancelada. Confira o histórico."); return; }
       setSeen(current => current.some(row => row.id === order.id) ? current : [...current, order]);
+      if (fromManual) setManual("");
       setMessage("Conferida · " + visibleOrderNumber(order));
     } catch {
       setMessage("Não foi possível consultar a OS. Bipe novamente.");
     } finally {
       setBusy(false);
-      requestAnimationFrame(() => document.getElementById("audit-location-scan")?.focus());
+      if (!fromManual) requestAnimationFrame(() => document.getElementById("audit-location-scan")?.focus());
     }
   }
 
@@ -182,7 +188,7 @@ export function LocationAudit({ canMarkOff }: { canMarkOff: boolean }) {
   return <main className="grid gap-4">
     <div className="no-print grid gap-3">
       <Link href="/laboratorio/auditoria">Folha de auditoria</Link>
-      <h1 className="text-xl font-semibold">Auditoria por local</h1>
+      <h1 className="text-xl font-semibold">{started ? locations.find(item => item.key === location)?.label : "Auditoria por local"}</h1>
       <div className="flex flex-wrap gap-3">
         <select aria-label="Local para conferir" value={location} disabled={started || busy} onChange={event => setLocation(event.target.value)}>
           <option value="">Escolha o local</option>
@@ -198,6 +204,15 @@ export function LocationAudit({ canMarkOff }: { canMarkOff: boolean }) {
         <input id="audit-location-scan" aria-label="Bipe o código do local ou da OS" className="border p-2" value={scan} onChange={event => setScan(event.target.value)} placeholder="Bipe o código do local ou da OS" />
         <button className="ocm-trigger" disabled={busy || !scan.trim()}>Registrar bipe</button>
       </form>
+      {started && !review && <form className="flex flex-wrap items-end gap-2" onSubmit={event => {
+        event.preventDefault();
+        if (!busy) void readScan(true);
+      }}>
+        <label className="grid gap-1">Número da OS sem código de barras
+          <input className="border p-2" value={manual} onChange={event => setManual(event.target.value)} />
+        </label>
+        <button type="submit" className="ocm-trigger" disabled={busy || !manual.trim()}>Adicionar OS</button>
+      </form>}
       <p role="status">{message}</p>
       {started && <p>{seen.length} OS bipadas · {expected.length} esperadas no início</p>}
       {started && !review && <button type="button" className="ocm-trigger" disabled={busy} onClick={() => setReview(true)}>Concluir conferência</button>}

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Barcode } from "./barcode";
 import { useCallback, useEffect, useState } from "react";
 import { AUDIT_OPEN_STATUSES, auditPositionOf, type AuditPosition } from "@/lib/domain/audit";
+import { locationNumbers } from "@/lib/domain/location-code";
 import { visibleOrderNumber } from "@/lib/domain/orders";
 import { createClient } from "@/lib/supabase/client";
 import { auditMoveOrder, markLocalAuditMissing } from "@/server/audit-actions";
@@ -14,7 +15,7 @@ type Order = {
   frame_state: string | null; lens_arrived_at: string | null;
   audit_off_at: string | null; updated_at: string;
 };
-type Location = { key: string; label: string };
+type Location = { key: string; label: string; number: string };
 const fields = "id,number,external_order_id,client_name,status,seller_id,laboratory_id,frame_state,lens_arrived_at,audit_off_at,updated_at";
 
 function locationBarcode(key: string) {
@@ -88,15 +89,17 @@ export function LocationAudit({ canMarkOff }: { canMarkOff: boolean }) {
     const db = createClient();
     let active = true;
     void Promise.all([
-      db.from("sellers").select("id,name").eq("active", true).order("name"),
-      db.from("laboratories").select("id,name").eq("active", true).order("name"),
+      db.from("sellers").select("id,name,quick_code,created_at").eq("active", true).order("name"),
+      db.from("laboratories").select("id,name,created_at").eq("active", true).order("name"),
     ]).then(async ([sellers, labs]) => {
       if (sellers.error || labs.error) throw new Error("Não foi possível carregar os locais.");
-      const items = [
-        ...sellers.data.map(row => ({ key: "seller:" + row.id, label: "Gaveta · " + row.name })),
-        ...labs.data.map(row => ({ key: "lab:" + row.id, label: "Aguardando lente · " + row.name })),
+      const base = [
+        ...sellers.data.map(row => ({ key: "seller:" + row.id, label: "Gaveta · " + row.name, quickCode: row.quick_code as number | null, createdAt: row.created_at as string })),
+        ...labs.data.map(row => ({ key: "lab:" + row.id, label: "Aguardando lente · " + row.name, createdAt: row.created_at as string })),
         { key: "montagem", label: "Montagem" }, { key: "medico", label: "Médico" },
       ];
+      const numbers = locationNumbers(base);
+      const items: Location[] = base.map(item => ({ key: item.key, label: item.label, number: numbers[item.key] }));
       if (!active) return;
       setLocations(items);
       const requested = new URLSearchParams(window.location.search).get("local");
@@ -120,7 +123,8 @@ export function LocationAudit({ canMarkOff }: { canMarkOff: boolean }) {
     if (!fromManual) setScan("");
     let url: URL | null = null;
     try { url = new URL(value); } catch { /* Número digitado ou código de barras. */ }
-    const barcodeLocation = locations.find(item => locationBarcode(item.key) === value);
+    // Etiqueta numérica (atual) ou o código antigo LG-… das etiquetas já impressas.
+    const barcodeLocation = locations.find(item => item.number === value || locationBarcode(item.key) === value);
     if (!fromManual && (barcodeLocation || (url?.origin === window.location.origin && url.pathname === "/laboratorio/auditoria-local"))) {
       if (started && !window.confirm("Trocar de local e descartar a conferência aberta?")) return;
       const key = barcodeLocation?.key ?? url?.searchParams.get("local");
@@ -235,9 +239,10 @@ export function LocationAudit({ canMarkOff }: { canMarkOff: boolean }) {
     {printing && <div className="au-sheet grid grid-cols-2 gap-4 bg-white p-4 text-black">
       {locations.map(item => <section key={item.key} className="break-inside-avoid border border-black p-4 text-center">
         <h2 className="text-lg font-bold">{item.label}</h2>
-        <Barcode value={locationBarcode(item.key)} module={1} height={48} className="mx-auto max-w-full" />
+        <Barcode value={item.number} module={3} height={60} showText={false} className="mx-auto my-2 max-w-full" />
+        <p className="font-mono text-2xl font-bold tracking-widest">{item.number}</p>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={labels[item.key]} alt="" width={150} height={150} className="mx-auto" />
+        <img src={labels[item.key]} alt="" width={110} height={110} className="mx-auto" />
       </section>)}
     </div>}
   </main>;

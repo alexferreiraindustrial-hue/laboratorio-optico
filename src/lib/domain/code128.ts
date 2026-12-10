@@ -15,6 +15,7 @@ const PATTERNS = [
   "114131", "311141", "411131", "211412", "211214", "211232",
 ];
 const START_B = 104;
+const START_C = 105;
 const STOP = "2331112";
 
 /** Só caracteres imprimíveis ASCII (espaço até ~) entram no conjunto B. */
@@ -22,10 +23,16 @@ export function code128Encodable(value: string) {
   return value.length > 0 && value.length <= 40 && /^[\x20-\x7E]+$/.test(value);
 }
 
-/** Larguras alternadas barra/espaço (começa com barra), incluindo início, verificador e fim. */
+/**
+ * Larguras alternadas barra/espaço (começa com barra), incluindo início, verificador e fim.
+ * Só dígitos, em quantidade par: conjunto C (dois dígitos por símbolo, barras mais largas
+ * no mesmo espaço e leitura mais fácil). O leitor devolve o mesmo texto nos dois conjuntos.
+ */
 export function code128Widths(value: string): number[] {
   if (!code128Encodable(value)) throw new Error("Código inválido para Code 128.");
-  const codes = [START_B, ...[...value].map((char) => char.charCodeAt(0) - 32)];
+  const codes = /^(\d\d)+$/.test(value)
+    ? [START_C, ...(value.match(/\d\d/g) ?? []).map(Number)]
+    : [START_B, ...[...value].map((char) => char.charCodeAt(0) - 32)];
   const check = codes.reduce((sum, code, index) => sum + code * (index === 0 ? 1 : index), 0) % 103;
   const pattern = [...codes, check].map((code) => PATTERNS[code]).join("") + STOP;
   return [...pattern].map(Number);

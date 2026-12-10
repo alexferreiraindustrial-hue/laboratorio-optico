@@ -159,7 +159,7 @@ function ActionsMenu({ order, role, at, onClose, onDeliver, onDoctor, onRepositi
         <p className="ocm-title"><ArrowLeft size={13} />Voltar para</p>
         {back.map((status) => <button key={status} type="button" role="menuitem" disabled={pending} onClick={() => move(status as OrderStatus)} className="ocm-item"><span className="ocm-dot" style={stageStyle(status as OrderStatus)} />{STATUS_LABEL[status as OrderStatus]}</button>)}
       </> : null}
-      {canReposition(role, order.status) ? <button type="button" role="menuitem" disabled={pending} onClick={onReposition} className="ocm-item"><MoveHorizontal size={16} />{order.status === "pronto" ? "Desfazer pronto · mudar posição…" : "Mudar posição (inclui VTA)…"}</button> : null}
+      {canReposition(role, order.status) ? <button type="button" role="menuitem" disabled={pending} onClick={onReposition} className="ocm-item"><MoveHorizontal size={16} />{order.status === "entregue" ? "Desfazer entrega · mudar posição…" : order.status === "pronto" ? "Desfazer pronto · mudar posição…" : "Mudar posição (inclui VTA)…"}</button> : null}
       {!doctor && !ready && !forward.length && !back.length && !canConfirmClient(role, order.status) && !canReposition(role, order.status) ? <p className="ocm-note">Nenhuma mudança de etapa disponível para o seu perfil agora.</p> : null}
       {["admin", "gestor", "montador", "estoquista"].includes(role) && order.status !== "cancelado" ? <button type="button" role="menuitem" disabled={pending} onClick={onFollowup} className="ocm-item"><Eye size={16} />Lembrete / acompanhamento…</button> : null}
       <hr className="ocm-sep" />
@@ -298,7 +298,8 @@ export function DoctorReturnDialog({ order, onClose }: { order: MenuOrder; onClo
 /** Gestor: desfazer um pronto dado por engano ou colocar a OS no lugar certo (inclui VTA). */
 export function RepositionDialog({ order, onClose }: { order: MenuOrder; onClose: () => void }) {
   const router = useRouter();
-  const [to, setTo] = useState<RepositionTarget>(order.status === "aguardando_montagem" ? "vta" : "em_montagem");
+  const delivered = order.status === "entregue";
+  const [to, setTo] = useState<RepositionTarget>(order.status === "aguardando_montagem" ? "vta" : delivered ? "em_conferencia" : "em_montagem");
   const [note, setNote] = useState(order.status === "pronto" ? "Pronto dado por engano" : "");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -333,7 +334,7 @@ export function RepositionDialog({ order, onClose }: { order: MenuOrder; onClose
         <div className="flex items-start gap-3">
           <span className="ocm-dialog-icon"><MoveHorizontal size={20} /></span>
           <div className="min-w-0 flex-1">
-            <h2 id={`pos-${order.id}`} className="text-lg font-semibold">{order.status === "pronto" ? "Desfazer pronto" : "Mudar posição"}</h2>
+            <h2 id={`pos-${order.id}`} className="text-lg font-semibold">{delivered ? "Desfazer entrega" : order.status === "pronto" ? "Desfazer pronto" : "Mudar posição"}</h2>
             <p className="text-sm text-[var(--muted)]"><span className="font-mono">{order.number}</span> · {order.clientName} · hoje em {STATUS_LABEL[order.status as OrderStatus] ?? order.status}</p>
           </div>
           <button type="button" aria-label="Fechar" onClick={onClose} className="grid h-9 w-9 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--surface-secondary)]"><X size={18} /></button>
@@ -347,7 +348,9 @@ export function RepositionDialog({ order, onClose }: { order: MenuOrder; onClose
         <label className="grid gap-1 text-sm font-medium">Motivo
           <input required minLength={3} maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Ex.: pronto dado por engano" className="ocm-input" />
         </label>
-        <p className="text-xs text-[var(--muted)]">Nada é apagado: a mudança fica no histórico da OS com o seu nome.</p>
+        <p className="text-xs text-[var(--muted)]">{delivered
+          ? "A data de entrega sai da OS (fica no histórico) e o pós-venda de 5 dias que ainda não foi feito é retirado."
+          : "Nada é apagado: a mudança fica no histórico da OS com o seu nome."}</p>
         {error ? <p role="alert" className="rounded-lg bg-[var(--danger-soft)] px-3 py-2 text-sm text-[var(--danger)]">{error}</p> : null}
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className="ocm-btn">Cancelar</button>

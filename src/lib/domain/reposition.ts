@@ -13,7 +13,11 @@ export const REPOSITION_TARGETS = Object.keys(REPOSITION_LABEL).filter(key => ke
 export const REPOSITION_FROM = ["pronto", "aguardando_lentes", "aguardando_montagem", "em_montagem", "em_correcao", "em_conferencia"];
 export const REPOSITION_ROLES = ["admin", "gestor", "montador"];
 
+/** Desfazer entrega (entregue por engano ou cliente voltou): só gestor e administrador. */
+export const UNDO_DELIVERY_ROLES = ["admin", "gestor"];
+
 export function canReposition(role: string, status: string) {
+  if (status === "entregue") return UNDO_DELIVERY_ROLES.includes(role);
   return REPOSITION_ROLES.includes(role) && REPOSITION_FROM.includes(status);
 }
 

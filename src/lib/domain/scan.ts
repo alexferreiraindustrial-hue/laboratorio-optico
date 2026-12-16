@@ -1,3 +1,5 @@
+import { UNDO_DELIVERY_ROLES } from "./reposition";
+
 // Leitura do "bipe": aceita o número da OS (código de barras) ou o link do QR Code.
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
@@ -23,7 +25,7 @@ export const SCAN_ACTIONS = {
   armacao: { label: "VTA · aguarda armação", hint: "Lente chegou, falta a armação do cliente", from: ["aguardando_lentes", "aguardando_montagem", "em_montagem", "em_correcao", "em_conferencia", "pronto"] },
   auditoria: { label: "Auditoria", hint: "Escolha o local e bipe tudo o que está nele", from: ["aguardando_lentes", "aguardando_montagem", "em_montagem", "em_correcao", "em_conferencia", "pronto"] },
   laboratorio: { label: "Laboratório do pedido", hint: "Escolha Essilor, Zeiss, Hoya ou Outros e bipe", from: ["aguardando_lentes", "aguardando_montagem", "em_montagem", "em_correcao", "em_conferencia", "pronto", "entregue"] },
-  corrigir: { label: "Corrigir posição", hint: "Põe a OS onde ela está de verdade", from: ["pronto", "aguardando_lentes", "aguardando_montagem", "em_montagem", "em_correcao", "em_conferencia"] },
+  corrigir: { label: "Corrigir posição", hint: "Põe a OS onde ela está de verdade", from: ["pronto", "aguardando_lentes", "aguardando_montagem", "em_montagem", "em_correcao", "em_conferencia", "entregue"] },
 } as const;
 
 export type ScanAction = keyof typeof SCAN_ACTIONS;
@@ -31,12 +33,13 @@ export type ScanAction = keyof typeof SCAN_ACTIONS;
 /** Mensagem clara quando a OS não está na etapa certa para essa ação (antes de chamar o servidor). */
 type ScanOrder = { status: string; medicalRequired?: boolean | null; medicalApproved?: string | null; frameState?: string | null; lensArrived?: string | null };
 
-export function scanBlockReason(action: ScanAction, order: ScanOrder, statusLabel: (status: string) => string) {
+export function scanBlockReason(action: ScanAction, order: ScanOrder, statusLabel: (status: string) => string, role?: string) {
   if (action === "lente" && order.status === "aguardando_lentes" && order.frameState === "vta" && order.lensArrived) return null;
   const waiting = order.status === "em_conferencia" && Boolean(order.medicalRequired) && !order.medicalApproved;
   if (action === "pronto" && waiting) return "Está no médico. Use \"Voltou do médico\".";
   if (action === "voltou" && order.status === "em_conferencia" && !waiting) return "Não está aguardando retorno do médico.";
   if (action === "entregue" && order.status === "entregue") return null;
+  if (action === "corrigir" && order.status === "entregue" && !UNDO_DELIVERY_ROLES.includes(role ?? "")) return "Já foi entregue. Só gestor ou administrador desfaz uma entrega.";
   if (!(SCAN_ACTIONS[action].from as readonly string[]).includes(order.status)) return `Está em "${statusLabel(order.status)}".`;
   return null;
 }

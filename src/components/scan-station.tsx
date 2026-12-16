@@ -80,6 +80,9 @@ async function findOrder(raw: string): Promise<{ order?: Found; error?: string }
   return { order: rows[0] };
 }
 
+/** Motivo já preenchido em "Corrigir posição"; em OS entregue vira "Entrega dada por engano". */
+const DEFAULT_FIX_NOTE = "Pronto dado por engano";
+
 async function run(action: ScanAction, order: Found, fix: Fix, labId: string | null) {
   switch (action) {
     case "laboratorio": return labId ? updateOrderLaboratory(order.id, labId) : { ok: false, message: "Escolha o laboratório antes de bipar." };
@@ -99,7 +102,7 @@ async function run(action: ScanAction, order: Found, fix: Fix, labId: string | n
       const moved = await auditMoveOrder(order.id, "vta");
       return moved.ok ? { ok: true, message: "VTA: lente chegou, aguardando a armação do cliente." } : moved;
     }
-    case "corrigir": return repositionOrder(order.id, fix.to, `Bipe: ${fix.note}`);
+    case "corrigir": return repositionOrder(order.id, fix.to, `Bipe: ${order.status === "entregue" && fix.note === DEFAULT_FIX_NOTE ? "Entrega dada por engano" : fix.note}`);
     case "pronto": return changeOrderStatus(order.id, "pronto", "Bipe: ficou pronto");
     case "medico": return changeOrderStatus(order.id, "em_conferencia", "Bipe: foi para o médico");
     case "voltou": return approveMedicalReview(order.id, "Bipe: voltou do médico, conferido e liberado", order.updated_at);
@@ -126,7 +129,7 @@ export function ScanStation({ role, embedded = false }: { role: AppRole; embedde
   const [radar, setRadar] = useState<RadarOrder[] | null>(null);
   const [now, setNow] = useState(() => new Date());
   const [unread, setUnread] = useState(0);
-  const [fix, setFix] = useState<Fix>({ to: "aguardando_montagem", note: "Pronto dado por engano" });
+  const [fix, setFix] = useState<Fix>({ to: "em_montagem", note: DEFAULT_FIX_NOTE });
   const [auditAt, setAuditAt] = useState<AuditPosition>("pronto");
   const [auditRows, setAuditRows] = useState<AuditRow[] | null>(null);
   const [auditSession, setAuditSession] = useState<AuditSession | null>(null);
@@ -277,7 +280,7 @@ export function ScanStation({ role, embedded = false }: { role: AppRole; embedde
         const state = { status: order.status, medicalRequired: order.medical_review_required, medicalApproved: order.medical_review_approved_at, frameState: order.frame_state, lensArrived: order.lens_arrived_at };
         if (chosen === "laboratorio" && chosenLab && order.laboratory_id === chosenLab.id) { settle(true); push({ ok: true, repeat: !revived, code: text, action: chosen, id: order.id, title: number, client: order.client_name, detail: revived ? `Estava em off: voltou a ficar ativa. Já era ${chosenLab.name}.` : `Já estava como ${chosenLab.name}.` }); return; }
         if (scanAlreadyDone(chosen, state)) { settle(true); push({ ok: true, repeat: !revived, code: text, action: chosen, id: order.id, title: number, client: order.client_name, detail: revived ? "Estava em off: voltou a ficar ativa." : "Já estava registrada. Nada mudou." }); if (revived) void loadRadar(); return; }
-        const block = chosen === "corrigir" && fix.note.trim().length < 3 ? "Escreva o motivo da correção." : scanBlockReason(chosen, state, (status) => STATUS_LABEL[status as OrderStatus] ?? status);
+        const block = chosen === "corrigir" && fix.note.trim().length < 3 ? "Escreva o motivo da correção." : scanBlockReason(chosen, state, (status) => STATUS_LABEL[status as OrderStatus] ?? status, role);
         // Onde bipou, a OS vai: se a etapa no sistema não aceita a ação, leva a OS direto para lá.
         const target = MOVE_TO[chosen];
         if (block && target && chosen !== "corrigir" && canMove && order.status !== "entregue" && order.status !== "cancelado") {

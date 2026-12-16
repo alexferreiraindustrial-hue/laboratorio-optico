@@ -118,9 +118,13 @@ describe("VTA e correção de posição no bipe", () => {
     expect(scanAlreadyDone("lente", { status: "em_montagem" })).toBe(true);
     expect(scanAlreadyDone("lente", { status: "aguardando_lentes", frameState: "vta" })).toBe(false);
   });
-  it("corrigir posição aceita pronto e as etapas de antes, recusa entregue", () => {
+  it("corrigir posição aceita pronto e as etapas de antes; entregue só para gestor e administrador", () => {
     expect(scanBlockReason("corrigir", { status: "pronto" }, label)).toBeNull();
     expect(scanBlockReason("corrigir", { status: "aguardando_montagem" }, label)).toBeNull();
-    expect(scanBlockReason("corrigir", { status: "entregue" }, label)).toContain("entregue");
+    expect(scanBlockReason("corrigir", { status: "entregue" }, label, "admin")).toBeNull();
+    expect(scanBlockReason("corrigir", { status: "entregue" }, label, "gestor")).toBeNull();
+    expect(scanBlockReason("corrigir", { status: "entregue" }, label, "montador")).toMatch(/Só gestor ou administrador/);
+    expect(scanBlockReason("corrigir", { status: "entregue" }, label)).toMatch(/Só gestor ou administrador/);
+    expect(scanBlockReason("corrigir", { status: "cancelado" }, label, "admin")).toContain("cancelado");
   });
 });

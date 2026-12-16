@@ -273,7 +273,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                 const SizedBox(height: 8),
                 TextField(controller: entered, decoration: const InputDecoration(labelText: 'Entrada (AAAA-MM-DDTHH:MM)')),
                 const SizedBox(height: 8),
-                TextField(controller: due, decoration: const InputDecoration(labelText: 'Previsão de entrega')),
+                TextField(controller: due, decoration: const InputDecoration(labelText: 'Prazo do cliente')),
                 const SizedBox(height: 8),
                 if (!editing)
                   DropdownButtonFormField<String>(

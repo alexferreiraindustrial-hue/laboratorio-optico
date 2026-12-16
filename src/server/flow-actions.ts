@@ -18,8 +18,11 @@ function refreshFlow() {
   revalidatePath("/rotina");
 }
 
-/** Previsão de chegada da lente informada pelo laboratório externo (data AAAA-MM-DD). */
-export async function updateLensForecast(orderId: string, date: string | null, supplierRef: string | null): Promise<ActionResult> {
+/**
+ * Previsão de chegada da lente (data AAAA-MM-DD) e, quando enviado, o prazo do cliente
+ * (AAAA-MM-DDTHH:mm). O atraso da OS é calculado só pelo prazo do cliente.
+ */
+export async function updateLensForecast(orderId: string, date: string | null, supplierRef: string | null, clientDue?: string | null): Promise<ActionResult> {
   const { supabase, role } = await requireProfile();
   if (!WRITERS.includes(role)) return { ok: false, message: "Seu perfil não altera a previsão." };
   let iso: string | null = null;
@@ -27,13 +30,29 @@ export async function updateLensForecast(orderId: string, date: string | null, s
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, message: "Data inválida." };
     iso = dateTimeLocalToIso(`${date}T12:00`);
   }
-  const { error } = await supabase
-    .from("service_orders")
-    .update({ lens_expected_at: iso, lens_supplier_ref: supplierRef?.trim().slice(0, 60) || null })
-    .eq("id", orderId);
+  const changes: { lens_expected_at: string | null; lens_supplier_ref: string | null; due_at?: string } = {
+    lens_expected_at: iso,
+    lens_supplier_ref: supplierRef?.trim().slice(0, 60) || null,
+  };
+  let dueChanged = false;
+  if (clientDue) {
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(clientDue)) return { ok: false, message: "Prazo do cliente inválido." };
+    const dueIso = dateTimeLocalToIso(clientDue);
+    const { data: current, error: readError } = await supabase.from("service_orders").select("entered_at, due_at").eq("id", orderId).maybeSingle();
+    if (readError || !current) return { ok: false, message: actionError(readError, "OS não encontrada.") ?? "OS não encontrada." };
+    const order = current as { entered_at: string; due_at: string | null };
+    if (Date.parse(dueIso) < Date.parse(order.entered_at)) return { ok: false, message: "O prazo do cliente não pode ser antes da entrada da OS." };
+    if (!order.due_at || Date.parse(order.due_at) !== Date.parse(dueIso)) {
+      changes.due_at = dueIso;
+      dueChanged = true;
+    }
+  }
+  const { error } = await supabase.from("service_orders").update(changes).eq("id", orderId);
   if (error) return { ok: false, message: actionError(error, "Não foi possível salvar a previsão.") ?? "" };
   refreshFlow();
-  return { ok: true, message: "Previsão da lente atualizada." };
+  revalidatePath("/inicio");
+  revalidatePath("/pdv");
+  return { ok: true, message: dueChanged ? "Prazo do cliente e previsão da lente atualizados." : "Previsão da lente atualizada." };
 }
 
 export async function notifyOccurrence(id: string): Promise<ActionResult> {

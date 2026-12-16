@@ -151,7 +151,7 @@ export function OrderForm({
               defaultValue={order ? toDateTimeLocalValue(order.entered_at) : toDateTimeLocalValue(new Date().toISOString())}
             />
           </Field>
-          <Field label={`Previsão de entrega${!order ? ` (${lensType === "simples" ? "3 dias úteis" : "5 dias úteis"})` : ""}`}>
+          <Field label={`Prazo do cliente${!order ? ` (${lensType === "simples" ? "3 dias úteis" : "5 dias úteis"})` : ""}`}>
             <Input
               type="datetime-local"
               name="dueAt"

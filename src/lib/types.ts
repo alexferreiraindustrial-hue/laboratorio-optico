@@ -29,6 +29,8 @@ export type Seller = {
   whatsapp?: string | null;
   email?: string | null;
   quick_code?: number | null;
+  /** Gestora: serviços neste nome são assistência, sem prazo. */
+  is_manager?: boolean;
 };
 
 export type Store = {

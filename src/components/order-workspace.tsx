@@ -1,4 +1,6 @@
 "use client";
+import { assistanceKindLabel } from "@/lib/domain/acompanhamento";
+import { countsLabTime, labTimeLabel } from "@/lib/domain/assistance";
 import {StageNoteEditor} from "./stage-note-editor";
 import {ClientContact,type ClientContactInfo} from "./client-contact";
 import {OffBanner} from "./off-banner";
@@ -137,7 +139,7 @@ export function OrderWorkspace({
             <div><dt className="text-[var(--muted)]">Entrega</dt><dd>{formatDateTime(order.delivered_at)}</dd></div>
             <div><dt className="text-[var(--muted)]">Prioridade</dt><dd>{order.priority === "critica" ? "Crítica" : "Normal"}</dd></div>
           </dl>
-          {order.assistance_kind&&<p className="mt-3 text-sm font-semibold text-[var(--link)]">Assistência · {order.assistance_kind}{order.assistance_reference && <> · ID {order.assistance_reference}</>}{order.assistance_origin_order_id&&<> · <a className="underline" href={`/laboratorio/${order.assistance_origin_order_id}`}>Ver OS original</a></>}</p>}
+          {order.assistance_kind&&<p className="mt-3 text-sm font-semibold text-[var(--link)]">Assistência · {assistanceKindLabel(order.assistance_kind)}{order.assistance_reference && <> · ID {order.assistance_reference}</>}{order.assistance_origin_order_id&&<> · <a className="underline" href={`/laboratorio/${order.assistance_origin_order_id}`}>Ver OS original</a></>}</p>}
           <MedicalReview key={`medical-${order.updated_at}`} id={order.id} order={order} status={order.status} editable={can(role,"orders.write")}/>
           {order.audit_off_at&&<OffBanner id={order.id} offAt={order.audit_off_at} editable={can(role,"orders.status")}/>}
           {order.status!=="cancelado"&&<FollowupBanner orderId={order.id} number={osNumber} clientName={order.client_name} state={{reason:order.followup_reason??null,note:order.followup_note??null,since:order.followup_since??null}} editable={["admin","gestor","montador","estoquista"].includes(role)}/>}
@@ -284,8 +286,8 @@ function ForecastPanel({
                 </p>
               </div>
               <div>
-                <p className="text-[var(--muted)]">Prazo combinado</p>
-                <p className="font-medium">{order.due_at ? formatForecastDate(order.due_at) : "Sem prazo"}</p>
+                <p className="text-[var(--muted)]">{countsLabTime(order) ? "Assistência · sem prazo" : "Prazo combinado"}</p>
+                <p className="font-medium">{order.due_at ? formatForecastDate(order.due_at) : countsLabTime(order) ? labTimeLabel(order.entered_at, order.completed_at) : "Sem prazo"}</p>
               </div>
             </div>
           </div>

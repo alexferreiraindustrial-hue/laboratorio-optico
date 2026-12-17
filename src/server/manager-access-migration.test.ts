@@ -54,7 +54,7 @@ it("mostra todas as vendedoras e OS por etapa, inclusive sem vendedora", async (
   expect(groups.map((group) => group.name).sort()).toEqual(["Ana", "Bia", "Saiu", "Sem vendedora"]);
   expect(groups[0]).toMatchObject({ name: "Ana", counts: { total: 3, production: 2, late: 1, delivered: 1, stages: { lentes: 1, conferencia: 1, pronta: 1 } } });
   const all = countStages(data.orders);
-  expect(all).toMatchObject({ total: 5, production: 4, late: 1, delivered: 1 });
+  expect(all).toMatchObject({ total: 5, production: 4, ready: 1, late: 1, delivered: 1 });
   expect(groups.reduce((sum, group) => sum + group.counts.total, 0)).toBe(all.total);
   // Cada número do painel abre exatamente a mesma quantidade de OS.
   expect(filterManagerOrders(data.orders, { etapa: "producao" })).toHaveLength(all.production);

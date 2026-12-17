@@ -1,5 +1,6 @@
 "use client";
 
+import { countsLabTime, labTimeLabel } from "@/lib/domain/assistance";
 import { MedicalReturnChip } from "./medical-return-chip";
 import { SupplierPositionChip } from "./supplier-position-chip";
 import { FollowupChip, OrderReminder } from "./acompanhamento";
@@ -99,7 +100,7 @@ function Card({ order, href, role, pending, onMove, now }: { order: OrderRow; hr
       <div className="flex items-center justify-between border-t border-[var(--line)] pt-2 text-xs">
         <span className="flex items-center gap-[5px]" style={deadlineStyle(order)}>
           <Clock size={13} />
-          {order.status === "pronto" ? "Disponível para retirada" : dueDeltaLabel(order.due_at, now, order.status)}
+          {order.status === "pronto" ? "Disponível para retirada" : countsLabTime(order) ? labTimeLabel(order.entered_at, null, now) : dueDeltaLabel(order.due_at, now, order.status)}
         </span>
 <span className="flex items-center gap-1">
           <OrderActionsButton role={role} order={menuOrder} />

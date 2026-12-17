@@ -1,4 +1,5 @@
 import {loadOperations} from "./operations";
+import {loadSupplierPositions} from "./supplier-orders";
 import type {OrderOperations} from "@/lib/domain/operations";
 import { zonedYmd } from "@/lib/domain/calendar";
 import { requireProfile } from "./session";
@@ -20,6 +21,7 @@ export type LensQueueRow = OrderOperations & {
   lens_supplier_ref: string | null;
   laboratory_name: string;
   priority: "normal" | "critica";
+  supplier_position?: { stage: string | null; collectedAt: string };
 };
 
 export async function loadLensQueue() {
@@ -31,8 +33,10 @@ export async function loadLensQueue() {
     .order("due_at", { ascending: true, nullsFirst: false })
     .limit(500);
   if(error)return {rows:[] as LensQueueRow[],error:error.message};
-  const ops=await loadOperations(supabase,(data??[]).map(row=>row.id));
-  return { rows: (data ?? []).map(row=>({...row,...ops.get(row.id)})) as LensQueueRow[], error: null };
+  const ids=(data??[]).map(row=>row.id as string);
+  // A posição no fornecedor aceita até 400 OS por consulta; a lista vem por prazo, então as mais urgentes entram.
+  const [ops,positions]=await Promise.all([loadOperations(supabase,ids),loadSupplierPositions(supabase,ids.slice(0,400))]);
+  return { rows: (data ?? []).map(row=>({...row,...ops.get(row.id),supplier_position:positions.get(row.id)})) as LensQueueRow[], error: null };
 }
 
 /** Desempenho dos laboratórios externos nos últimos 60 dias: prazo de entrega da lente e pontualidade. */

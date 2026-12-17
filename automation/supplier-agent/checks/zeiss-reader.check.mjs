@@ -41,3 +41,12 @@ test('confere a identidade do comprovante e conserva os sinais da receita', () =
   assert.throws(() => normalizeZeissDetails({ ...receipt, reference: '81000' }, summary));
   assert.throws(() => normalizeZeissDetails({ ...receipt, orderText: 'Pedido 1234568' }, summary));
 });
+
+test('aceita as etapas intermediárias do portal, com ou sem o rótulo STATUS', () => {
+  const card = stage => ({ supplierId: '1234567', lines: ['Pedido: 1234567', 'OS: 81000g', 'Entrada: 20/11/2026', 'Ver detalhes', 'Família de lentes', 'PR ZEISS Teste 1.50', 'STATUS', stage, 'Entrega até: 04/12/2026'] });
+  for (const stage of ['Surfaçagem', 'Impressão', 'Em distribuição para a Filial', 'Em produção na Alemanha', 'Pedido pronto para entrega']) {
+    assert.equal(readZeissDesktopSummary([card(stage)], '81000G').last_stage, stage);
+    assert.equal(readZeissSummary(['Hoje', '1234567', 'OS 81000g', stage, 'Entrega em: 04/12/2026'], '81000G').last_stage, stage);
+  }
+  for (const stage of ['Entrega até: 04/12/2026', '1234567', 'Pedido: 1234567']) assert.throws(() => readZeissDesktopSummary([card(stage)], '81000G'));
+});

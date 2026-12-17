@@ -36,6 +36,18 @@ Após vincular: abrir o console pelo túnel, fazer login/2FA manual e selecionar
 
 Instalação: `docker compose -p labgold-supplier -f vps/compose.yaml build` e `up -d browser`. Nunca reiniciar a VPS ou o CRM para atualizar o robô. Preservar `data/` nas atualizações. Consultar `/health` pelo loopback de dentro do container para conferir o estado sem expor segredos.
 
+## Robô no PC da loja (Windows)
+
+Alternativa à VPS, com o login feito na tela do próprio PC. Requer Windows 10/11 de 64 bits e Chrome ou Edge; não precisa de administrador nem de Node instalado. Um navegador só atende os dois fornecedores, uma aba para cada.
+
+1. Aplicar `20261217150000_supplier_agent_auto.sql` **antes** de publicar o site: a tela de fornecedores lê as colunas novas.
+2. Gerar o pacote: `npm ci` e `node pc/empacotar.mjs`. O resultado é `.local/RoboLabGold.zip`, sem chaves nem perfis.
+3. No PC da loja, extrair e abrir `INSTALAR.cmd`. Ele instala em `%LOCALAPPDATA%\LabGoldRobo`, cria as chaves, o atalho e a abertura junto com o Windows, e mostra as impressões digitais (também em `impressao-digital.txt`). Rodar de novo atualiza o programa e preserva chaves e login.
+4. No Lab Gold, desvincular o robô da VPS do mesmo fornecedor (só um por loja), vincular o novo com a impressão digital e clicar **Ligar automático**.
+5. Fazer o login nas duas abas do robô. O PC não pode suspender.
+
+Modo automático: uma rodada a cada 4 horas, das 7h às 20h. Login vencido devolve a OS para a fila e o robô volta sozinho depois do login. Pedido não localizado fica como não confirmado e a rodada segue; oito seguidos encerram a rodada. Conta divergente pausa até alguém conferir, e a pausa manual é sempre mantida. OS sem loja entram somente enquanto houver uma única loja ativa. A previsão da ZEISS preenche **Chegada prevista** sem desfazer o ajuste da equipe, a menos que a ZEISS mude a data. Robôs no modo manual mantêm as regras anteriores.
+
 ## Leitura local e conferência
 
 O modo local continua disponível: `npm run login:essilor` abre o perfil dedicado; login/2FA são manuais. Após confirmação, RECORD e Playwright Inspector permitem demonstrar apenas a consulta. `node src/reader-session.mjs <ordem>` exige consentimento específico local. `render-report.mjs` gera tabela HTML de conferência, sem ser captura da página.

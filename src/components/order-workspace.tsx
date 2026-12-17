@@ -8,7 +8,10 @@ import { FollowupBanner } from "./acompanhamento";
 import {SupplierOrderPanel} from "./supplier-order-panel";
 import { LabPrescription } from "./lab-prescription";
 import { MedicalReturnChip } from "./medical-return-chip";
-import { SupplierPositionChip } from "./supplier-position-chip";
+import { positionProgress } from "@/lib/domain/lens-progress";
+import { compareForecast } from "@/lib/domain/label-dates";
+import { drawerWaitingFrame } from "@/lib/domain/operations";
+import { allowedTargets } from "@/lib/domain/status";
 import { StorePrescriptionCheck } from "./store-prescription-check";
 import type {SupplierOrderData} from "@/lib/domain/supplier-orders";
 
@@ -38,7 +41,7 @@ import { advanceStep, moveStock, removeAttachment, saveOccurrence, updateOccurre
 import type { OrderMessage } from "@/server/order-detail";
 import { replyMessage } from "@/server/parties";
 import { isReadOnly } from "@/lib/domain/permissions";
-import { JOURNEY, forecastOrder, orderAtDoctor, formatForecastDate, journeyIndex, sellerUpdateMessage, whatsappLink } from "@/lib/domain/forecast";
+import { forecastOrder, orderAtDoctor, formatForecastDate, sellerUpdateMessage, whatsappLink } from "@/lib/domain/forecast";
 import { NotifySeller, RiskChip } from "./forecast-ui";
 import { LensGauge } from "./lens";
 import { PrintButton } from "./print-button";
@@ -97,85 +100,99 @@ export function OrderWorkspace({
     steps: steps.map((step) => ({ key: step.step_key, status: step.status })),
     openOccurrences,
   });
+  const finished = ["pronto", "entregue", "cancelado"].includes(order.status);
+  const waitingFrame = drawerWaitingFrame(order);
+  const waitingDoctor = awaitingDoctor({status:order.status,medicalRequired:order.medical_review_required,medicalApproved:order.medical_review_approved_at});
+  const menuOrder = {id:order.id,number:osNumber,status:order.status,clientName:order.client_name,detailsHref:"#",medicalRequired:order.medical_review_required,medicalApproved:order.medical_review_approved_at,updatedAt:order.updated_at};
+  const snapshot = supplierOrder?.snapshots[0];
+  const lens = order.status === "aguardando_lentes" && snapshot ? positionProgress({ stage: snapshot.data.last_stage, step: snapshot.data.history.at(-1)?.description, dispatchedAt: snapshot.data.dispatched_at_raw, collectedAt: snapshot.collected_at }) : null;
+  const arrival = compareForecast(order.due_at, order.lens_expected_at);
+  const followup = {reason:order.followup_reason??null,note:order.followup_note??null,since:order.followup_since??null};
+  const canFollow = ["admin","gestor","montador","estoquista"].includes(role);
+  // "Lançamento rápido" é só o texto automático da entrada: não informa nada sobre o serviço.
+  const useful = (text: string | null | undefined) => (text && !/^lançamento rápido\.?$/i.test(text.trim()) ? text : null);
+  const description = useful(order.service_description);
+  const notes = useful(order.notes);
   const orderedSteps = STEP_KEYS.map((key) => steps.find((step) => step.step_key === key)).filter(Boolean) as StepRow[];
 
   return (
     <div className="lab-ws grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
       <div className="grid min-w-0 grid-cols-1 gap-4">
-        <Panel className="p-4">
+        <Panel className="p-4 md:p-5">
           <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
-            <div>
-              <p className="font-mono text-sm text-[var(--link)]">{osNumber}</p>
+            <div className="min-w-0">
+              <p className="font-mono text-sm text-[var(--link)]">OS {osNumber}</p>
               <h1 className="text-xl font-semibold">{order.client_name}</h1>
-              <p className="mt-1 text-sm text-[var(--muted)]">{order.service_description}</p>
+              {description ? <p className="mt-1 text-sm text-[var(--muted)]">{description}</p> : null}
             </div>
-            <div className="flex flex-col items-end gap-2">
-              <StatusBadge status={order.status} />
-              <UrgencyMark urgency={order.urgency} />
-              <OrderActionsButton role={role} order={{id:order.id,number:osNumber,status:order.status,clientName:order.client_name,detailsHref:"#",medicalRequired:order.medical_review_required,medicalApproved:order.medical_review_approved_at,updatedAt:order.updated_at}} />
+            <div className="flex flex-wrap items-center gap-2">
+              {order.priority === "critica" ? <span className="rounded-full bg-[var(--danger-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--danger)]">Prioridade crítica</span> : null}
+              <StatusBadge status={order.status} waitingFrame={waitingFrame} />
+              {finished || waitingFrame ? null : <UrgencyMark urgency={order.urgency} />}
             </div>
           </div>
           <StatusFlow status={order.status} medical={Boolean(order.medical_review_required)} />
-          <div className="mt-3"><StageArrows waitingDoctor={awaitingDoctor({status:order.status,medicalRequired:order.medical_review_required,medicalApproved:order.medical_review_approved_at})} status={order.status} role={role} orderId={order.id} number={osNumber} /></div>
-          {can(role,"orders.write")&&awaitingDoctor({status:order.status,medicalRequired:order.medical_review_required,medicalApproved:order.medical_review_approved_at})?<div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl bg-[var(--warning-soft)] px-3 py-2.5"><p className="min-w-0 flex-1 text-sm text-[var(--warning)]"><b>Aguardando retorno do médico.</b> Quando voltar liberado, confirme aqui.</p><DoctorReturnButton order={{id:order.id,number:osNumber,status:order.status,clientName:order.client_name,detailsHref:"#",medicalRequired:order.medical_review_required,medicalApproved:order.medical_review_approved_at,updatedAt:order.updated_at}}/></div>:null}
-          {order.medical_review_approved_at && <div className="mt-3"><MedicalReturnChip order={order} /></div>}
-          <OrderCodeCard id={order.id} number={osNumber} dueAt={order.due_at} labAt={order.lens_expected_at} />
-          {supplierOrder?.snapshots[0] && <div className="mt-3"><SupplierPositionChip position={{
-            stage:supplierOrder.snapshots[0].data.last_stage,
-            collectedAt:supplierOrder.snapshots[0].collected_at,
-          }}/></div>}
-          <LabPrescription supplier={supplierOrder} spec={spec} laboratory={order.laboratory_name} />
-          <StorePrescriptionCheck supplier={supplierOrder} spec={spec} />
-          <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
-            <div><dt className="text-[var(--muted)]">Loja</dt><dd>{order.store_name || "—"}</dd></div>
-            <div><dt className="text-[var(--muted)]">Laboratório</dt><dd>{order.laboratory_name}</dd></div>
-            <div><dt className="text-[var(--muted)]">Vendedor</dt><dd>{order.seller_name || "—"}</dd></div>
-            <div><dt className="text-[var(--muted)]">Entrada</dt><dd>{formatDateTime(order.entered_at)}</dd></div>
-            <div><dt className="text-[var(--muted)]">Previsão</dt><dd>{formatDateTime(order.due_at)} · {dueDeltaLabel(order.due_at, new Date(), order.status)}</dd></div>
-            {order.external_order_id && order.external_order_id !== osNumber ? (
-              <div><dt className="text-[var(--muted)]">Pedido externo</dt><dd>{order.external_order_id}</dd></div>
-            ) : null}
-            <div><dt className="text-[var(--muted)]">Conclusão da montagem</dt><dd>{formatDateTime(order.completed_at)}</dd></div>
-            <div><dt className="text-[var(--muted)]">Entrega</dt><dd>{formatDateTime(order.delivered_at)}</dd></div>
-            <div><dt className="text-[var(--muted)]">Prioridade</dt><dd>{order.priority === "critica" ? "Crítica" : "Normal"}</dd></div>
+
+          {/* Avisos que pedem atenção, antes dos dados */}
+          <div className="mt-3 grid gap-3 empty:hidden">
+            {order.audit_off_at&&<OffBanner id={order.id} offAt={order.audit_off_at} editable={can(role,"orders.status")}/>}
+            {waitingDoctor&&can(role,"orders.write")?<div className="flex flex-wrap items-center gap-3 rounded-xl bg-[var(--warning-soft)] px-3 py-2.5"><p className="min-w-0 flex-1 text-sm text-[var(--warning)]"><b>Aguardando retorno do médico.</b> Quando voltar liberado, confirme aqui.</p><DoctorReturnButton order={menuOrder}/></div>:null}
+            {order.medical_review_approved_at && <MedicalReturnChip order={order} />}
+            {order.status!=="cancelado"&&order.followup_reason&&<FollowupBanner orderId={order.id} number={osNumber} clientName={order.client_name} state={followup} editable={canFollow}/>}
+            <ExpressCountdown operations={order} nowIso={nowIso}/>
+          </div>
+
+          <dl className="lg-os-facts">
+            <div><dt>{countsLabTime(order) ? "Assistência" : "Prazo do cliente"}</dt><dd>{order.due_at ? formatDateTime(order.due_at) : countsLabTime(order) ? labTimeLabel(order.entered_at, order.completed_at) : "Sem prazo"}</dd>{order.due_at && !finished && !waitingFrame ? <dd data-tone={Date.parse(order.due_at) < Date.parse(nowIso) ? "late" : undefined}>{dueDeltaLabel(order.due_at, new Date(nowIso), order.status)}</dd> : null}</div>
+            <div><dt>Lente</dt><dd>{waitingFrame || order.lens_arrived_at ? "Recebida" : lens ? (lens.transit ? "Em percurso" : `${lens.label}${lens.percent != null ? ` · ${lens.percent}%` : ""}`) : order.status === "aguardando_lentes" ? "Sem posição do laboratório" : "—"}</dd>{order.status === "aguardando_lentes" && !waitingFrame ? <dd data-tone={arrival.tone === "risco" ? "late" : undefined}>{order.lens_expected_at ? `Chega ${formatDateTime(order.lens_expected_at)} · ${arrival.label.toLowerCase()}` : arrival.label}</dd> : null}</div>
+            <div><dt>Vendedora</dt><dd>{order.seller_name || "Não informada"}</dd>{order.store_name ? <dd>{order.store_name}</dd> : null}</div>
+            <div><dt>Laboratório</dt><dd>{order.laboratory_name || "Não informado"}</dd>{order.lens_supplier_ref ? <dd>Pedido {order.lens_supplier_ref}</dd> : null}</div>
+            <div><dt>Entrada</dt><dd>{formatDateTime(order.entered_at)}</dd>{order.external_order_id && order.external_order_id !== osNumber ? <dd>Pedido externo {order.external_order_id}</dd> : null}</div>
+            {order.completed_at ? <div><dt>Montagem concluída</dt><dd>{formatDateTime(order.completed_at)}</dd></div> : null}
+            {order.delivered_at ? <div><dt>Entregue</dt><dd>{formatDateTime(order.delivered_at)}</dd></div> : null}
           </dl>
           {order.assistance_kind&&<p className="mt-3 text-sm font-semibold text-[var(--link)]">Assistência · {assistanceKindLabel(order.assistance_kind)}{order.assistance_original_number && <> · ID antigo {order.assistance_original_number}</>}{order.assistance_reference && <> · ID {order.assistance_reference}</>}{order.assistance_origin_order_id&&<> · <a className="underline" href={`/laboratorio/${order.assistance_origin_order_id}`}>Ver OS original</a></>}</p>}
-          <MedicalReview key={`medical-${order.updated_at}`} id={order.id} order={order} status={order.status} editable={can(role,"orders.write")}/>
-          {order.audit_off_at&&<OffBanner id={order.id} offAt={order.audit_off_at} editable={can(role,"orders.status")}/>}
-          {order.status!=="cancelado"&&<FollowupBanner orderId={order.id} number={osNumber} clientName={order.client_name} state={{reason:order.followup_reason??null,note:order.followup_note??null,since:order.followup_since??null}} editable={["admin","gestor","montador","estoquista"].includes(role)}/>}
-          <ExpressCountdown operations={order} nowIso={nowIso}/>
-          <details className="lg-more">
-            <summary>WhatsApp do cliente, armação, tempo de montagem e laboratório</summary>
-            <div className="grid gap-3 pt-2">
-          {clientContact&&order.status!=="cancelado"&&<ClientContact key={`contact-${order.updated_at}`} clientName={order.client_name} id={order.id} status={order.status} contact={clientContact} editable={can(role,"orders.write")}/>}
-          {can(role,"orders.write")&&!["pronto","entregue","cancelado"].includes(order.status)&&<div className="mt-3"><OrderOperationsEditor key={order.updated_at} id={order.id} operations={order} status={order.status}/></div>}
+          {notes ? <p className="mt-3 whitespace-pre-line rounded-xl bg-[var(--background)] px-3 py-2.5 text-sm">{notes}</p> : null}
+
+          <LabPrescription supplier={supplierOrder} spec={spec} laboratory={order.laboratory_name} />
+          <StorePrescriptionCheck supplier={supplierOrder} spec={spec} />
+
+          {/* Um lugar só para mexer na OS: avançar, ações e o que é menos usado recolhido */}
+          <div className="lg-os-buttons mt-4 flex flex-wrap items-center gap-2 border-t border-[var(--line)] pt-4">
+            {mode === "laboratorio" && can(role,"orders.write") ? <Button variant="secondary" asChild><Link href={`/laboratorio/${order.id}/editar`}>Editar dados</Link></Button> : null}
+            <OrderActionsButton role={role} order={menuOrder} />
+            <div className="ml-auto"><StageArrows waitingDoctor={waitingDoctor} status={order.status} role={role} orderId={order.id} number={osNumber} /></div>
+          </div>
+          {order.status === "em_conferencia" && blockers.length > 0 ? (
+            <ul className="mt-2 list-disc pl-5 text-sm text-[var(--warning)]">
+              {blockers.map((item) => <li key={item}>{item}</li>)}
+            </ul>
+          ) : null}
+          {allowedTargets(order.status, role).length ? <details className="lg-more">
+            <summary>Mandar para outra etapa, com observação</summary>
+            <OrderActions key={order.status} orderId={order.id} status={order.status} role={role} />
+          </details> : null}
+          <details className="lg-more" open={order.medical_review_required&&!order.medical_review_approved_at&&!finished ? true : undefined}>
+            <summary>Médico, WhatsApp do cliente, armação e lembrete</summary>
+            <div className="grid gap-3">
+              <MedicalReview key={`medical-${order.updated_at}`} id={order.id} order={order} status={order.status} editable={can(role,"orders.write")}/>
+              {clientContact&&order.status!=="cancelado"&&<ClientContact key={`contact-${order.updated_at}`} clientName={order.client_name} id={order.id} status={order.status} contact={clientContact} editable={can(role,"orders.write")}/>}
+              {can(role,"orders.write")&&!["pronto","entregue","cancelado"].includes(order.status)&&<OrderOperationsEditor key={order.updated_at} id={order.id} operations={order} status={order.status}/>}
               {can(role,"orders.write") && <OrderLaboratory orderId={order.id}/>}
+              {order.status!=="cancelado"&&!order.followup_reason&&canFollow&&<div><FollowupBanner orderId={order.id} number={osNumber} clientName={order.client_name} state={followup} editable/></div>}
             </div>
           </details>
-          {order.notes ? <p className="mt-3 text-sm">{order.notes}</p> : null}
-          <div className="lg-os-buttons mt-4 flex flex-wrap gap-2">
-            {mode === "laboratorio" ? (
-              <Button variant="secondary" asChild><Link href={`/laboratorio/${order.id}/editar`}>Editar dados</Link></Button>
-            ) : null}
-            <PrintButton label="Imprimir relatório" />
-            <Button variant="secondary" asChild><Link href={mode === "montagem" ? `/laboratorio/${order.id}` : `/montagem/${order.id}`}>
-              {mode === "montagem" ? "Ver no laboratório" : "Abrir na montagem"}
-            </Link></Button>
-          </div>
-          <div className="mt-4">
-            <OrderActions key={order.status} orderId={order.id} status={order.status} role={role} />
-            {order.status === "em_conferencia" && blockers.length > 0 ? (
-              <ul className="mt-2 list-disc pl-5 text-sm text-[var(--warning)]">
-                {blockers.map((item) => <li key={item}>{item}</li>)}
-              </ul>
-            ) : null}
-          </div>
+          <details className="lg-more">
+            <summary>Código de barras, etiqueta e impressão</summary>
+            <OrderCodeCard id={order.id} number={osNumber} />
+            <div className="no-print mt-3"><PrintButton label="Imprimir relatório da OS" /></div>
+          </details>
         </Panel>
 
         <ForecastPanel order={order} steps={steps} seller={seller} messages={messages} role={role} />
         {supplierOrder&&<SupplierOrderPanel key={`${order.id}-${order.lens_supplier_ref??""}-${visibleOrderNumber(order)}`} orderId={order.id} orderNumber={visibleOrderNumber(order)} supplierRef={order.lens_supplier_ref??null} laboratory={{id:order.laboratory_id,code:order.laboratory_code,name:order.laboratory_name}} data={supplierOrder} canConsult={order.status==="aguardando_lentes"&&!order.lens_arrived_at&&!order.audit_off_at} editable={can(role,"orders.write")}/>}
 
-        <div id="fotos" className="scroll-mt-24"><AttachmentBox
+        <div id="fotos" className="scroll-mt-24 empty:hidden"><AttachmentBox
           title="Fotos do serviço"
           entityType="order"
           entityId={order.id}
@@ -186,7 +203,7 @@ export function OrderWorkspace({
 
 
         <Panel className="p-4">
-<details><summary className="min-h-11 cursor-pointer text-sm font-semibold">Etapas técnicas · acompanhamento opcional</summary>          <h2 className="font-medium">Etapas técnicas · consulta e registro opcional</h2>
+<details><summary className="cursor-pointer text-sm font-semibold">Etapas técnicas · opcional</summary>
           <p className="mt-2 text-xs text-[var(--muted)]">Não é preciso finalizar uma a uma para liberar a montagem. Use os registros para descrever o que aconteceu e anexar fotos.</p>
           {order.status === "aguardando_montagem" ? (
             <p className="mt-2 rounded-md bg-[var(--accent-soft)] px-3 py-2 text-sm text-[var(--link)]">
@@ -215,7 +232,7 @@ export function OrderWorkspace({
 
         <Panel className="p-4">
           <details open={openOccurrences > 0}>
-          <summary className="min-h-11 cursor-pointer text-sm font-semibold">BOs impeditivos{openOccurrences ? ` · ${openOccurrences} aberto(s)` : " · nenhum aberto"}</summary>
+          <summary className="cursor-pointer text-sm font-semibold">Ocorrências (BO){openOccurrences ? ` · ${openOccurrences} aberta(s)` : " · nenhuma aberta"}</summary>
           <div className="mt-3 grid gap-3">
             {occurrences.length === 0 ? <p className="text-sm text-[var(--muted)]">Nenhuma ocorrência nesta OS.</p> : null}
             {occurrences.map((item) => (
@@ -254,8 +271,7 @@ function ForecastPanel({
   role: AppRole;
 }) {
   const stepsDone = steps.filter((step) => step.status === "concluida").length;
-  const forecast = forecastOrder({ status: order.status, dueAt: order.due_at, lensExpectedAt: order.lens_expected_at, stepsDone , atDoctor: orderAtDoctor(order) });
-  const current = journeyIndex(order.status);
+  const forecast = forecastOrder({ status: order.status, dueAt: order.due_at, lensExpectedAt: order.lens_expected_at, stepsDone , atDoctor: orderAtDoctor(order), waitingFrame: drawerWaitingFrame(order) });
   const message = sellerUpdateMessage({
     sellerName: seller?.name ?? order.seller_name,
     number: order.number,
@@ -291,22 +307,6 @@ function ForecastPanel({
               </div>
             </div>
           </div>
-          <ol className="grid grid-cols-6 gap-1">
-            {JOURNEY.map((label, index) => {
-              const done = index < current || (order.status === "entregue" && index === current);
-              const now = index === current && order.status !== "entregue";
-              return (
-                <li key={label} className="flex flex-col items-center gap-1.5 text-center">
-                  <span
-                    className={`grid h-6 w-6 place-items-center rounded-full text-[11px] font-bold ${done ? "bg-[var(--accent)] text-white" : now ? "bg-[var(--surface)] text-[var(--link)] ring-2 ring-[var(--focus)]" : "bg-[var(--surface-secondary)] text-[var(--muted)]"}`}
-                  >
-                    {done ? "✓" : index + 1}
-                  </span>
-                  <span className={`text-[11px] leading-tight ${now ? "font-semibold text-[var(--ink)]" : "text-[var(--muted)]"}`}>{label}</span>
-                </li>
-              );
-            })}
-          </ol>
           <p
             className={`rounded-lg px-3 py-2.5 text-[13px] ${forecast.risk === "risco" || forecast.risk === "atrasada" ? "bg-[var(--danger-soft)] font-medium text-[var(--danger)]" : forecast.risk === "atencao" ? "bg-[var(--warning-soft)] text-[var(--warning)]" : "bg-[var(--background)] text-[var(--muted)]"}`}
           >
@@ -723,7 +723,7 @@ function AttachmentBox({
           })}
         </ul>
         {canUpload ? (
-          <div className={compact ? "mt-2 grid gap-2" : "mt-4 flex flex-wrap gap-2"}>
+          <details className="mt-3"><summary className="cursor-pointer py-1 text-sm font-semibold text-[var(--link)]">Adicionar foto ou PDF</summary><div className={compact ? "mt-2 grid gap-2" : "mt-2 flex flex-wrap gap-2"}>
             <Field label="Tirar foto">
               <input
                 type="file"
@@ -741,7 +741,7 @@ function AttachmentBox({
                 onChange={(event) => uploadFile(event.target.files?.[0], event.target)}
               />
             </Field>
-          </div>
+          </div></details>
         ) : null}
         {pending ? <p className="mt-2 text-xs text-[var(--muted)]">Enviando…</p> : null}
         <Feedback error={error} />
@@ -759,7 +759,7 @@ function ConsumeBox({ orderId, role, movements }: { orderId: string; role: AppRo
 
   return (
     <Panel className="p-4">
-      <h2 className="font-medium">Consumo de lentes</h2>
+      <details open={movements.length > 0}><summary className="min-h-9 cursor-pointer text-sm font-semibold">Consumo de lentes do estoque{movements.length ? ` · ${movements.length}` : ""}</summary>
       <p className="mt-1 text-xs text-[var(--muted)]">A baixa não acontece ao mudar o status. Cada OS consome o mesmo item uma única vez.</p>
       <ul className="mt-3 grid gap-2 text-sm">
         {movements.map((item) => (
@@ -818,6 +818,7 @@ function ConsumeBox({ orderId, role, movements }: { orderId: string; role: AppRo
           <Feedback error={error} message={message} />
         </form>
       ) : null}
+      </details>
     </Panel>
   );
 }

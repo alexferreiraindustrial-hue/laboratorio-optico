@@ -27,15 +27,16 @@ const urgencyLabel: Record<Urgency, string> = {
   cinza: "Sem prazo",
 };
 
-export function StatusBadge({ status }: { status: OrderStatus }) {
-  const tone = STATUS_TONE[status];
+/** waitingFrame: a lente já chegou e só falta o cliente trazer a armação. */
+export function StatusBadge({ status, waitingFrame = false }: { status: OrderStatus; waitingFrame?: boolean }) {
+  const tone = waitingFrame ? STATUS_TONE.pronto : STATUS_TONE[status];
   return (
     <span
       className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-[3px] text-xs font-semibold"
       style={{ background: tone.bg, color: tone.fg }}
     >
       <span className="h-1.5 w-1.5 rounded-full" style={{ background: tone.dot }} />
-      {STATUS_LABEL[status]}
+      {waitingFrame ? "Lente na gaveta" : STATUS_LABEL[status]}
     </span>
   );
 }

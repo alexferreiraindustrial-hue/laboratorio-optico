@@ -49,13 +49,13 @@ export default function PortalGatePage() {
             const result = await sellerSignIn(data);
             if (!result.ok) { setError(result.message); return; }
             setPin("");
-            router.replace("/vendedor");
+            router.replace(result.to);
           } catch { setError("Não foi possível entrar agora. Confira a conexão e tente novamente."); }
         });
       }}>
       <Panel className="mt-5 grid gap-4 p-5">
         <Field label="Nome ou código da vendedora" hint="Use seu nome completo cadastrado ou o código entregue pelo laboratório.">
-          <Input name="login" required value={login} onChange={(event) => setLogin(event.target.value)} autoComplete="username" placeholder="Seu nome completo ou v3" disabled={pending} />
+          <Input name="login" required value={login} onChange={(event) => setLogin(event.target.value)} autoComplete="username" placeholder="Seu nome ou código" disabled={pending} />
         </Field>
         <Field label="Senha do vendedor">
           <Input name="pin" required minLength={4} maxLength={64} value={pin} onChange={(event) => setPin(event.target.value)} autoComplete="current-password" type="password" placeholder="Sua senha" disabled={pending} />

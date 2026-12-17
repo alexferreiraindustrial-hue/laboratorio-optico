@@ -29,9 +29,9 @@ export async function managerToken() {
 export async function loginManager(login: string, password: string) {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("manager_login", { p_login: login, p_password: password, p_ip_hash: await ipHash() });
-  if (error) return { ok: false as const, message: error.message.includes("Muitas tentativas") ? "Muitas tentativas. Aguarde alguns minutos." : "Não foi possível entrar agora. Tente novamente." };
+  if (error) return { ok: false as const, message: error.message.includes("Muitas tentativas") ? "Muitas tentativas. Aguarde alguns minutos." : "Não foi possível entrar agora. Tente novamente.", invalid: false };
   const row = data as { ok?: boolean; token?: string } | null;
-  if (!row?.ok || !row.token) return { ok: false as const, message: "Login ou senha inválidos." };
+  if (!row?.ok || !row.token) return { ok: false as const, message: "Login ou senha inválidos.", invalid: true };
   return { ok: true as const, token: row.token };
 }
 

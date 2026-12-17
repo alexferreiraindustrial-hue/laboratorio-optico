@@ -1,11 +1,27 @@
 import type {SupabaseClient} from "@supabase/supabase-js";
 import type {SupplierOrderData, SupplierSnapshotRecord} from "@/lib/domain/supplier-orders";
+import type {SupplierPosition} from "@/lib/domain/lens-progress";
 
 export async function loadSupplierPositions(supabase:SupabaseClient,orderIds:string[]){
-  if (!orderIds.length) return new Map<string,{stage:string|null;collectedAt:string}>();
+  if (!orderIds.length) return new Map<string,SupplierPosition>();
   const {data} = await supabase.rpc("supplier_positions",{p_order_ids:orderIds});
   const rows = (data??[]) as {order_id:string;stage:string|null;collected_at:string}[];
-  return new Map(rows.map(row => [row.order_id,{stage:row.stage,collectedAt:row.collected_at}]));
+  const positions = new Map<string,SupplierPosition>(rows.map(row => [row.order_id,{stage:row.stage,collectedAt:row.collected_at}]));
+  // Expedição e última movimentação da mesma consulta. Se falhar, fica a etapa, sem inventar "em percurso".
+  const groups = Array.from({length:Math.ceil(rows.length/60)},(_,i) => rows.slice(i*60,i*60+60));
+  await Promise.all(groups.map(async group => {
+    const {data:details} = await supabase.from("supplier_order_snapshots")
+      .select("order_id,collected_at,step:data->history->-1->>description,dispatched_at:data->>dispatched_at_raw")
+      .in("order_id",group.map(row => row.order_id)).in("collected_at",[...new Set(group.map(row => row.collected_at))]);
+    for (const detail of (details??[]) as unknown as {order_id:string;collected_at:string;step:string|null;dispatched_at:string|null}[]) {
+      const position = positions.get(detail.order_id);
+      if (position && Date.parse(position.collectedAt) === Date.parse(detail.collected_at)) {
+        position.step = detail.step || null;
+        position.dispatchedAt = detail.dispatched_at || null;
+      }
+    }
+  }));
+  return positions;
 }
 
 export async function loadSupplierOrder(supabase:SupabaseClient,orderId:string,storeId?:string|null,provider:"essilor-grown"|"zeiss"="essilor-grown"):Promise<SupplierOrderData>{

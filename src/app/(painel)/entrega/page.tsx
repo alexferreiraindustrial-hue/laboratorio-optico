@@ -10,9 +10,9 @@ export default async function EntregaPage() {
     <div className="flex flex-col gap-1">
       <PageHeading
         title="Saída e entrega"
-        description="Bipe as OS prontas que estão saindo do laboratório para o vendedor ou a loja. O vendedor vê a OS como entregue no link de acompanhamento."
+        description="Bipe as OS prontas que estão saindo do laboratório."
       />
-      {["admin","gestor"].includes(role)&&<Link href="/pos-venda" className="min-h-11 py-2 text-sm font-semibold text-[var(--link)] underline">Confirmar entrega ao cliente e acompanhar os cinco dias →</Link>}
+      {["admin","gestor"].includes(role)&&<Link href="/pos-venda" className="min-h-11 py-2 text-sm font-semibold text-[var(--link)] underline">Pós-venda: confirmar entrega ao cliente</Link>}
       <QuickLaunch
         role={role}
         laboratories={catalogs.laboratories}

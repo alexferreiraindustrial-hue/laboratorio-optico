@@ -14,8 +14,8 @@ export default function ManagerLoginPage() {
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-4 py-8">
       <LensMark size={44} />
-      <h1 className="mt-4 text-3xl font-semibold leading-tight">Acesso da gerente</h1>
-      <p className="mt-2 text-sm text-[var(--muted)]">Veja em que etapa está cada serviço, por vendedora e no geral.</p>
+      <h1 className="mt-4 text-3xl font-semibold leading-tight">Entrar no acompanhamento</h1>
+      <p className="mt-2 text-sm text-[var(--muted)]">Gerente e vendedoras entram por aqui. Cada uma vai direto para a sua área.</p>
       <Panel className="mt-5 p-5">
         <form className="grid gap-4" onSubmit={(event) => {
           event.preventDefault();
@@ -26,7 +26,7 @@ export default function ManagerLoginPage() {
             try {
               const result = await managerSignIn(data);
               if (!result.ok) return setError(result.message);
-              router.replace("/gerente");
+              router.replace(result.to);
             } catch { setError("Não foi possível entrar agora. Confira a conexão e tente novamente."); }
           });
         }}>

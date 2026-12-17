@@ -223,7 +223,7 @@ export function sellerUpdateMessage(input: {
   const lines = [
     `Olá${first ? `, ${first}` : ""}! Atualização do laboratório:`,
     `${/^os\b/i.test(shown) ? "" : "OS "}${shown}${extra} · ${input.clientName}`,
-    `Situação: ${STATUS_LABEL[input.status]} — ${input.forecast.progress}% concluído.`,
+    input.forecast.risk === "aguardando_armacao" ? "Situação: lente pronta na gaveta. Só falta o cliente trazer a armação." : `Situação: ${STATUS_LABEL[input.status]} — ${input.forecast.progress}% concluído.`,
   ];
   switch (input.forecast.risk) {
     case "pronta":

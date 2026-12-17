@@ -1,8 +1,8 @@
 import {ReadyEntry} from "@/components/ready-entry";
 import {can} from "@/lib/domain/permissions";
 import { QuickLaunch } from "@/components/quick-launch";
-import { IconLink } from "@/components/icon-action";
-import { Tags } from "lucide-react";
+import { Button } from "@/components/ui";
+import Link from "next/link";
 import { loadCatalogs } from "@/server/queries";
 import { requireProfile } from "@/server/session";
 
@@ -10,18 +10,16 @@ export default async function LancamentoRapidoPage({ searchParams }: { searchPar
   const { modo } = await searchParams;
   const [{ role }, catalogs] = await Promise.all([requireProfile(), loadCatalogs()]);
   const initialMode = modo === "saida" || modo === "lentes" ? modo : "entrada";
+  const entry = initialMode === "entrada";
+  const title = entry ? "Lançar serviço" : initialMode === "lentes" ? "Bipar lentes que chegaram" : "Saída e entrega";
   return (
-    <div className="flex flex-col gap-1">
-      <h1 className="sr-only">Lançar OS</h1>
-        <div className="lg-actions mb-2">
-          <IconLink href="/laboratorio/etiquetas?periodo=hoje" icon={Tags}>Etiquetas de hoje</IconLink>
-          <IconLink href="/laboratorio/nova" image="receita">Cadastro completo</IconLink>
-          {can(role, "orders.write") && (
-            <IconLink href="/assistencia?nova=1" image="montagem">Lançar assistência</IconLink>
-          )}
-        </div>
-      {can(role,"orders.write")&&<ReadyEntry sellers={catalogs.sellers}/>}
+    <div className="flex flex-col gap-3">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1>{title}</h1>
+        {entry ? <Button variant="secondary" asChild><Link href="/laboratorio/nova">Cadastro completo</Link></Button> : null}
+      </header>
       <QuickLaunch
+        key={initialMode}
         role={role}
         laboratories={catalogs.laboratories}
         sellers={catalogs.sellers}
@@ -29,6 +27,7 @@ export default async function LancamentoRapidoPage({ searchParams }: { searchPar
         sellerLinks={catalogs.sellerLinks}
         initialMode={initialMode}
       />
+      {entry && can(role, "orders.write") ? <ReadyEntry sellers={catalogs.sellers} /> : null}
     </div>
   );
 }

@@ -9,6 +9,9 @@ export type LabStatus = {
   collected_at?: string | null;
 };
 
+/** Última posição do pedido no laboratório externo, como vem das consultas automáticas. */
+export type SupplierPosition = { stage: string | null; collectedAt: string; step?: string | null; dispatchedAt?: string | null };
+
 export type LensProgress = { percent: number | null; label: string; ready: boolean; transit: boolean };
 
 const plain = (value: string) => value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
@@ -41,3 +44,10 @@ export function lensProgress(lab: LabStatus | null | undefined): LensProgress | 
   if (known === 100) return { percent: 100, label: "Lente pronta", ready: true, transit: false };
   return { percent: known, label: (percentOf(step) == null ? stage ?? step : step)!, ready: false, transit: false };
 }
+
+export function positionProgress(position: SupplierPosition | null | undefined) {
+  return lensProgress(position ? { stage: position.stage, step: position.step, dispatched_at: position.dispatchedAt } : null);
+}
+
+/** O laboratório já expediu e a lente ainda não foi recebida aqui. */
+export const inTransit = (position: SupplierPosition | null | undefined) => Boolean(positionProgress(position)?.transit);

@@ -12,16 +12,17 @@ export function StorePrescriptionCheck({spec, supplier}: {spec: LensSpec; suppli
     .filter((value, index, values) => value && values.indexOf(value) === index).join(" / ");
   if (!rows.length && !spec.lens_name && !lenses) return null;
 
+  // Sem nada digitado na loja não há o que comparar: o grau do laboratório já está na tabela acima.
+  if (!spec.lens_name && !rows.some(row => row.store)) return null;
+
   return (
-    <section className="mt-4 rounded-xl border border-[var(--line)] p-3 sm:p-4" aria-label="Conferência da receita">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold">Conferência interna da receita <span className="font-normal text-[var(--muted)]">· opcional</span></h2>
-        <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${differences ? "bg-[var(--warning-soft)] text-[var(--warning)]" : "bg-[var(--surface)] text-[var(--muted)]"}`}>
-          {differences ? `Diferença detectada · ${differences}` : compared ? missing ? "Conferência parcial" : "Grau e medidas conferidos" : "Aguardando dados para comparar"}
-        </span>
-      </div>
-      <details className="mt-2" open={differences > 0}>
-        <summary className="min-h-10 cursor-pointer py-2 text-sm font-medium">Ver dados da loja e do laboratório</summary>
+    <section aria-label="Conferência da receita">
+      <details className="lg-more" open={differences > 0}>
+        <summary>Comparar receita da loja com a do laboratório
+          <span className={`ml-auto rounded-full px-2.5 py-1 text-xs font-semibold ${differences ? "bg-[var(--warning-soft)] text-[var(--warning)]" : "text-[var(--muted)]"}`}>
+            {differences ? `${differences} diferença${differences > 1 ? "s" : ""}` : compared ? missing ? "Parcial" : "Tudo igual" : "Falta o laboratório"}
+          </span>
+        </summary>
         {rows.length > 0 && <table className="w-full text-left text-xs sm:text-sm">
           <thead><tr className="border-b border-[var(--line)]"><th scope="col" className="py-2">Campo</th><th scope="col">Loja</th><th scope="col">Laboratório</th><th scope="col">Resultado</th></tr></thead>
           <tbody>{rows.map(row => <tr key={row.label} className={row.status === "different" ? "bg-[var(--warning-soft)] text-[var(--warning)]" : ""}>

@@ -1,3 +1,4 @@
+import { labTimeLabel } from "@/lib/domain/assistance";
 import { DoctorReturnButton } from "@/components/order-context-menu";
 import {AssistanceEntry} from "@/components/assistance-entry";
 import {STATUS_LABEL,type OrderStatus} from "@/lib/domain/constants";
@@ -16,7 +17,7 @@ export default async function AssistenciaPage({ searchParams }: { searchParams: 
   const params = await searchParams;
   const original = String(params.original ?? "").slice(0, 80);
   const { supabase, role } = await requireProfile();
-  const assistance=await supabase.from("service_orders").select("id,number,client_name,assistance_kind,assistance_origin_order_id,assistance_reference,status,due_at").not("assistance_kind","is",null).not("status","in","(entregue,cancelado)").order("due_at",{ascending:true,nullsFirst:false}).limit(200);
+  const assistance=await supabase.from("service_orders").select("id,number,client_name,assistance_kind,assistance_origin_order_id,assistance_reference,entered_at,completed_at,status,due_at").not("assistance_kind","is",null).not("status","in","(entregue,cancelado)").order("due_at",{ascending:true,nullsFirst:false}).limit(200);
   const tracked=await supabase.from("service_orders").select("id,number,external_order_id,client_name,status,due_at,followup_reason,followup_note,followup_since").not("followup_reason","is",null).not("status","eq","cancelado").order("followup_since",{ascending:true}).limit(300);
   const doctorQuery=await supabase.from("service_orders").select("id,number,client_name,status,due_at,seller_id,updated_at",{count:"exact"}).is("audit_off_at",null).eq("medical_review_required",true).is("medical_review_approved_at",null).eq("status","em_conferencia").order("due_at",{ascending:true,nullsFirst:false}).limit(200);
   const doctorCount=doctorQuery.count??0;
@@ -96,7 +97,7 @@ export default async function AssistenciaPage({ searchParams }: { searchParams: 
                           {assistanceKindLabel(item.assistance_kind)}
                           {item.assistance_reference && <> · ID {item.assistance_reference}</>}
                           {" · "}{STATUS_LABEL[item.status as OrderStatus]}
-                          {item.due_at ? ` · Prazo ${formatDateTime(item.due_at)}` : ""}
+                          {item.due_at ? ` · Prazo ${formatDateTime(item.due_at)}` : ` · ${labTimeLabel(item.entered_at, item.completed_at)}`}
                         </p>
                         {item.assistance_origin_order_id && (
                           <Link href={`/laboratorio/${item.assistance_origin_order_id}`} className="text-xs underline">

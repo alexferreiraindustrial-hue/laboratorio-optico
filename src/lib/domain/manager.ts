@@ -1,34 +1,48 @@
 // Visão da gerente: quantos serviços cada vendedora tem em cada etapa.
 import { atDoctor } from "./acompanhamento";
+import { lensProgress, type LabStatus } from "./lens-progress";
+import { drawerWaitingFrame, isLateOrder } from "./operations";
 import { sellerStage, type SellerStageKey } from "./portal-stages";
 
-export const MANAGER_STAGES: SellerStageKey[] = ["lentes", "fila", "bancada", "conferencia", "pronta"];
+/** "percurso": lente pronta no fornecedor, a caminho. "cliente": pronto na gaveta, só falta o cliente trazer a armação. */
+export type ManagerStageKey = SellerStageKey | "percurso" | "cliente";
+export const MANAGER_STAGES: ManagerStageKey[] = ["lentes", "percurso", "bancada", "conferencia", "cliente", "pronta"];
 export const NO_SELLER = "sem";
 
 type Row = {
   seller_id: string | null;
   seller_name: string | null;
   status: string;
-  late: boolean;
   number: string;
   client_name: string;
   external_order_id: string | null;
+  due_at: string | null;
+  frame_state?: string | null;
+  lens_arrived_at?: string | null;
   supplier_ref?: string | null;
+  lab?: LabStatus | null;
   medical_review_required?: boolean | null;
   medical_review_approved_at?: string | null;
 };
 
 /** Pronta que ainda está no médico conta em Conferência / médico: não dá para retirar. */
-export function managerStage(row: Row): SellerStageKey {
-  return atDoctor(row) ? "conferencia" : sellerStage(row.status);
+export function managerStage(row: Row): ManagerStageKey {
+  if (atDoctor(row)) return "conferencia";
+  if (drawerWaitingFrame(row)) return "cliente";
+  const stage = sellerStage(row.status);
+  return stage === "lentes" && !row.lens_arrived_at && lensProgress(row.lab)?.ready ? "percurso" : stage;
 }
 
-/** Pronta na gaveta não é atraso do laboratório, só espera a retirada. */
-export function managerLate(row: Row) {
-  return row.late && !["pronta", "entregue", "cancelada"].includes(managerStage(row));
+/** O laboratório já fez a parte dele: pronta para retirar ou esperando a armação do cliente. */
+export const isReady = (row: Row) => ["pronta", "cliente"].includes(managerStage(row));
+export const isOpen = (row: Row) => !isReady(row) && !["entregue", "cancelada"].includes(managerStage(row));
+
+/** Só é atraso o que depende do laboratório: esperar a armação, o médico ou a retirada não conta. */
+export function managerLate(row: Row, now = new Date()) {
+  return !atDoctor(row) && isLateOrder(row, now);
 }
 
-export type StageCounts = { total: number; production: number; late: number; delivered: number; stages: Record<string, number> };
+export type StageCounts = { total: number; production: number; ready: number; late: number; delivered: number; stages: Record<string, number> };
 
 export function countStages(rows: Row[]): StageCounts {
   const stages: Record<string, number> = Object.fromEntries(MANAGER_STAGES.map((key) => [key, 0]));
@@ -41,12 +55,15 @@ export function countStages(rows: Row[]): StageCounts {
     if (managerLate(row)) late += 1;
   }
   const total = MANAGER_STAGES.reduce((sum, key) => sum + stages[key], 0);
-  return { total, production: total - stages.pronta, late, delivered, stages };
+  const ready = stages.pronta + stages.cliente;
+  return { total, production: total - ready, ready, late, delivered, stages };
 }
 
+export type ManagerSeller = { id: string; name: string; manager?: boolean };
+
 /** Vendedoras ativas (mesmo sem serviço) e as antigas que ainda têm OS. Quem tem mais atraso vem primeiro. */
-export function groupBySeller(sellers: { id: string; name: string }[], rows: Row[]) {
-  const groups = new Map<string, { id: string; name: string; rows: Row[] }>();
+export function groupBySeller(sellers: ManagerSeller[], rows: Row[]) {
+  const groups = new Map<string, ManagerSeller & { rows: Row[] }>();
   for (const seller of sellers) groups.set(seller.id, { ...seller, rows: [] });
   for (const row of rows) {
     const id = row.seller_id ?? NO_SELLER;
@@ -54,18 +71,51 @@ export function groupBySeller(sellers: { id: string; name: string }[], rows: Row
     groups.get(id)!.rows.push(row);
   }
   return [...groups.values()]
-    .map(({ id, name, rows: own }) => ({ id, name, counts: countStages(own) }))
+    .map(({ id, name, manager, rows: own }) => ({ id, name, manager: Boolean(manager), counts: countStages(own) }))
     .sort((a, b) => b.counts.late - a.counts.late || b.counts.total - a.counts.total || a.name.localeCompare(b.name, "pt-BR"));
+}
+
+const dayKey = (time: number) => new Date(time).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+
+export const DUE_GROUPS = [
+  { key: "atrasadas", label: "Atrasadas" },
+  { key: "hoje", label: "Vencem hoje" },
+  { key: "amanha", label: "Vencem amanhã" },
+  { key: "semana", label: "Próximos 7 dias" },
+  { key: "depois", label: "Mais para frente" },
+  { key: "medico", label: "No médico" },
+  { key: "sem_prazo", label: "Sem prazo" },
+] as const;
+
+/** Em qual grupo de prazo o serviço aparece; null quando já está pronto ou encerrado. */
+export function dueGroup(row: Row, now = new Date()): (typeof DUE_GROUPS)[number]["key"] | null {
+  if (!isOpen(row)) return null;
+  if (atDoctor(row)) return "medico";
+  if (!row.due_at) return "sem_prazo";
+  if (managerLate(row, now)) return "atrasadas";
+  const due = dayKey(Date.parse(row.due_at));
+  const ahead = (days: number) => dayKey(now.getTime() + days * 864e5);
+  if (due === ahead(0)) return "hoje";
+  if (due === ahead(1)) return "amanha";
+  return due <= ahead(7) ? "semana" : "depois";
 }
 
 const plain = (value: string) => value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
-/** v = vendedora, etapa = etapa do laboratório (ou producao / atrasadas), q = busca. */
-export type ManagerFilters = { v?: string; etapa?: string; q?: string };
+export const MANAGER_VIEWS = [
+  { key: "vendedoras", label: "Vendedoras" },
+  { key: "etapas", label: "Etapas" },
+  { key: "prazos", label: "Prazos" },
+  { key: "assistencias", label: "Assistências" },
+] as const;
+
+/** ver = visualização, v = vendedora, etapa = etapa do laboratório (ou producao / prontas / atrasadas), q = busca. */
+export type ManagerFilters = { ver?: string; v?: string; etapa?: string; q?: string };
+const KEYS = ["ver", "v", "etapa", "q"] as const;
 
 export function managerQuery(filters: ManagerFilters) {
   const params = new URLSearchParams();
-  for (const key of ["v", "etapa", "q"] as const) if (filters[key]) params.set(key, filters[key]);
+  for (const key of KEYS) if (filters[key]) params.set(key, filters[key]);
   const text = params.toString();
   return text ? `?${text}` : "";
 }
@@ -73,14 +123,14 @@ export function managerQuery(filters: ManagerFilters) {
 /** Lê os filtros do endereço; valor repetido usa o primeiro. */
 export function managerFilters(params: Record<string, string | string[] | undefined>): ManagerFilters {
   const one = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
-  return { v: one(params.v), etapa: one(params.etapa), q: one(params.q) };
+  return Object.fromEntries(KEYS.map((key) => [key, one(params[key])]));
 }
 
 function matchesStage(row: Row, etapa: string) {
   if (etapa === "atrasadas") return managerLate(row);
-  const stage = managerStage(row);
-  if (etapa === "producao") return !["pronta", "entregue", "cancelada"].includes(stage);
-  return stage === etapa;
+  if (etapa === "producao") return isOpen(row);
+  if (etapa === "prontas") return isReady(row);
+  return managerStage(row) === etapa;
 }
 
 export function filterManagerOrders<T extends Row>(rows: T[], filters: ManagerFilters): T[] {

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, CheckCircle2, ChevronDown, Clock3, Eye, Factory, MessageSquare, Stethoscope, PackageCheck, RefreshCw, Search, TriangleAlert, Wrench } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ChevronDown, Clock3, Eye, Factory, MessageSquare, Stethoscope, PackageCheck, RefreshCw, Search, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
@@ -16,20 +16,30 @@ import { submitPortalMessage } from "@/server/portal-actions";
 import { SELLER_PRODUCTION, SELLER_STAGES, sellerStage, sellerStageInfo, type SellerStageKey } from "@/lib/domain/portal-stages";
 import { LensGauge, LensMark } from "./lens";
 import { atDoctor, trackingLabel } from "@/lib/domain/acompanhamento";
+import { lensProgress, type LabStatus } from "@/lib/domain/lens-progress";
+import { countsLabTime, labTimeLabel } from "@/lib/domain/assistance";
 import { drawerWaitingFrame } from "@/lib/domain/operations";
 import { Button, Feedback } from "./ui";
+
+/** Ícone ilustrado do próprio sistema (public/icones). */
+export function Picture({ name, size }: { name: string; size: number }) {
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={`/icones/${name}.png`} alt="" aria-hidden width={size} height={size} className="lg-stage-icon shrink-0 object-contain" draggable={false} />;
+}
 
 /** No portal não temos as etapas internas; suavizamos o alerta durante a montagem. */
 export function portalForecast(order: { status: string; due_at: string | null; frame_state?: string | null; lens_arrived_at?: string | null }): Forecast & { risk: Risk } {
   const status = order.status as OrderStatus;
   const result = forecastOrder({ status, dueAt: order.due_at, stepsDone: status === "em_montagem" ? 2 : 0, waitingFrame: drawerWaitingFrame(order) , atDoctor: orderAtDoctor(order) });
+  // Lente na gaveta esperando a armação: o laboratório já fez a parte dele.
+  if (result.risk === "aguardando_armacao") return { ...result, progress: 100 };
   if (result.risk === "risco" && (status === "em_montagem" || status === "em_correcao" || status === "em_conferencia")) {
     return { ...result, risk: "atencao" };
   }
   return result;
 }
 
-function forecastLine(order: { status: string; due_at: string | null }, forecast: Forecast) {
+function forecastLine(order: { status: string; due_at: string | null; entered_at: string; assistance_kind?: string | null }, forecast: Forecast) {
   switch (forecast.risk) {
     case "pronta":
       return { text: "Pronta para retirada", tone: "text-[var(--ok)]", icon: CheckCircle2 };
@@ -46,7 +56,7 @@ function forecastLine(order: { status: string; due_at: string | null }, forecast
     case "atencao":
       return { text: `Prazo apertado · previsto para ${formatForecastDate(order.due_at)}`, tone: "text-[var(--warning)]", icon: Clock3 };
     case "sem_prazo":
-      return { text: "Sem prazo combinado", tone: "text-[var(--muted)]", icon: Clock3 };
+      return { text: countsLabTime(order) ? labTimeLabel(order.entered_at) : "Sem prazo combinado", tone: "text-[var(--muted)]", icon: Clock3 };
     default:
       return { text: `Previsto para ${formatForecastDate(order.due_at)}`, tone: "text-[var(--muted)]", icon: Clock3 };
   }
@@ -93,11 +103,13 @@ export function PortalHome({
 
   const doctor = enriched.filter((item) => atDoctor(item.order));
   const tracked = enriched.filter((item) => trackingLabel(item.order));
-  const ready = enriched.filter((item) => (item.forecast.risk === "pronta" || item.forecast.risk === "aguardando_armacao") && !atDoctor(item.order));
+  const ready = enriched.filter((item) => item.forecast.risk === "pronta" && !atDoctor(item.order));
+  const waitingFrame = enriched.filter((item) => item.forecast.risk === "aguardando_armacao");
   const active = enriched
     .filter((item) => !["pronta", "aguardando_armacao", "entregue", "cancelada"].includes(item.forecast.risk) && !atDoctor(item.order))
     .sort((a, b) => (a.order.due_at ?? "9999").localeCompare(b.order.due_at ?? "9999"));
   const closed = enriched.filter((item) => item.forecast.risk === "entregue" || item.forecast.risk === "cancelada");
+  const inStage = (key: SellerStageKey) => active.filter((item) => sellerStage(item.order.status) === key).length;
   const alerts = active.filter((item) => item.forecast.risk === "atrasada" || item.forecast.risk === "risco");
   const base = basePath ?? `/acompanhar/${kind}/${token}`;
   const filtered = Boolean(filters.q || filters.status || filters.from || filters.to || filters.late || filters.ready || filters.seller);
@@ -117,12 +129,16 @@ export function PortalHome({
       <section className="rounded-[var(--radius-panel)] border border-[var(--line)] bg-[var(--surface)] px-4 py-4 sm:px-5">
         <p className="text-xs font-medium text-[var(--muted)]">{kind === "loja" ? "Loja" : "Vendedor"}</p>
         <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-          <Summary href={base} label="Em produção" value={active.length} />
-          <Summary href={`${base}?ready=1`} label="Prontas p/ retirar" value={ready.length} highlight={ready.length > 0} />
-          <Summary href={`${base}?late=1`} label="Atenção no prazo" value={alerts.length} alert={alerts.length > 0} />
-          <Summary href={`${base}?status=entregue`} label="Entregues" value={closed.filter((item) => item.forecast.risk === "entregue").length} />
-        </div>
+        <nav aria-label="Onde estão seus serviços" className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <StageTile href="#etapa-lentes" label="Esperando a lente" picture="lentes" value={inStage("lentes")} />
+          <StageTile href="#etapa-bancada" label="Sendo montado" picture="bancada" value={inStage("bancada")} />
+          <StageTile href={doctor.length ? "#no-medico" : "#etapa-conferencia"} label="Conferência / médico" picture="conferencia" value={doctor.length + inStage("conferencia")} />
+          <StageTile href="#aguardando-armacao" label="Na gaveta · aguardando armação" picture="armacao" value={waitingFrame.length} tone="ok" />
+          <StageTile href="#etapa-pronta" label="Prontas p/ retirar" picture="gaveta" value={ready.length} tone="ok" />
+          <StageTile href={`${base}?late=1`} label="Atenção no prazo" picture="atencao" value={alerts.length} tone="late" />
+          <StageTile href="#acompanhamento" label="Assistência" picture="montagem" value={tracked.length} />
+          <StageTile href="#entregues" label="Entregues" picture="entregues" value={closed.filter((item) => item.forecast.risk === "entregue").length} />
+        </nav>
       </section>
 
       {alerts.length > 0 ? (
@@ -137,7 +153,7 @@ export function PortalHome({
 
       <form className="flex flex-col gap-2.5 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-3 sm:p-4">
         <div className="flex gap-2.5">
-          <label className="flex h-11 flex-1 items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 text-[var(--muted)] focus-within:border-[var(--focus)]">
+          <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 text-[var(--muted)] focus-within:border-[var(--focus)]">
             <Search size={17} />
             <input name="q" defaultValue={filters.q} placeholder="Número da OS, do pedido ou nome do cliente" className="min-w-0 flex-1 border-0 bg-transparent text-[15px] text-[var(--ink)] shadow-none outline-none focus:shadow-none" />
           </label>
@@ -171,16 +187,15 @@ export function PortalHome({
         <p className="rounded-2xl border border-dashed border-[var(--line)] bg-[var(--surface)] px-4 py-10 text-center text-sm text-[var(--muted)]">Nenhum serviço neste filtro.</p>
       ) : null}
 
-      {active.length + ready.length > 0 ? <StageFlow items={[...active, ...ready]} /> : null}
-
-      <OrderSection id="acompanhamento" title="Em acompanhamento" hint="Garantias e problemas que o laboratório está resolvendo." icon={Eye} items={tracked} base={base} />
-      <OrderSection id="etapa-pronta" title="Prontas · na gaveta" hint={sellerStageInfo("pronto").tip} icon={PackageCheck} items={ready} base={base} />
-      <OrderSection id="no-medico" title="Prontas · no médico" hint="Pronto, mas foi para a conferência do médico. Volta para a gaveta quando for liberado." icon={Stethoscope} items={doctor} base={base} />
+      <OrderSection id="acompanhamento" title="Assistência e acompanhamento" hint="Garantias e problemas que o laboratório está resolvendo." picture={<Picture name="montagem" size={28} />} items={tracked} base={base} />
+      <OrderSection id="aguardando-armacao" title="Na gaveta · aguardando armação" hint="A lente já está na gaveta. Peça ao cliente para trazer a armação." picture={<Picture name="armacao" size={28} />} items={waitingFrame} base={base} />
+      <OrderSection id="etapa-pronta" title="Prontas · na gaveta" hint={sellerStageInfo("pronto").tip} picture={<Picture name="gaveta" size={28} />} items={ready} base={base} />
+      <OrderSection id="no-medico" title="Prontas · no médico" hint="Pronto, mas foi para a conferência do médico. Volta para a gaveta quando for liberado." picture={<Picture name="conferencia" size={28} />} items={doctor} base={base} />
       {SELLER_PRODUCTION.map((key) => {
         const stage = SELLER_STAGES.find((item) => item.key === key)!;
-        return <OrderSection key={key} id={`etapa-${key}`} title={stage.label} hint={stage.now} icon={Wrench} items={active.filter((item) => sellerStage(item.order.status) === key)} base={base} />;
+        return <OrderSection key={key} id={`etapa-${key}`} title={stage.label} hint={stage.now} picture={<Picture name={key} size={28} />} items={active.filter((item) => sellerStage(item.order.status) === key)} base={base} />;
       })}
-      <OrderSection title="Entregues e encerradas" icon={CheckCircle2} items={closed.slice(0, 30)} base={base} muted />
+      <OrderSection id="entregues" title="Entregues e encerradas" picture={<Picture name="entregues" size={28} />} items={closed.slice(0, 30)} base={base} muted />
     </div>
   );
 }
@@ -200,35 +215,19 @@ export function Summary({ href, label, value, highlight, alert, picture }: { hre
   );
 }
 
-/** Onde estão os serviços: a sequência do laboratório com quantos há em cada etapa. */
-function StageFlow({ items }: { items: { order: PortalOrderRow }[] }) {
-  const keys: SellerStageKey[] = [...SELLER_PRODUCTION, "pronta"];
-  return (
-    <nav aria-label="Onde estão seus serviços" className="flex flex-col gap-2 rounded-[var(--radius-panel)] border border-[var(--line)] bg-[var(--surface)] p-3 sm:p-4">
-      <p className="text-xs font-medium text-[var(--muted)]">Onde estão seus serviços no laboratório</p>
-      <ol className="grid grid-cols-5 gap-1.5">
-        {keys.map((key, index) => {
-          const stage = SELLER_STAGES.find((item) => item.key === key)!;
-          const count = items.filter((item) => sellerStage(item.order.status) === key).length;
-          return (
-            <li key={key} className="min-w-0">
-              <a href={`#etapa-${key}`} className={cn("flex h-full flex-col gap-1 rounded-lg border px-2 py-2 transition-colors hover:bg-[var(--background)]", count ? (key === "pronta" ? "border-[var(--ok)] bg-[var(--ok-soft)]" : "border-[var(--accent)] bg-[var(--accent-soft)]") : "border-[var(--line)] opacity-70")}>
-                <span className="flex items-center gap-1 text-[11px] font-semibold text-[var(--muted)]"><span className="tabular">{index + 1}</span><span aria-hidden>·</span><span className="truncate">{stage.label}</span></span>
-                <span className="tabular text-[22px] font-semibold leading-none text-[var(--ink)]">{count}</span>
-              </a>
-            </li>
-          );
-        })}
-      </ol>
-    </nav>
-  );
+/** Etapa com ícone: o toque leva direto aos serviços que estão nela. */
+function StageTile({ href, label, picture, value, tone }: { href: string; label: string; picture: string; value: number; tone?: "ok" | "late" }) {
+  const look = !value ? "border-[var(--line)] opacity-70" : tone === "ok" ? "border-[var(--ok)] bg-[var(--ok-soft)]" : tone === "late" ? "border-[var(--danger)] bg-[var(--danger-soft)]" : "border-[var(--accent)] bg-[var(--accent-soft)]";
+  const body = <><Picture name={picture} size={34} /><span className="min-w-0 flex-1 text-xs font-medium leading-tight text-[var(--muted)]">{label}</span><b className="tabular text-xl font-semibold text-[var(--ink)]">{value}</b></>;
+  const box = cn("flex min-h-14 items-center gap-2 rounded-lg border px-2.5 py-2", look);
+  if (!value) return <div className={box}>{body}</div>;
+  return href.startsWith("#") ? <a href={href} className={cn(box, "hover:bg-[var(--background)]")}>{body}</a> : <Link href={href} className={cn(box, "hover:bg-[var(--background)]")}>{body}</Link>;
 }
 
 export function OrderSection({
   id,
   title,
   hint,
-  icon: Icon,
   picture,
   items,
   base,
@@ -238,8 +237,7 @@ export function OrderSection({
   id?: string;
   title: string;
   hint?: string;
-  icon?: typeof Wrench;
-  /** Ícone ilustrado da etapa, no lugar do ícone de linha. */
+  /** Ícone ilustrado da etapa. */
   picture?: ReactNode;
   items: { order: PortalOrderRow; forecast: Forecast }[];
   base: string;
@@ -251,7 +249,7 @@ export function OrderSection({
     <section id={id} className="flex scroll-mt-4 flex-col gap-2.5">
       <div>
         <h2 className="flex items-center gap-2 text-sm font-semibold text-[var(--ink)]">
-          {picture ?? (Icon ? <Icon size={16} className="text-[var(--muted)]" /> : null)} {title} <span className="rounded-md bg-[var(--surface-secondary)] px-1.5 text-xs text-[var(--muted)]">{items.length}</span>
+          {picture} {title} <span className="rounded-md bg-[var(--surface-secondary)] px-1.5 text-xs text-[var(--muted)]">{items.length}</span>
         </h2>
         {hint ? <p className="mt-0.5 text-[13px] text-[var(--muted)]">{hint}</p> : null}
       </div>
@@ -261,6 +259,25 @@ export function OrderSection({
         ))}
       </div>
     </section>
+  );
+}
+
+/** Andamento da lente no laboratório externo, pela etapa registrada lá. */
+function LensProgressBar({ lab }: { lab?: LabStatus | null }) {
+  const progress = lensProgress(lab);
+  if (!progress) return null;
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-baseline justify-between gap-2 text-xs">
+        <span><span className="text-[var(--muted)]">Lente no laboratório · </span><b className={progress.ready ? "text-[var(--ok)]" : undefined}>{progress.label}</b></span>
+        {progress.percent == null ? null : <b className="tabular">{progress.percent}%</b>}
+      </div>
+      {progress.percent == null ? null : (
+        <div className="h-1.5 overflow-hidden rounded-full bg-[var(--line)]" role="progressbar" aria-label="Lente no laboratório" aria-valuenow={progress.percent} aria-valuemin={0} aria-valuemax={100}>
+          <div className={cn("h-full rounded-full", progress.ready ? "bg-[var(--ok)]" : "bg-[var(--accent)]")} style={{ width: `${progress.percent}%` }} />
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -287,10 +304,11 @@ function MiniJourney({ status }: { status: string }) {
 }
 
 /** Frente do cartão: prazo do cliente, previsão do laboratório (ou chegada da lente) e pedido no laboratório. */
-function frontFacts(order: { status: string; due_at: string | null; lens_arrived_at?: string | null; lens_expected_at?: string | null; supplier_ref?: string | null }) {
+function frontFacts(order: { status: string; entered_at: string; completed_at?: string | null; assistance_kind?: string | null; due_at: string | null; lens_arrived_at?: string | null; lens_expected_at?: string | null; supplier_ref?: string | null }) {
   const open = !["entregue", "cancelado"].includes(order.status);
   const day = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" }) : "—");
-  const facts: [string, string][] = [["Prazo cliente", day(order.due_at)]];
+  // Assistência não tem prazo: o tempo no laboratório já aparece na linha de situação.
+  const facts: [string, string][] = countsLabTime(order) ? [] : [["Prazo cliente", day(order.due_at)]];
   if (open && order.lens_arrived_at) facts.push(["Lente chegou", day(order.lens_arrived_at)]);
   else if (open && order.status === "aguardando_lentes") facts.push(["Previsão lab", order.lens_expected_at ? day(order.lens_expected_at) : "sem data"]);
   if (order.supplier_ref) facts.push(["Pedido lab", order.supplier_ref]);
@@ -320,6 +338,7 @@ function OrderCard({ order, forecast, href, muted }: { order: PortalOrderRow; fo
         <LensGauge value={forecast.progress} risk={forecast.risk} size={58} />
       </div>
       <MiniJourney status={order.status} />
+      {order.status === "aguardando_lentes" && !order.lens_arrived_at ? <LensProgressBar lab={order.lab} /> : null}
       <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
         {frontFacts(order).map(([label, value]) => (
           <div key={label} className="flex gap-1"><dt className="text-[var(--muted)]">{label}</dt><dd className="font-semibold text-[var(--ink)]">{value}</dd></div>
@@ -331,7 +350,7 @@ function OrderCard({ order, forecast, href, muted }: { order: PortalOrderRow; fo
       {trackingLabel(order) ? (
         <span className="flex items-start gap-1.5 text-[13px] font-semibold text-[var(--danger)]">
           <Eye size={15} className="mt-0.5 shrink-0" />
-          <span>Em acompanhamento · {trackingLabel(order)}{order.followup_note ? <span className="block font-normal text-[var(--muted)]">{order.followup_note}</span> : null}</span>
+          <span>{order.assistance_kind ? "Assistência" : "Em acompanhamento"} · {trackingLabel(order)}{order.followup_note ? <span className="block font-normal text-[var(--muted)]">{order.followup_note}</span> : null}</span>
         </span>
       ) : null}
       <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
@@ -412,7 +431,7 @@ export function PortalOrder({
         {trackingLabel(detail) ? (
           <div role="status" className="flex items-start gap-2 rounded-xl border border-[var(--danger)] bg-[var(--danger-soft)] px-3.5 py-3 text-sm">
             <Eye size={18} className="mt-0.5 shrink-0 text-[var(--danger)]" />
-            <p><b className="text-[var(--danger)]">Em acompanhamento · {trackingLabel(detail)}</b><span className="block">{detail.followup_note || "O laboratório está acompanhando este serviço para resolver o problema."}</span>
+            <p><b className="text-[var(--danger)]">{detail.assistance_kind ? "Assistência" : "Em acompanhamento"} · {trackingLabel(detail)}</b><span className="block">{detail.followup_note || "O laboratório está acompanhando este serviço para resolver o problema."}</span>
               {detail.assistance_origin_number ? <span className="block text-xs text-[var(--muted)]">OS original: {detail.assistance_origin_number}</span> : null}
               {detail.followup_since ? <span className="block text-xs text-[var(--muted)]">Desde {formatDateTime(detail.followup_since)}</span> : null}</p>
           </div>
@@ -422,6 +441,9 @@ export function PortalOrder({
             <PackageCheck size={18} className="mt-0.5 shrink-0 text-[#b7791f]" />
             <p><b>{detail.lens_arrived_at ? "Lente na gaveta · cliente precisa trazer a armação" : "Cliente vai trazer a armação"}</b><span className="block">{detail.lens_arrived_at ? "A lente já chegou. Avise o cliente para trazer a armação; quando ela chegar, o óculos vai direto para a montagem." : "Serviço com armação do cliente (VTA). Lembre o cliente de trazer a armação para o laboratório montar."}</span></p>
           </div>
+        ) : null}
+        {readOnly && detail.status === "aguardando_lentes" && !detail.lens_arrived_at ? (
+          <LensProgressBar lab={detail.supplier ? { stage: detail.supplier.last_stage, step: detail.supplier.history?.[0]?.description, dispatched_at: detail.supplier.dispatched_at } : null} />
         ) : null}
         {atDoctor(detail) ? (
           <div role="status" className="flex items-start gap-2 rounded-xl bg-[var(--accent-soft)] px-3.5 py-3 text-sm">
@@ -464,7 +486,7 @@ export function PortalOrder({
 
         <dl className="grid grid-cols-2 gap-3 border-t border-[var(--line)] pt-4 text-sm sm:grid-cols-4">
           <Info label="Entrada" value={formatDateTime(detail.entered_at)} />
-          <Info label="Prazo" value={formatDateTime(detail.due_at)} />
+          {countsLabTime(detail) ? <Info label="Tempo" value={labTimeLabel(detail.entered_at, detail.history.findLast((item) => item.to_status === "pronto")?.created_at)} /> : <Info label="Prazo" value={formatDateTime(detail.due_at)} />}
           <Info label="Vendedor" value={detail.seller_name || "—"} />
           <Info label="Loja" value={detail.store_name || "—"} />
         </dl>

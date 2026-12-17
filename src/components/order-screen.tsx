@@ -1,3 +1,4 @@
+import { countsLabTime, labTimeLabel } from "@/lib/domain/assistance";
 import { MedicalReturnChip } from "./medical-return-chip";
 import { SupplierPositionChip } from "./supplier-position-chip";
 import { FollowupChip, OrderReminder } from "./acompanhamento";
@@ -255,7 +256,7 @@ export function OrderScreen({
                   </summary>
                   {sellerGroup.orders.map((order) => {
                     const waitingFrame = drawerWaitingFrame(order);
-                    const deltaLabel = waitingFrame ? "Na gaveta · aguardando armação" : dueDeltaLabel(order.due_at, new Date(), order.status);
+                    const deltaLabel = waitingFrame ? "Na gaveta · aguardando armação" : countsLabTime(order) ? labTimeLabel(order.entered_at, order.completed_at) : dueDeltaLabel(order.due_at, new Date(), order.status);
                     const late = !waitingFrame && (order.urgency === "vermelho" || (order.due_at && new Date(order.due_at).getTime() < Date.now()));
                     const soon = order.urgency === "amarelo";
                     return (
@@ -319,7 +320,7 @@ export function OrderScreen({
             </thead>
             <tbody>
               {bySeller.map((order,index) => {
-                const deltaLabel = dueDeltaLabel(order.due_at, new Date(), order.status);
+                const deltaLabel = countsLabTime(order) ? labTimeLabel(order.entered_at, order.completed_at) : dueDeltaLabel(order.due_at, new Date(), order.status);
                 const forecast = forecastOrder({ status: order.status, dueAt: order.due_at, stepsDone: order.steps_done, lensExpectedAt: order.lens_expected_at , atDoctor: orderAtDoctor(order) });
                 return (
                   <Fragment key={order.id}>{(index===0 || bySeller[index-1].seller_id!==order.seller_id) && <tr><th colSpan={5} scope="rowgroup" className="bg-[var(--accent-soft)] px-4 py-3 text-sm font-semibold text-[var(--link)]">{order.seller_name || "Sem vendedora"} · {bySeller.filter(item=>item.seller_id===order.seller_id).length} OS nesta página</th></tr>}<OrderMenuRow role={role} order={{ id: order.id, number: visibleOrderNumber(order), status: order.status, clientName: order.client_name, detailsHref: orderHref(order.id), medicalRequired: order.medical_review_required, medicalApproved: order.medical_review_approved_at, updatedAt: order.updated_at }} className="group border-b border-[var(--line)] last:border-b-0 hover:bg-[var(--background)]">

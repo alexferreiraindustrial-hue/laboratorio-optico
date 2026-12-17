@@ -1,4 +1,5 @@
 "use client";
+import { assistanceKindLabel } from "@/lib/domain/acompanhamento";
 import { operationalStatus } from "@/lib/domain/constants";
 import { OrderReminder } from "./acompanhamento";
 // Kanban da bancada no padrão do Kanban do CRM Industrial: barra de ferramentas (Kanban/Lista, busca,
@@ -492,7 +493,7 @@ function BenchCard({ order, expanded, onToggle, role, now, boardPending, onMove,
           <SupplierPositionChip position={order.supplierPosition} />
           <MedicalReturnChip order={order} />
           {order.medical_review_required ? <span className="bk-tag" data-tone="warn">Conferência médica</span> : null}
-          {order.assistance_kind ? <span className="bk-tag" data-tone="info">Assistência · {order.assistance_kind}</span> : null}
+          {order.assistance_kind ? <span className="bk-tag" data-tone="info">Assistência · {assistanceKindLabel(order.assistance_kind)}</span> : null}
           {(order.openOccurrences ?? 0) > 0 ? <span className="bk-tag" data-tone="late">{order.openOccurrences} ocorrência(s)</span> : null}
         </span>
         <span className="bk-card-person">{[order.storeName, order.sellerName].filter(Boolean).join(" · ") || "Sem loja ou vendedora"}</span>
@@ -530,7 +531,7 @@ function BenchCard({ order, expanded, onToggle, role, now, boardPending, onMove,
       <div id={detailsId} hidden={!expanded} className="bk-card-details" {...stop}>
         <div className="flex items-center justify-between gap-3">
           <div className="text-xs text-[var(--muted)]">
-            <p>{order.dueAt ? `Prazo ${formatDateTime(order.dueAt)}` : "Sem prazo definido"}</p>
+            <p>{order.dueAt ? `Prazo ${formatDateTime(order.dueAt)}` : deadline.label}</p>
             <p className="mt-1">{order.laboratoryName || "Sem laboratório"}</p>
           </div>
           <LensGauge value={stepsDone * 20} risk={forecast.risk} size={60} />
@@ -551,7 +552,7 @@ function BenchCard({ order, expanded, onToggle, role, now, boardPending, onMove,
           <span className="min-w-0 break-words">
             {running ? <><Wrench size={12} className="mr-1 inline align-[-1px]" />{STEP_LABEL[running.key]} desde {timeOf(running.startedAt)}{running.assignee ? ` com ${running.assignee.split(" ")[0]}` : ""}</>
               : forecast.slackHours !== null && forecast.risk !== "pronta" ? (forecast.slackHours >= 0 ? `Folga de ${formatHoursShort(forecast.slackHours)} no prazo` : `Previsão excede o prazo em ${formatHoursShort(-forecast.slackHours)}`)
-              : "Sem prazo definido"}
+              : deadline.label}
           </span>
           <RiskChip risk={forecast.risk} />
         </div>

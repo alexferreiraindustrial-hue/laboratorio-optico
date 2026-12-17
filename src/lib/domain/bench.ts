@@ -1,3 +1,4 @@
+import { countsLabTime, labTimeLabel } from "./assistance";
 import type {OrderOperations} from "./operations";
 import { type AppRole, type OrderStatus, type StepKey, type StepStatus } from "./constants";
 import { forecastOrder, orderAtDoctor, type Risk } from "./forecast";
@@ -108,6 +109,7 @@ export function benchDeadlineSignal(order: BenchOrder, now: Date): { level: "lat
  if(order.status==="pronto")return {level:"normal",label:"Pronto para retirada"};
  if (Number.isFinite(hours) && hours < 0) return {level:"late",label:"Em atraso"};
  if (order.urgent) return {level:"critical",label:"Prioridade crítica"};
+ if (countsLabTime({assistance_kind:order.assistance_kind,due_at:order.dueAt})) return {level:"none",label:labTimeLabel(order.enteredAt,null,now)};
  if (!Number.isFinite(hours)) return {level:"none",label:"Sem prazo informado"};
  if (hours <= 4) return {level:"critical",label:"Prazo imediato · até 4h"};
  if (benchForecast(order,now).risk === "risco") return {level:"critical",label:"Risco de não concluir no prazo"};

@@ -2,6 +2,7 @@ import "server-only";
 import { createHash } from "crypto";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import type { ManagerSeller } from "@/lib/domain/manager";
 import { createClient } from "@/lib/supabase/server";
 import type { PortalDetail, PortalOrder } from "./portal";
 
@@ -12,8 +13,8 @@ export const managerCookieOptions = () => ({
   sameSite: "lax" as const, maxAge: 60 * 60 * 24 * 7,
 });
 
-export type ManagerOrder = PortalOrder & { seller_id: string | null; delivered_at: string | null };
-export type ManagerOverview = { name: string; sellers: { id: string; name: string }[]; orders: ManagerOrder[] };
+export type ManagerOrder = PortalOrder & { seller_id: string | null; delivered_at: string | null; service_description?: string | null };
+export type ManagerOverview = { name: string; sellers: ManagerSeller[]; orders: ManagerOrder[] };
 
 async function ipHash() {
   const list = await headers();

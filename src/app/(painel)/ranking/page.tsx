@@ -79,7 +79,7 @@ export default async function RankingPage({
       scoreLabel: "OS",
       doneLabel: "OS",
       entries: rankByOrders({
-        subjects: catalogs.sellers.filter((seller) => seller.active).map((seller) => ({ id: seller.id, name: seller.name })),
+        subjects: catalogs.sellers.filter((seller) => seller.active && !seller.is_manager).map((seller) => ({ id: seller.id, name: seller.name })),
         orders,
         field: "seller_id",
         goal: goal("vendedores"),

@@ -1,3 +1,4 @@
+import type { LabStatus } from "@/lib/domain/lens-progress";
 import { createHash } from "crypto";
 import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
@@ -11,6 +12,7 @@ export type PortalOrder = {
   store_name: string | null;
   entered_at: string;
   due_at: string | null;
+  completed_at?: string | null;
   status: string;
   late: boolean;
   priority?: string | null;
@@ -18,6 +20,7 @@ export type PortalOrder = {
   lens_arrived_at?: string | null;
   lens_expected_at?: string | null;
   supplier_ref?: string | null;
+  lab?: LabStatus | null;
   medical_review_required?: boolean | null;
   medical_review_approved_at?: string | null;
   assistance_kind?: string | null;

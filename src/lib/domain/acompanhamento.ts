@@ -1,4 +1,6 @@
 // Etiqueta "Em acompanhamento": OS que está sendo acompanhada para resolver um problema.
+import { ASSISTANCE_KINDS } from "./assistance";
+
 export const FOLLOWUP_REASONS = ["ar_craquelado", "bloqueio_medico", "atraso", "garantia", "outro"] as const;
 export type FollowupReason = (typeof FOLLOWUP_REASONS)[number];
 
@@ -26,7 +28,7 @@ export function validateFollowup(reason: string, note: string): string | null {
   return null;
 }
 
-const ASSISTANCE_LABEL: Record<string, string> = { garantia: "Garantia", refacao: "Refação", prescricao: "Alteração de prescrição", outro: "Assistência" };
+const ASSISTANCE_LABEL: Record<string, string> = { ...ASSISTANCE_KINDS, outro: "Assistência" };
 
 type TrackRow = {
   status: string;

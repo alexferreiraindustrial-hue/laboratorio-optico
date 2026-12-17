@@ -83,7 +83,7 @@ export function EntryLaunch({
   sellerLinks: SellerStoreLink[];
 }) {
   const activeLabs = laboratories.filter((lab) => lab.active && lab.code !== PENDING_LABORATORY_CODE);
-  const activeSellers = useMemo(() => sellers.filter((seller) => seller.active).sort((a, b) => (a.quick_code ?? 999) - (b.quick_code ?? 999)), [sellers]);
+  const activeSellers = useMemo(() => sellers.filter((seller) => seller.active && !seller.is_manager).sort((a, b) => (a.quick_code ?? 999) - (b.quick_code ?? 999)), [sellers]);
   const activeStores = useMemo(() => stores.filter((store) => store.active).sort((a, b) => (a.quick_code ?? 999) - (b.quick_code ?? 999)), [stores]);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState("");

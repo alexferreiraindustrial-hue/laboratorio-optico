@@ -14,24 +14,24 @@ export type AssistanceKind = keyof typeof ASSISTANCE_KINDS;
 /** Tipos que normalmente começam com a troca da lente. */
 export const NEEDS_LENSES: AssistanceKind[] = ["ar_craquelado", "lente_riscada", "nao_adaptacao", "garantia", "refacao", "prescricao"];
 
-export type ManagerAssistanceInput = {
-  sellerId: string;
+export type AssistanceInput = {
   kind: string;
   description: string;
   clientName: string;
-  reference: string;
+  /** ID da venda original. Pode ser de antes do sistema. */
+  oldNumber: string;
+  /** ID da assistência: vira o número da OS, usado no bipe e na conferência. */
+  newNumber: string;
   needsLenses: boolean;
   medical: boolean;
 };
 
-export function validateAssistance(input: ManagerAssistanceInput): string | null {
-  if (!input.sellerId) return "Escolha a gestora.";
-  if (!Object.hasOwn(ASSISTANCE_KINDS, input.kind)) return "Escolha o tipo de assistência.";
-  if (input.kind === "outro" && input.description.trim().length < 3) return "Escreva qual é a assistência.";
+export function validateAssistance(input: AssistanceInput): string | null {
+  if (!Object.hasOwn(ASSISTANCE_KINDS, input.kind)) return "Escolha qual é a assistência.";
+  if (!input.clientName.trim() && !input.oldNumber.trim() && !input.newNumber.trim()) return "Informe o ID antigo, o ID novo ou o cliente.";
   if (input.description.trim().length > 450) return "Descreva a assistência em até 450 caracteres.";
-  if (!input.clientName.trim() && !input.reference.trim()) return "Informe o cliente ou o número da OS.";
   if (input.clientName.trim().length > 200) return "O nome do cliente deve ter até 200 caracteres.";
-  if (input.reference.trim().length > 80) return "O número da OS deve ter até 80 caracteres.";
+  if (input.oldNumber.trim().length > 80 || input.newNumber.trim().length > 80) return "O ID deve ter até 80 caracteres.";
   return null;
 }
 

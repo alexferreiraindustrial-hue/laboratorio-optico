@@ -14,7 +14,7 @@ import { Button, EmptyState, Panel } from "@/components/ui";
 import { PageHeading } from "@/components/shell";
 import { ORDER_STATUSES, STATUS_LABEL, type AppRole, type OrderStatus } from "@/lib/domain/constants";
 import { visibleOrderNumber } from "@/lib/domain/orders";
-import { groupByStoreThenSeller, sellerColor, storeColor } from "@/lib/domain/queue-groups";
+import { groupByStoreThenSeller } from "@/lib/domain/queue-groups";
 import { forecastOrder, orderAtDoctor } from "@/lib/domain/forecast";
 import { RiskChip } from "@/components/forecast-ui";
 import { dueDeltaLabel } from "@/lib/domain/urgency";
@@ -204,13 +204,13 @@ export function OrderScreen({
           <p className="px-1 text-[11px] font-semibold text-[var(--muted)]">Atrasada · prazo próximo · no prazo — toque na loja e na vendedora para abrir</p>
           {groupByStoreThenSeller(orders).map((storeGroup) => (
             <details open key={storeGroup.store} className="grid gap-2 rounded-xl">
-              <summary className="flex cursor-pointer list-none items-center justify-between rounded-xl px-3.5 py-2.5 text-white" style={{ background: storeColor(storeGroup.store) }}>
+              <summary className="flex cursor-pointer list-none items-center justify-between rounded-xl px-3.5 py-2.5 bg-[var(--surface-secondary)] text-[var(--foreground)]">
                 <span className="font-semibold">{storeGroup.store}</span>
                 <span className="text-xs">{storeGroup.sellers.reduce((sum, item) => sum + item.orders.length, 0)} OS · {storeGroup.sellers.length} vend.</span>
               </summary>
               {storeGroup.sellers.map((sellerGroup) => (
                 <details open key={`${storeGroup.store}-${sellerGroup.seller}`} className="grid gap-2">
-                  <summary className="ml-1 inline-flex w-fit cursor-pointer list-none items-center rounded-full border px-2.5 py-1 text-xs font-bold" style={{ color: sellerColor(sellerGroup.seller), borderColor: sellerColor(sellerGroup.seller), background: `${sellerColor(sellerGroup.seller)}22` }}>
+                  <summary className="ml-1 inline-flex w-fit cursor-pointer list-none items-center rounded-full border border-[var(--line)] px-2.5 py-1 text-xs font-bold text-[var(--muted)]">
                     {sellerGroup.seller} · {sellerGroup.orders.length} OS
                   </summary>
                   {sellerGroup.orders.map((order) => {

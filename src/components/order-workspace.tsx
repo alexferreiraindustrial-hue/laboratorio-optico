@@ -151,7 +151,7 @@ export function OrderWorkspace({
             {order.completed_at ? <div><dt>Montagem concluída</dt><dd>{formatDateTime(order.completed_at)}</dd></div> : null}
             {order.delivered_at ? <div><dt>Entregue</dt><dd>{formatDateTime(order.delivered_at)}</dd></div> : null}
           </dl>
-          {order.assistance_kind&&<p className="mt-3 text-sm font-semibold text-[var(--link)]">Assistência · {assistanceKindLabel(order.assistance_kind)}{order.assistance_reference && <> · ID {order.assistance_reference}</>}{order.assistance_origin_order_id&&<> · <a className="underline" href={`/laboratorio/${order.assistance_origin_order_id}`}>Ver OS original</a></>}</p>}
+          {order.assistance_kind&&<p className="mt-3 text-sm font-semibold text-[var(--link)]">Assistência · {assistanceKindLabel(order.assistance_kind)}{order.assistance_original_number && <> · ID antigo {order.assistance_original_number}</>}{order.assistance_reference && <> · ID {order.assistance_reference}</>}{order.assistance_origin_order_id&&<> · <a className="underline" href={`/laboratorio/${order.assistance_origin_order_id}`}>Ver OS original</a></>}</p>}
           {notes ? <p className="mt-3 whitespace-pre-line rounded-xl bg-[var(--background)] px-3 py-2.5 text-sm">{notes}</p> : null}
 
           <LabPrescription supplier={supplierOrder} spec={spec} laboratory={order.laboratory_name} />

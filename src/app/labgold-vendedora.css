@@ -268,4 +268,12 @@
 .lg-rx-frame dl > div { padding: 6px 12px; border-radius: 12px; background: var(--surface-secondary); text-align: center; }
 .lg-rx-frame dt { font-size: 11.5px; font-weight: 600; color: var(--muted); }
 .lg-rx-frame dd { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+@media (max-width: 639px) {
+  .lg-os-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; }
+  .lg-rx { padding: 12px 10px; }
+  .lg-rx-row { grid-template-columns: 34px repeat(var(--rx-cols, 6), minmax(0, 1fr)); min-width: 0; }
+  .lg-rx-row > span { padding: 9px 1px; font-size: 12.5px; }
+  .lg-rx-th > span { font-size: 10px; }
+  .lg-rx-eye { width: 30px; }
+}
 @media (max-width: 639px) { .lg-rx-frame dl { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); } }

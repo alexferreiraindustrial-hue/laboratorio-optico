@@ -200,22 +200,22 @@ export function OrderScreen({
         <OrderKanban orders={orders} role={role} hrefBase={detailPath} drawerBase={basePath === "/laboratorio" ? query({ os: undefined }) : undefined} wipLimits={wipLimits} />
       ) : (
         <>
-        <div className="grid gap-2 md:hidden">
+        <div className="grid grid-cols-1 gap-2 md:hidden">
           <p className="px-1 text-[11px] font-semibold text-[var(--muted)]">Atrasada · prazo próximo · no prazo — toque na loja e na vendedora para abrir</p>
           {groupByStoreThenSeller(orders).map((storeGroup) => (
-            <details open key={storeGroup.store} className="grid gap-2 rounded-xl">
+            <details open key={storeGroup.store} className="grid min-w-0 grid-cols-1 gap-2 rounded-xl">
               <summary className="flex cursor-pointer list-none items-center justify-between rounded-xl px-3.5 py-2.5 bg-[var(--surface-secondary)] text-[var(--foreground)]">
                 <span className="font-semibold">{storeGroup.store}</span>
                 <span className="text-xs">{storeGroup.sellers.reduce((sum, item) => sum + item.orders.length, 0)} OS · {storeGroup.sellers.length} vend.</span>
               </summary>
               {storeGroup.sellers.map((sellerGroup) => (
-                <details open key={`${storeGroup.store}-${sellerGroup.seller}`} className="grid gap-2">
+                <details open key={`${storeGroup.store}-${sellerGroup.seller}`} className="grid min-w-0 grid-cols-1 gap-2">
                   <summary className="ml-1 inline-flex w-fit cursor-pointer list-none items-center rounded-full border border-[var(--line)] px-2.5 py-1 text-xs font-bold text-[var(--muted)]">
                     {sellerGroup.seller} · {sellerGroup.orders.length} OS
                   </summary>
                   {sellerGroup.orders.map((order) => {
                     const waitingFrame = drawerWaitingFrame(order);
-                    const deltaLabel = waitingFrame ? "Na gaveta · aguardando armação" : countsLabTime(order) ? labTimeLabel(order.entered_at, order.completed_at) : dueDeltaLabel(order.due_at, new Date(), order.status);
+                    const deltaLabel = waitingFrame ? "Falta a armação" : countsLabTime(order) ? labTimeLabel(order.entered_at, order.completed_at) : dueDeltaLabel(order.due_at, new Date(), order.status);
                     const late = !waitingFrame && (order.urgency === "vermelho" || (order.due_at && new Date(order.due_at).getTime() < Date.now()));
                     const soon = order.urgency === "amarelo";
                     return (

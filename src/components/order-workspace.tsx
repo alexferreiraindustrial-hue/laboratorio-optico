@@ -271,7 +271,7 @@ function ForecastPanel({
   role: AppRole;
 }) {
   const stepsDone = steps.filter((step) => step.status === "concluida").length;
-  const forecast = forecastOrder({ status: order.status, dueAt: order.due_at, lensExpectedAt: order.lens_expected_at, stepsDone , atDoctor: orderAtDoctor(order) });
+  const forecast = forecastOrder({ status: order.status, dueAt: order.due_at, lensExpectedAt: order.lens_expected_at, stepsDone , atDoctor: orderAtDoctor(order), waitingFrame: drawerWaitingFrame(order) });
   const message = sellerUpdateMessage({
     sellerName: seller?.name ?? order.seller_name,
     number: order.number,

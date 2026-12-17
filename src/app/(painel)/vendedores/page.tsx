@@ -1,22 +1,26 @@
 import Link from "next/link";
+import { ManagerAccess, type ManagerAccessRow } from "@/components/manager-access";
 import { PageHeading } from "@/components/shell";
 import { Button, Panel } from "@/components/ui";
+import { can } from "@/lib/domain/permissions";
 import { requireProfile } from "@/server/session";
 
 export default async function SellersPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const { q = "" } = await searchParams;
-  const { supabase } = await requireProfile();
+  const { supabase, role } = await requireProfile();
   const term = q.replace(/[%_,]/g, " ").trim();
   let query = supabase.from("sellers").select("id, public_code, name, phone, active, quick_code").order("name");
   if (term) query = query.or(`name.ilike.%${term}%,public_code.ilike.%${term}%,phone.ilike.%${term}%`);
   const { data: sellers } = await query;
   const { data: links } = await supabase.from("seller_stores").select("seller_id, stores(trade_name)");
+  const managers = can(role, "portal.manage") ? await supabase.rpc("list_manager_access") : null;
 
   return (
     <div>
       <PageHeading title="Vendedores" description="Um vendedor pode atender mais de uma loja. Desativar preserva as ordens anteriores.">
         <Button asChild><Link href="/vendedores/novo">Novo vendedor</Link></Button>
       </PageHeading>
+      {managers && !managers.error ? <ManagerAccess rows={(managers.data ?? []) as ManagerAccessRow[]} /> : null}
       <Panel className="mb-4 p-3">
         <form><input name="q" defaultValue={q} placeholder="Nome, código ou telefone" className="h-9 w-full rounded-md border border-[var(--line)] px-3 text-sm" /></form>
       </Panel>

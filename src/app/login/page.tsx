@@ -61,7 +61,7 @@ export default function LoginPage() {
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--link)]">Acesso da equipe</p>
           <h1 className="mt-3 text-3xl font-bold">Vamos à produção.</h1>
           <p className="mb-8 mt-3 text-sm leading-relaxed text-[var(--muted)]">Entre para acompanhar as ordens de serviço e continuar o trabalho do laboratório.</p>
-          <div className="mb-5"><Link href="/vendedor/login" className="flex items-center justify-between rounded-xl bg-[var(--background)] p-4 text-sm font-semibold text-[var(--link)]"><span>Sou vendedor · entrar e acompanhar OS<span className="mt-1 block text-xs font-normal text-[var(--muted)]">Acesse com seu código e senha</span></span><ArrowRight size={18} /></Link></div>
+          <div className="mb-5"><Link href="/vendedor/login" className="flex items-center justify-between rounded-xl bg-[var(--background)] p-4 text-sm font-semibold text-[var(--link)]"><span>Sou vendedor · entrar e acompanhar OS<span className="mt-1 block text-xs font-normal text-[var(--muted)]">Acesse com seu código e senha</span></span><ArrowRight size={18} /></Link><Link href="/gerente/login" className="mt-2 flex min-h-11 items-center justify-between rounded-xl bg-[var(--background)] px-4 py-2 text-sm font-semibold text-[var(--link)]">Sou gerente · ver todas as vendedoras<ArrowRight size={18} /></Link></div>
           <Suspense fallback={<p role="status">Preparando acesso…</p>}><LoginForm /></Suspense>
           <div className="mt-8 border-t border-[var(--line)] pt-6">
 

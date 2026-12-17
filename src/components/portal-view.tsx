@@ -3,7 +3,7 @@
 import { ArrowLeft, CheckCircle2, ChevronDown, Clock3, Eye, Factory, MessageSquare, Stethoscope, PackageCheck, RefreshCw, Search, TriangleAlert, Wrench } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
 import { STATUS_LABEL, type OrderStatus } from "@/lib/domain/constants";
 import { JOURNEY, forecastOrder, orderAtDoctor, formatForecastDate, journeyIndex, type Forecast, type Risk } from "@/lib/domain/forecast";
 import { visibleOrderNumber } from "@/lib/domain/orders";
@@ -20,7 +20,7 @@ import { drawerWaitingFrame } from "@/lib/domain/operations";
 import { Button, Feedback } from "./ui";
 
 /** No portal não temos as etapas internas; suavizamos o alerta durante a montagem. */
-function portalForecast(order: { status: string; due_at: string | null; frame_state?: string | null; lens_arrived_at?: string | null }): Forecast & { risk: Risk } {
+export function portalForecast(order: { status: string; due_at: string | null; frame_state?: string | null; lens_arrived_at?: string | null }): Forecast & { risk: Risk } {
   const status = order.status as OrderStatus;
   const result = forecastOrder({ status, dueAt: order.due_at, stepsDone: status === "em_montagem" ? 2 : 0, waitingFrame: drawerWaitingFrame(order) , atDoctor: orderAtDoctor(order) });
   if (result.risk === "risco" && (status === "em_montagem" || status === "em_correcao" || status === "em_conferencia")) {
@@ -52,7 +52,7 @@ function forecastLine(order: { status: string; due_at: string | null }, forecast
   }
 }
 
-function Brand({ subtitle }: { subtitle: string }) {
+export function Brand({ subtitle }: { subtitle: string }) {
   return (
     <div className="flex items-center gap-2.5">
       <LensMark size={36} />
@@ -185,7 +185,7 @@ export function PortalHome({
   );
 }
 
-function Summary({ href, label, value, highlight, alert }: { href: string; label: string; value: number; highlight?: boolean; alert?: boolean }) {
+export function Summary({ href, label, value, highlight, alert, picture }: { href: string; label: string; value: number; highlight?: boolean; alert?: boolean; picture?: ReactNode }) {
   return (
     <Link
       href={href}
@@ -195,7 +195,7 @@ function Summary({ href, label, value, highlight, alert }: { href: string; label
       )}
     >
       <span className={cn("text-xs", alert ? "text-[var(--danger)]" : "text-[var(--muted)]")}>{label}</span>
-      <span className="tabular text-[28px] font-semibold leading-none">{value}</span>
+      <span className="flex items-center justify-between gap-2"><span className="tabular text-[28px] font-semibold leading-none">{value}</span>{picture}</span>
     </Link>
   );
 }
@@ -224,35 +224,40 @@ function StageFlow({ items }: { items: { order: PortalOrderRow }[] }) {
   );
 }
 
-function OrderSection({
+export function OrderSection({
   id,
   title,
   hint,
   icon: Icon,
+  picture,
   items,
   base,
   muted,
+  query = "",
 }: {
   id?: string;
   title: string;
   hint?: string;
-  icon: typeof Wrench;
+  icon?: typeof Wrench;
+  /** Ícone ilustrado da etapa, no lugar do ícone de linha. */
+  picture?: ReactNode;
   items: { order: PortalOrderRow; forecast: Forecast }[];
   base: string;
   muted?: boolean;
+  query?: string;
 }) {
   if (items.length === 0) return null;
   return (
     <section id={id} className="flex scroll-mt-4 flex-col gap-2.5">
       <div>
         <h2 className="flex items-center gap-2 text-sm font-semibold text-[var(--ink)]">
-          <Icon size={16} className="text-[var(--muted)]" /> {title} <span className="rounded-md bg-[var(--surface-secondary)] px-1.5 text-xs text-[var(--muted)]">{items.length}</span>
+          {picture ?? (Icon ? <Icon size={16} className="text-[var(--muted)]" /> : null)} {title} <span className="rounded-md bg-[var(--surface-secondary)] px-1.5 text-xs text-[var(--muted)]">{items.length}</span>
         </h2>
         {hint ? <p className="mt-0.5 text-[13px] text-[var(--muted)]">{hint}</p> : null}
       </div>
       <div className="grid gap-2.5 md:grid-cols-2">
         {items.map(({ order, forecast }) => (
-          <OrderCard key={order.id} order={order} forecast={forecast} href={`${base}/os/${order.id}`} muted={muted} />
+          <OrderCard key={order.id} order={order} forecast={forecast} href={`${base}/os/${order.id}${query}`} muted={muted} />
         ))}
       </div>
     </section>
@@ -353,6 +358,8 @@ export function PortalOrder({
   error,
   basePath,
   sessionAccess = false,
+  backLabel = "Meus serviços",
+  readOnly = false,
 }: {
   kind: "loja" | "vendedor";
   token: string;
@@ -360,6 +367,8 @@ export function PortalOrder({
   error: string | null;
   basePath?: string;
   sessionAccess?: boolean;
+  backLabel?: string;
+  readOnly?: boolean;
 }) {
   if (error || !detail) return <PortalDenied message={error ?? "OS não encontrada."} />;
   const forecast = portalForecast(detail);
@@ -378,7 +387,7 @@ export function PortalOrder({
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 pb-16 pt-5 sm:px-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <Link href={basePath ?? `/acompanhar/${kind}/${token}`} className="flex items-center gap-1.5 text-sm font-semibold text-[var(--link)] hover:underline">
-          <ArrowLeft size={16} /> Meus serviços
+          <ArrowLeft size={16} /> {backLabel}
         </Link>
         <span className="flex items-center gap-1.5 text-xs text-[var(--muted)]"><RefreshCw size={13} /> Ao vivo</span>
         <div id="theme-control" className="lab-theme-slot" />
@@ -445,7 +454,7 @@ export function PortalOrder({
                     {now ? <span className="ml-2 rounded-md bg-[var(--accent-soft)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--link)]">agora</span> : null}
                   </p>
                   {at && (done || now) ? <p className="text-xs text-[var(--muted)]">{formatDateTime(at)}</p> : null}
-                  {now ? <p className="mt-1 text-[13px] text-[var(--ink)]">{sellerStageInfo(detail.status).now}{sellerStageInfo(detail.status).tip ? <span className="block text-[var(--muted)]">{sellerStageInfo(detail.status).tip}</span> : null}</p> : null}
+                  {now ? <p className="mt-1 text-[13px] text-[var(--ink)]">{sellerStageInfo(detail.status).now}{sellerStageInfo(detail.status).tip && !readOnly ? <span className="block text-[var(--muted)]">{sellerStageInfo(detail.status).tip}</span> : null}</p> : null}
                   {index === 4 && !done && !now && detail.due_at ? <p className="text-xs text-[var(--muted)]">Previsto {formatForecastDate(detail.due_at)}</p> : null}
                 </div>
               </li>
@@ -462,7 +471,7 @@ export function PortalOrder({
       </section>
 
       <SupplierBox detail={detail} />
-      <MessageBox token={token} orderId={detail.id} kind={kind} messages={detail.messages} sessionAccess={sessionAccess} />
+      {readOnly ? null : <MessageBox token={token} orderId={detail.id} kind={kind} messages={detail.messages} sessionAccess={sessionAccess} />}
     </div>
   );
 }
@@ -601,19 +610,20 @@ function MessageBox({
   );
 }
 
-export function PortalDenied({ message }: { message: string }) {
+export function PortalDenied({ message, loginHref = "/vendedor/login" }: { message: string; loginHref?: string }) {
+  const seller = loginHref === "/vendedor/login";
   return (
     <div className="mx-auto flex max-w-lg flex-col items-center gap-3 px-4 py-20 text-center">
       <Brand subtitle="Acompanhamento de serviços" />
       <h1 className="mt-4 text-xl font-semibold">Acompanhamento indisponível</h1>
       <p className="text-sm text-[var(--muted)]">{message}</p>
-      <Link href="/vendedor/login" className="flex min-h-11 items-center font-semibold text-[var(--link)]">Entrar como vendedor</Link>
-      <p className="text-xs text-[var(--muted)]">Entre novamente com seu nome, código ou e-mail e senha, ou peça um novo link ao laboratório.</p>
+      <Link href={loginHref} className="flex min-h-11 items-center font-semibold text-[var(--link)]">{seller ? "Entrar como vendedor" : "Entrar novamente"}</Link>
+      {seller ? <p className="text-xs text-[var(--muted)]">Entre novamente com seu nome, código ou e-mail e senha, ou peça um novo link ao laboratório.</p> : null}
     </div>
   );
 }
 
-function RefreshSoon() {
+export function RefreshSoon() {
   const router = useRouter();
   useEffect(() => {
     const timer = window.setInterval(() => {

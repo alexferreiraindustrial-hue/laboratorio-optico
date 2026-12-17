@@ -53,7 +53,8 @@ export async function updateSession(request: NextRequest) {
     path.startsWith("/login") ||
     path.startsWith("/acesso-inicial") ||
     path.startsWith("/acompanhar") ||
-    path === "/vendedor" || path.startsWith("/vendedor/");
+    path === "/vendedor" || path.startsWith("/vendedor/") ||
+    path === "/gerente" || path.startsWith("/gerente/");
 
   if (!data.user && !isPublic) {
     return redirectWithSession(request, response, "/login");

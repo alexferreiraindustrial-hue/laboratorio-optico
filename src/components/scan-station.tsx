@@ -22,6 +22,7 @@ import { repositionOrder } from "@/server/reposition-actions";
 import { REPOSITION_LABEL, REPOSITION_TARGETS, type RepositionTarget } from "@/lib/domain/reposition";
 import { AUDIT_OPEN_STATUSES, AUDIT_ORDER, AUDIT_POSITIONS, type AuditPosition } from "@/lib/domain/audit";
 import { auditMoveOrder, reactivateOrder } from "@/server/audit-actions";
+import { useAutoScan } from "./use-auto-scan";
 import { laboratoryOptions, updateOrderLaboratory } from "@/server/flow-actions";
 import { loadScans, recordScan, type ScanRecord } from "@/server/pdv-scans";
 import { AuditPanel, loadAuditSession, saveAuditSession, type AuditRow, type AuditSession } from "./audit-panel";
@@ -309,6 +310,8 @@ export function ScanStation({ role, embedded = false }: { role: AppRole; embedde
     });
   }
 
+  const autoScan = useAutoScan(submit);
+
   async function toggleFull() {
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
@@ -373,7 +376,7 @@ export function ScanStation({ role, embedded = false }: { role: AppRole; embedde
           ) : null}
           <form className="pdv-slot" onSubmit={(event) => { event.preventDefault(); submit(code); }}>
             <ScanLine size={22} aria-hidden />
-            <input ref={input} value={code} onChange={(event) => setCode(event.target.value)} autoComplete="off" autoCapitalize="characters" spellCheck={false} aria-label="Código da OS" placeholder="Bipe a etiqueta ou digite o nº da OS" />
+            <input ref={input} value={code} onChange={(event) => { setCode(event.target.value); autoScan(event.target); }} autoComplete="off" autoCapitalize="characters" spellCheck={false} aria-label="Código da OS" placeholder="Bipe a etiqueta ou digite o nº da OS" />
             <button type="submit" disabled={pending || !code.trim()}>Registrar</button>
           </form>
         </section>

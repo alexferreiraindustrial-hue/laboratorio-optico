@@ -6,6 +6,7 @@
 //   992xxxxx  aguardando lente de um laboratório
 //   99300000  montagem
 //   99400000  médico
+//   99400001  aguardando lente, todos os laboratórios
 
 export type LocationSource = { key: string; quickCode?: number | null; createdAt?: string | null };
 
@@ -14,7 +15,7 @@ export function isLocationNumber(value: string) {
   return /^99[1-4]\d{5}$/.test(value.trim());
 }
 
-export const FIXED_LOCATION_NUMBERS: Record<string, string> = { montagem: "99300000", medico: "99400000" };
+export const FIXED_LOCATION_NUMBERS: Record<string, string> = { montagem: "99300000", medico: "99400000", lentes: "99400001" };
 
 const pad = (n: number) => String(n).padStart(5, "0");
 const hash = (id: string) => Number.parseInt(id.replaceAll("-", "").slice(0, 12), 16) || 0;

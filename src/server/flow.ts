@@ -1,6 +1,7 @@
 import {loadOperations} from "./operations";
 import {loadSupplierPositions} from "./supplier-orders";
 import type {OrderOperations} from "@/lib/domain/operations";
+import type { SupplierPosition } from "@/lib/domain/lens-progress";
 import { zonedYmd } from "@/lib/domain/calendar";
 import { requireProfile } from "./session";
 
@@ -21,7 +22,7 @@ export type LensQueueRow = OrderOperations & {
   lens_supplier_ref: string | null;
   laboratory_name: string;
   priority: "normal" | "critica";
-  supplier_position?: { stage: string | null; collectedAt: string };
+  supplier_position?: SupplierPosition;
 };
 
 export async function loadLensQueue() {

@@ -1243,11 +1243,6 @@ h1, .display { letter-spacing: -0.02em; font-weight: 700; }
   .pdv-body { padding: 14px 12px 30px; }
 }
 /* Botão de entrada no PDV, no topo do sistema */
-.lab-pdv-btn { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 14px; border-radius: 12px; background: #0e2724; color: #a6f4cf; font-size: 14px; font-weight: 700; text-decoration: none; flex-shrink: 0; }
-.lab-pdv-btn:hover { background: #143a35; }
-@media (min-width: 768px) { .lab-pdv-btn { min-height: 36px; } }
-@media (max-width: 639px) { .lab-pdv-btn span { display: none; } .lab-pdv-btn { padding: 0 12px; } }
-.lg-topbar a.lab-pdv-btn, .lg-topbar a.lab-pdv-btn:hover { background: #0e2724 !important; color: #a6f4cf !important; border: 0 !important; }
 .pdv-bar { padding-right: 76px; }
 .pdv-launch { margin: 0 auto; width: 100%; }
 @media (max-width: 900px) { .pdv-bar { padding-right: 64px; } }

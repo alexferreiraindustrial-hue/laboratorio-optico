@@ -98,7 +98,7 @@ export function StageNoteEditor({
             ? "Salvando…"
             : correction
               ? "Registrar problema e enviar para correção"
-              : "Salvar registro · manter no mesmo lugar"}
+              : "Salvar registro"}
         </Button>
       </form>
       <QuickOrderPhoto orderId={id} stepKey={step || undefined} />

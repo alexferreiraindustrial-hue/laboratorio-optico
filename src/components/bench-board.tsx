@@ -504,7 +504,7 @@ function BenchCard({ order, expanded, onToggle, role, now, boardPending, onMove,
       {/* Progresso das etapas, como o checklist do CRM */}
       <div className="bk-checks" title={`${stepsDone} de 5 etapas registradas (opcionais)`}>
         <span className="bk-checks-bar"><span style={{ width: `${stepsDone * 20}%` }} /></span>
-        <span>Etapas {stepsDone}/5</span>
+        <span>{stepsDone} de 5</span>
       </div>
 
       <span {...stop}><StageArrows waitingDoctor={awaitingDoctor({ status: order.status, medicalRequired: order.medical_review_required, medicalApproved: order.medical_review_approved_at })} status={order.status} role={role} orderId={order.id} number={number} disabled={pending || boardPending} onMove={(to) => onMove(order, to)} /></span>

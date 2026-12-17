@@ -1,7 +1,6 @@
 "use client";
 
-import { ArrowRight, Check, ClipboardPen, PackageCheck, PackageOpen, ScanBarcode, ScanLine, X, Zap } from "lucide-react";
-import { IconButton } from "./icon-action";
+import { ArrowRight, Check, ScanLine, X } from "lucide-react";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { STATUS_LABEL, type AppRole, type OrderStatus } from "@/lib/domain/constants";
 import { visibleOrderNumber } from "@/lib/domain/orders";
@@ -19,12 +18,6 @@ import { StatusBadge } from "./status-badge";
 import { Button, Panel } from "./ui";
 
 type Mode = "entrada" | "lentes" | "saida";
-
-const MODES: { key: Mode; label: string; hint: string; icon: typeof Zap }[] = [
-  { key: "entrada", label: "Lançar serviço", hint: "Pedido de lentes ou manutenção rápida.", icon: Zap },
-  { key: "lentes", label: "Chegada de lentes", hint: "Libera para a montagem as OS cujas lentes chegaram.", icon: PackageOpen },
-  { key: "saida", label: "Saída / entrega", hint: "Registra a retirada das OS prontas.", icon: PackageCheck },
-];
 
 function beep(ok: boolean) {
   try {
@@ -59,7 +52,8 @@ export function QuickLaunch({
   initialMode: Mode;
 }) {
   const [batch,setBatch]=useState(false);
-  const [mode, setMode] = useState<Mode>(initialMode);
+  // A operação vem do endereço (menu, botão da tela de Lentes ou Saída), sem abas repetindo o menu.
+  const mode = initialMode;
   const allowed: Record<Mode, boolean> = {
     entrada: can(role, "orders.write"),
     lentes: can(role, "orders.status"),
@@ -68,33 +62,6 @@ export function QuickLaunch({
 
   return (
     <div className="lab-launch flex flex-col gap-3">
-      <div className="lab-mode-tabs grid grid-cols-3 gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface-secondary)] p-1" role="group" aria-label="Operação rápida">
-        {MODES.map((item) => {
-          const on = item.key === mode;
-          const Icon = item.icon;
-          return (
-            <button
-              key={item.key}
-              type="button"
-              aria-pressed={on}
-              onClick={() => setMode(item.key)}
-              className={cn(
-                "flex min-h-11 min-w-0 items-center justify-center gap-2 rounded-md border px-2 py-2 text-center transition-colors md:min-h-9",
-                on ? "border-[var(--line)] bg-[var(--surface)] text-[var(--link)]" : "border-transparent text-[var(--muted)] hover:bg-[var(--surface)]",
-              )}
-            >
-              <span className={cn("hidden shrink-0 sm:grid", on ? "text-[var(--link)]" : "text-[var(--muted)]")}>
-                <Icon size={17} />
-              </span>
-              <span className="flex flex-col gap-0.5">
-                <span className="text-xs font-semibold sm:text-sm">{item.label}</span>
-                <span className="sr-only">{item.hint}</span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
       {!allowed[mode] ? (
         <Panel className="px-5 py-8 text-center text-sm text-[var(--muted)]">
           {mode === "saida"
@@ -102,7 +69,7 @@ export function QuickLaunch({
             : "Seu perfil não tem permissão para esta operação."}
         </Panel>
       ) : mode === "entrada" ? (
-        <div className="grid gap-3"><div className="flex flex-wrap items-center justify-end gap-2"><IconButton aria-pressed={batch} onClick={()=>setBatch(value=>!value)} icon={batch?ClipboardPen:ScanBarcode}>{batch?"Voltar ao lançamento simples":"Lançar várias OS / leitor"}</IconButton></div><div hidden={batch} inert={batch}><GuidedEntry laboratories={laboratories} sellers={sellers} stores={stores} sellerLinks={sellerLinks}/></div><div hidden={!batch} inert={!batch}><EntryLaunch laboratories={laboratories} sellers={sellers} stores={stores} sellerLinks={sellerLinks}/></div></div>
+        <div className="grid gap-3"><div className="flex flex-wrap items-center justify-end gap-2"><Button type="button" variant="secondary" aria-pressed={batch} onClick={()=>setBatch(value=>!value)}>{batch?"Voltar ao lançamento simples":"Lançar várias de uma vez"}</Button></div><div hidden={batch} inert={batch}><GuidedEntry laboratories={laboratories} sellers={sellers} stores={stores} sellerLinks={sellerLinks}/></div><div hidden={!batch} inert={!batch}><EntryLaunch laboratories={laboratories} sellers={sellers} stores={stores} sellerLinks={sellerLinks}/></div></div>
       ) : (
         <MoveMode key={mode} mode={mode} />
       )}
@@ -194,7 +161,7 @@ function MoveMode({ mode }: { mode: "lentes" | "saida" }) {
               search(query);
             }}
           >
-            <div className="flex flex-1 items-center gap-2.5 rounded-xl border-2 border-[var(--focus)] bg-[var(--surface)] px-3.5 py-3 shadow-[0_0_0_4px_rgba(14,107,98,0.10)]">
+            <div className="flex flex-1 items-center gap-2.5 rounded-xl border border-[var(--control-line)] bg-[var(--surface)] px-3.5 py-2 focus-within:border-[var(--focus)]">
               <ScanLine size={22} className="shrink-0 text-[var(--link)]" />
               <input
                 id="move-input"

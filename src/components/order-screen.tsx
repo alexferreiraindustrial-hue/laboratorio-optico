@@ -6,14 +6,13 @@ import { drawerWaitingFrame } from "@/lib/domain/operations";
 import { ClientWhatsApp } from "./client-whatsapp";
 import { OrderActionsButton, OrderContextMenu, OrderMenuRow } from "./order-context-menu";
 import { Fragment } from "react";
-import { ArrowUpRight, ChevronDown, ListFilter, PackageCheck, Plus, Search, Zap } from "lucide-react";
+import { ChevronDown, Search, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { OrderKanban } from "@/components/order-kanban";
 import { StatusBadge } from "@/components/status-badge";
 import { Button, EmptyState, Panel } from "@/components/ui";
 import { PageHeading } from "@/components/shell";
 import { ORDER_STATUSES, STATUS_LABEL, type AppRole, type OrderStatus } from "@/lib/domain/constants";
-import { can } from "@/lib/domain/permissions";
 import { visibleOrderNumber } from "@/lib/domain/orders";
 import { groupByStoreThenSeller, sellerColor, storeColor } from "@/lib/domain/queue-groups";
 import { forecastOrder, orderAtDoctor } from "@/lib/domain/forecast";
@@ -114,87 +113,11 @@ export function OrderScreen({
     <div className="flex flex-col gap-4">
       {/* Cabeçalho */}
       <PageHeading title={title} description={description}>
-        {basePath === "/laboratorio" && can(role, "orders.deliver") ? (
-          <Button variant="secondary" asChild>
-            <Link href="/laboratorio/rapido?modo=saida">
-              <PackageCheck size={16} />
-              Saída rápida
-            </Link>
-          </Button>
-        ) : null}
-        {basePath === "/laboratorio" && can(role, "orders.write") ? (
-          <Button asChild>
-            <Link href="/laboratorio/rapido">
-              <Zap size={16} />
-              Entrada rápida
-            </Link>
-          </Button>
-        ) : null}
-        {basePath === "/laboratorio" && can(role, "orders.write") ? (
-          <Button variant="secondary" asChild>
-            <Link href="/laboratorio/nova">
-              <Plus size={16} />
-              OS completa
-            </Link>
-          </Button>
-        ) : null}
+        <div className="flex gap-0.5 rounded-[var(--radius-control)] bg-[var(--surface-secondary)] p-[3px]" role="group" aria-label="Modo de ver">
+          <Link className={segment(view === "lista")} aria-current={view === "lista" ? "true" : undefined} href={query({ view: "lista", page: "1" })}>Lista</Link>
+          <Link className={segment(view === "kanban")} aria-current={view === "kanban" ? "true" : undefined} href={query({ view: "kanban", page: undefined })}>Kanban</Link>
+        </div>
       </PageHeading>
-
-      {tabCounts ? <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Resumo da produção">
-        {([
-          { tab: "andamento", label: "Na operação", value: tabCounts.andamento, hint: "Acompanhar a fila", color: "var(--accent)" },
-          { tab: "atrasadas", label: "Prazo vencido", value: tabCounts.atrasadas, hint: "Priorizar agora", color: "var(--danger)" },
-          { tab: "ocorrencia", label: "Com ocorrência", value: tabCounts.ocorrencia, hint: "Conferir impedimentos", color: "var(--warning)" },
-          { tab: "prontas", label: "Para retirada", value: tabCounts.prontas, hint: "Conferidas e liberadas", color: "var(--ok)" },
-        ] as const).map((item) => <Link key={item.tab} href={query({ tab: item.tab, status: undefined, os: undefined, page: undefined })} className="group rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4 transition-colors hover:border-[var(--accent)]">
-          <span className="flex items-center justify-between text-xs font-semibold text-[var(--muted)]">{item.label}<ArrowUpRight size={15} /></span>
-          <span className="mt-2 block font-mono text-3xl font-medium tabular-nums" style={{ color: item.color }}>{item.value}</span>
-          <span className="mt-1 block text-xs text-[var(--muted)]">{item.hint}</span>
-        </Link>)}
-      </div> : null}
-
-      {/* Busca e filtros */}
-      <form className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3" method="get" action={basePath}>
-        <ListFilter size={17} className="hidden text-[var(--muted)] md:block" />
-        <label className="flex h-11 flex-[1_1_220px] items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 text-[var(--muted)] focus-within:border-[var(--focus)] md:h-9">
-          <Search size={16} className="shrink-0" />
-          <input
-            name="q"
-            defaultValue={filters.q}
-            placeholder="OS, cliente ou vendedor"
-            className="min-w-0 flex-1 border-0 bg-transparent text-sm text-[var(--ink)] shadow-none outline-none placeholder:text-[var(--muted)] focus:shadow-none"
-          />
-        </label>
-        <FilterSelect name="status" defaultValue={filters.status} label="Status">
-          <option value="">Todos os status</option>
-          {(statuses ?? ORDER_STATUSES).filter(status => status !== "aguardando_montagem").map((status) => (
-            <option key={status} value={status}>{STATUS_LABEL[status]}</option>
-          ))}
-        </FilterSelect>
-        <FilterSelect name="urgency" defaultValue={filters.urgency} label="Urgência">
-          <option value="">Qualquer urgência</option>
-          <option value="vermelho">⚠ Atrasado</option>
-          <option value="amarelo">⏳ Atenção</option>
-          <option value="verde">✓ No prazo</option>
-        </FilterSelect>
-        <FilterSelect name="seller" defaultValue={filters.seller} label="Vendedora"><option value="">Todas as vendedoras</option>{sellers.map(seller => <option key={seller.id} value={seller.id}>{seller.name}</option>)}</FilterSelect>
-        {laboratories.length > 1 ? (
-          <FilterSelect name="laboratory" defaultValue={filters.laboratory} label="Laboratório">
-            <option value="">Todos os labs</option>
-            {laboratories.map((lab) => (
-              <option key={lab.id} value={lab.id}>{lab.name}</option>
-            ))}
-          </FilterSelect>
-        ) : null}
-        <input type="hidden" name="view" value={view} />
-        {filters.tab ? <input type="hidden" name="tab" value={filters.tab} /> : null}
-        <Button type="submit" variant="secondary">Filtrar</Button>
-        {hasFilters ? (
-          <Link href={query({ q: undefined, status: undefined, urgency: undefined, laboratory: undefined, seller: undefined, page: undefined })} className="inline-flex h-11 items-center px-2 text-[13px] font-semibold text-[var(--link)] hover:underline md:h-auto md:px-1.5">
-            Limpar
-          </Link>
-        ) : null}
-      </form>
 
       {/* Abas de situação + toggle lista/kanban */}
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[var(--line)]">
@@ -224,11 +147,47 @@ export function OrderScreen({
               })
             : null}
         </div>
-        <div className="mb-1.5 flex gap-0.5 rounded-[9px] bg-[var(--surface-secondary)] p-[3px]">
-          <Link className={segment(view === "lista")} href={query({ view: "lista", page: "1" })}>Lista</Link>
-          <Link className={segment(view === "kanban")} href={query({ view: "kanban", page: undefined })}>Kanban</Link>
-        </div>
       </div>
+
+      {/* Filtros ficam recolhidos; a busca do dia a dia é a do topo */}
+      <details className="lab-filters" open={hasFilters && !filters.status}>
+        <summary><SlidersHorizontal size={16} aria-hidden />{hasFilters ? "Filtros ativos" : "Filtros"}{filters.q ? <span className="font-normal text-[var(--muted)]">· busca “{filters.q}”</span> : null}</summary>
+        <form method="get" action={basePath}>
+          <label className="flex h-11 flex-[1_1_220px] items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 text-[var(--muted)] focus-within:border-[var(--focus)] md:h-9">
+            <Search size={16} className="shrink-0" />
+            <input name="q" defaultValue={filters.q} aria-label="OS, cliente ou vendedora" placeholder="OS, cliente ou vendedora" className="min-w-0 flex-1 border-0 bg-transparent text-sm text-[var(--ink)] shadow-none outline-none placeholder:text-[var(--muted)] focus:shadow-none" />
+          </label>
+          <FilterSelect name="status" defaultValue={filters.status} label="Status">
+            <option value="">Todos os status</option>
+            {(statuses ?? ORDER_STATUSES).filter(status => status !== "aguardando_montagem").map((status) => (
+              <option key={status} value={status}>{STATUS_LABEL[status]}</option>
+            ))}
+          </FilterSelect>
+          <FilterSelect name="urgency" defaultValue={filters.urgency} label="Urgência">
+            <option value="">Qualquer urgência</option>
+            <option value="vermelho">⚠ Atrasado</option>
+            <option value="amarelo">⏳ Atenção</option>
+            <option value="verde">✓ No prazo</option>
+          </FilterSelect>
+          <FilterSelect name="seller" defaultValue={filters.seller} label="Vendedora"><option value="">Todas as vendedoras</option>{sellers.map(seller => <option key={seller.id} value={seller.id}>{seller.name}</option>)}</FilterSelect>
+          {laboratories.length > 1 ? (
+            <FilterSelect name="laboratory" defaultValue={filters.laboratory} label="Laboratório">
+              <option value="">Todos os labs</option>
+              {laboratories.map((lab) => (
+                <option key={lab.id} value={lab.id}>{lab.name}</option>
+              ))}
+            </FilterSelect>
+          ) : null}
+          <input type="hidden" name="view" value={view} />
+          {filters.tab ? <input type="hidden" name="tab" value={filters.tab} /> : null}
+          <Button type="submit" variant="secondary">Filtrar</Button>
+          {hasFilters ? (
+            <Link href={query({ q: undefined, status: undefined, urgency: undefined, laboratory: undefined, seller: undefined, page: undefined })} className="inline-flex h-11 items-center px-2 text-[13px] font-semibold text-[var(--link)] hover:underline md:h-auto md:px-1.5">
+              Limpar
+            </Link>
+          ) : null}
+        </form>
+      </details>
 
       {error ? <p className="text-sm text-[var(--danger)]">{error}</p> : null}
 
@@ -274,10 +233,10 @@ export function OrderScreen({
                           </span>
                           <span className="flex items-center gap-2 text-[13px] text-[var(--muted)]">
                             <span className="min-w-0 flex-1 truncate"><span className="font-mono text-xs">{visibleOrderNumber(order)}</span> · {order.laboratory_name || "Sem laboratório"}</span>
-                            <StatusBadge status={order.status} />
+                            <StatusBadge status={order.status} waitingFrame={waitingFrame} />
                           </span>
                           <OrderReminder reason={order.followup_reason} note={order.followup_note} />
-                          <SupplierPositionChip position={order.supplier_position} />
+                          {order.status === "aguardando_lentes" && !waitingFrame ? <SupplierPositionChip position={order.supplier_position} /> : null}
                           <MedicalReturnChip order={order} />
                         </span>
                       </Link>
@@ -305,7 +264,7 @@ export function OrderScreen({
           <table className="lg-os-table w-full min-w-[560px] border-collapse text-left text-sm">
             <thead>
               <tr className="bg-[var(--background)]">
-                {["Ordem de serviço", "Cliente · responsável", "Prazo prometido", "Situação", "Ações"].map((head, index) => (
+                {["OS", "Cliente", "Prazo", "Situação", "Ações"].map((head, index) => (
                   <th
                     key={head}
                     className={cn(
@@ -320,7 +279,9 @@ export function OrderScreen({
             </thead>
             <tbody>
               {bySeller.map((order,index) => {
-                const deltaLabel = countsLabTime(order) ? labTimeLabel(order.entered_at, order.completed_at) : dueDeltaLabel(order.due_at, new Date(), order.status);
+                const waitingFrame = drawerWaitingFrame(order);
+                // Pronta, entregue ou cancelada: o prazo já não corre, então não aparece "atraso".
+                const deltaLabel = waitingFrame ? "Aguardando armação" : ["pronto", "entregue", "cancelado"].includes(order.status) ? null : countsLabTime(order) ? labTimeLabel(order.entered_at, order.completed_at) : dueDeltaLabel(order.due_at, new Date(), order.status);
                 const forecast = forecastOrder({ status: order.status, dueAt: order.due_at, stepsDone: order.steps_done, lensExpectedAt: order.lens_expected_at , atDoctor: orderAtDoctor(order) });
                 return (
                   <Fragment key={order.id}>{(index===0 || bySeller[index-1].seller_id!==order.seller_id) && <tr><th colSpan={5} scope="rowgroup" className="bg-[var(--accent-soft)] px-4 py-3 text-sm font-semibold text-[var(--link)]">{order.seller_name || "Sem vendedora"} · {bySeller.filter(item=>item.seller_id===order.seller_id).length} OS nesta página</th></tr>}<OrderMenuRow role={role} order={{ id: order.id, number: visibleOrderNumber(order), status: order.status, clientName: order.client_name, detailsHref: orderHref(order.id), medicalRequired: order.medical_review_required, medicalApproved: order.medical_review_approved_at, updatedAt: order.updated_at }} className="group border-b border-[var(--line)] last:border-b-0 hover:bg-[var(--background)]">
@@ -329,7 +290,6 @@ export function OrderScreen({
                       <Link href={orderHref(order.id)} scroll={false} className="flex flex-col gap-0.5">
                         <span className="font-mono text-[13px] font-semibold text-[var(--link)] group-hover:underline">{visibleOrderNumber(order)}</span>
                         <span className="flex items-center gap-1 text-[11px] text-[var(--muted)]">
-                          <span className="h-[6px] w-[6px] shrink-0 rounded-[2px]" style={{ background: order.laboratory_color }} />
                           {order.laboratory_name}
                         </span>
                       </Link>
@@ -338,11 +298,9 @@ export function OrderScreen({
                     <td className="px-3 py-2.5">
                       <div className="flex items-center gap-2">
                         <Link href={orderHref(order.id)} scroll={false} className="flex min-w-0 flex-1 flex-col gap-0.5">
-                          <OrderReminder reason={order.followup_reason} note={order.followup_note} />
-                          <SupplierPositionChip position={order.supplier_position} />
                           <span className="font-semibold leading-tight">{order.client_name}{order.audit_off_at ? <OffChip /> : null}<FollowupChip reason={order.followup_reason} /></span>
                           <MedicalReturnChip order={order} />
-                          <span className="text-xs text-[var(--muted)]">{order.seller_name || order.store_name || "—"}</span>
+                          <OrderReminder reason={order.followup_reason} note={order.followup_note} />
                         </Link>
                         <ClientWhatsApp orderId={order.id} client={order.client_name} phone={order.client_phone} status={order.status} />
                       </div>
@@ -354,13 +312,13 @@ export function OrderScreen({
                         {deltaLabel ? (
                           <span className={cn("text-[11px]", deadlineTone(order))}>{deltaLabel}</span>
                         ) : null}
-                        <RiskChip risk={forecast.risk} />
+                        {!waitingFrame && (forecast.risk === "risco" || forecast.risk === "atencao") ? <RiskChip risk={forecast.risk} /> : null}
                       </div>
                     </td>
                     {/* Status */}
                     <td className="py-2.5 pl-3 pr-4">
-                      <StatusBadge status={order.status} />
-                      <p className="lg-os-steps mt-2 text-xs text-[var(--muted)]">{order.steps_done ?? 0} etapas opcionais registradas</p>
+                      <StatusBadge status={order.status} waitingFrame={waitingFrame} />
+                      {order.status === "aguardando_lentes" && !waitingFrame ? <div className="mt-1.5"><SupplierPositionChip position={order.supplier_position} /></div> : null}
                     </td>
                     <td className="pr-4 text-right"><OrderActionsButton role={role} order={{ id: order.id, number: visibleOrderNumber(order), status: order.status, clientName: order.client_name, detailsHref: orderHref(order.id), medicalRequired: order.medical_review_required, medicalApproved: order.medical_review_approved_at, updatedAt: order.updated_at }} /></td>
                   </OrderMenuRow></Fragment>

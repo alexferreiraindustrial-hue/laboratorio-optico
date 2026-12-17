@@ -33,7 +33,7 @@ export default async function LaboratorioPage({
     <>
     <OrderScreen
       title={filters.status && STATUS_LABEL[filters.status as OrderStatus] ? STATUS_LABEL[filters.status as OrderStatus] : "Fila de produção"}
-      description={filters.status ? `Somente OS em ${STATUS_LABEL[filters.status as OrderStatus] ?? filters.status}.` : "Ordens recebidas, fila de lentes e liberação para montagem. Lista e Kanban usam os mesmos registros."}
+      description={filters.status ? `Somente OS em ${STATUS_LABEL[filters.status as OrderStatus] ?? filters.status}.` : ""}
       basePath="/laboratorio"
       detailPath="/laboratorio"
       orders={orders}

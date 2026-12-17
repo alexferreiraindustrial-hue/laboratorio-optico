@@ -120,7 +120,7 @@ export function SellerForm({
       <Field label="Observações internas"><TextArea name="notes" defaultValue={seller?.notes ?? ""} /></Field>
       <Field
         label="Senha do vendedor"
-        hint="Você cria o acesso. O vendedor entra no site e no app com o código rápido (v3) e esta senha. Só vê as OS dele. Deixe em branco para não alterar."
+        hint={`Você cria o acesso. O vendedor entra no site e no app com o nome cadastrado${seller?.quick_code ? ` ou o código v${seller.quick_code}` : ""} e esta senha. Só vê as OS dele. Deixe em branco para não alterar.`}
       >
         <Input name="appPin" type="password" minLength={4} maxLength={64} autoComplete="new-password" placeholder="••••" />
       </Field>

@@ -7,13 +7,22 @@ import { can } from "@/lib/domain/permissions";
 import { createClient } from "@/lib/supabase/server";
 import type { ActionResult } from "@/lib/types";
 import { MANAGER_COOKIE, loginManager, managerCookieOptions, managerToken } from "./manager";
+import { loginSellerApp } from "./portal";
+import { SELLER_COOKIE, sellerCookieOptions } from "./seller-session";
 import { requireProfile } from "./session";
 
 export async function managerSignIn(formData: FormData) {
   const result = await loginManager(String(formData.get("login") ?? ""), String(formData.get("password") ?? ""));
-  if (!result.ok) return result;
-  (await cookies()).set(MANAGER_COOKIE, result.token, managerCookieOptions());
-  return { ok: true as const };
+  if (result.ok) {
+    (await cookies()).set(MANAGER_COOKIE, result.token, managerCookieOptions());
+    return { ok: true as const, to: "/gerente" as const };
+  }
+  if (!result.invalid) return { ok: false as const, message: result.message };
+  // Vendedora que abriu a tela da gerente: entra na área dela, com a mesma conferência de senha.
+  const seller = await loginSellerApp(String(formData.get("login") ?? ""), String(formData.get("password") ?? ""));
+  if (!seller.ok) return { ok: false as const, message: seller.message.startsWith("Muitas") ? seller.message : result.message };
+  (await cookies()).set(SELLER_COOKIE, seller.token, sellerCookieOptions());
+  return { ok: true as const, to: "/vendedor" as const };
 }
 
 export async function managerSignOut() {

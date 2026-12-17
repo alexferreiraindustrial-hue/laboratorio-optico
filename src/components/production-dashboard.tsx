@@ -2,21 +2,20 @@ import { drawerWaitingFrame } from "@/lib/domain/operations";
 import {ClientFollowupNotice} from "./client-followup-notice";
 import Link from "next/link";
 import {hasProductionOverview} from "@/lib/domain/simple-nav";
-import {ProductionSummary} from "@/components/production-overview";
-import { PageHeading } from "@/components/shell";
-import { LabWorkflow, type LabShortcut } from "./lab-workflow";
-import workflowStyles from "./lab-workflow.module.css";
+import {StageTiles, type StageTile} from "@/components/stage-tiles";
+import { inTransit } from "@/lib/domain/lens-progress";
+import { loadSupplierPositions } from "@/server/supplier-orders";
+import { LensProgressBar } from "./supplier-position-chip";
 import { StatusBadge } from "@/components/status-badge";
 import { Button, Panel, PanelHeader, Select } from "@/components/ui";
 import { addDays, dayRange, monthRange, weekRange, zonedStart, zonedYmd } from "@/lib/domain/calendar";
-import { QUEUE_STATUSES, STATUS_LABEL, type AppRole, type OrderStatus } from "@/lib/domain/constants";
-import { can } from "@/lib/domain/permissions";
+import { QUEUE_STATUSES, STATUS_LABEL, type OrderStatus } from "@/lib/domain/constants";
 import { countCompleted, dailySeries, goalPercent, projectProduction, type ProductionOrder } from "@/lib/domain/production";
 import { stockTone } from "@/lib/domain/stock";
 import { dueDeltaLabel, type Urgency } from "@/lib/domain/urgency";
 import { formatDate, formatNumber, formatPercent } from "@/lib/format";
 import type { StockRow } from "@/lib/types";
-import { NotifySeller, ProgressBar, RiskChip } from "@/components/forecast-ui";
+import { NotifySeller, RiskChip } from "@/components/forecast-ui";
 import { forecastOrder, formatForecastDate, sellerUpdateMessage, whatsappLink } from "@/lib/domain/forecast";
 import { visibleOrderNumber } from "@/lib/domain/orders";
 import { doctorMarks, followupMarks, loadCatalogs, stepsDoneByOrder } from "@/server/queries";
@@ -61,7 +60,6 @@ export default async function ProductionDashboard({
   const { supabase, profile } = session ?? await requireProfile();
   // Operators retain the quick home; management always sees the new overview.
   if (!hasProductionOverview(profile.role) && await isSimpleMode(profile.role)) redirect("/inicio");
-  const role = profile.role as AppRole;
   const now = new Date();
   const day = dayRange(now);
   const week = weekRange(now);
@@ -130,7 +128,6 @@ export default async function ProductionDashboard({
   const marks = await followupMarks(open.map((order) => order.id));
   const waitingFrame = (order: OpenOrder) => drawerWaitingFrame({ status: order.status, frame_state: marks.get(order.id)?.frame, lens_arrived_at: marks.get(order.id)?.lensArrived });
   const doctor = await doctorMarks(open.map((order) => order.id));
-  const boardStatus = (order: OpenOrder): OrderStatus => (waitingFrame(order) ? "pronto" : order.status);
   // No médico: prazo pode ter passado, mas a OS já está pronta. Não entra nas atrasadas.
   const isLate = (order: OpenOrder) => !waitingFrame(order) && !doctor.has(order.id) && !!order.due_at && new Date(order.due_at).getTime() < now.getTime();
   const isToday = (order: OpenOrder) => !waitingFrame(order) && !!order.due_at && !isLate(order) && zonedYmd(new Date(order.due_at)) === todayYmd;
@@ -139,19 +136,23 @@ export default async function ProductionDashboard({
   const openQuality = quality.filter((item) => item.status === "aberta" || item.status === "em_tratamento");
   const openQualityOrders = new Set(openQuality.map((item) => item.order_id));
 
-  const pipeline = QUEUE_STATUSES.map((status) => {
-    const list = open.filter((order) => boardStatus(order) === status);
-    const late = list.filter(isLate).length;
-    const note =
-      status === "em_correcao"
-        ? `${list.length} em correção`
-        : status === "pronto"
-          ? list.some(waitingFrame) ? `Aguardando retirada · ${list.filter(waitingFrame).length} aguardando armação` : "Aguardando retirada"
-          : late
-            ? `${late} atrasada${late > 1 ? "s" : ""}`
-            : "No prazo";
-    return { status, count: list.length, note, alert: late > 0 || (status === "em_correcao" && list.length > 0) };
-  });
+  // Posição da lente pela consulta do laboratório: "em percurso" é expedida lá e ainda não recebida aqui.
+  const positions = await loadSupplierPositions(supabase, open.filter((order) => order.status === "aguardando_lentes").map((order) => order.id).slice(0, 400));
+  const traveling = (order: OpenOrder) => order.status === "aguardando_lentes" && !waitingFrame(order) && inTransit(positions.get(order.id));
+  const group = (match: (order: OpenOrder) => boolean) => {
+    const list = open.filter(match);
+    return { count: list.length, late: list.filter(isLate).length };
+  };
+  const bench = group((order) => ["aguardando_montagem", "em_montagem", "em_correcao"].includes(order.status) && !waitingFrame(order));
+  const fixing = open.filter((order) => order.status === "em_correcao" && !waitingFrame(order)).length;
+  const tiles: StageTile[] = [
+    { label: "No laboratório", icon: "lentes", href: "/lentes", ...group((order) => order.status === "aguardando_lentes" && !waitingFrame(order) && !traveling(order)) },
+    { label: "Em percurso", icon: "multifocal", href: "/lentes?ver=percurso", ...group(traveling) },
+    { label: "Na montagem", icon: "bancada", href: "/montagem", ...bench, note: fixing ? `${fixing} em correção` : undefined },
+    { label: "No médico", icon: "conferencia", href: "/laboratorio/fila/em_conferencia", count: group((order) => order.status === "em_conferencia" && !waitingFrame(order)).count, late: 0 },
+    { label: "Esperando armação", icon: "gaveta", href: "/lentes?ver=armacao", count: group(waitingFrame).count, late: 0 },
+    { label: "Prontas", icon: "entregues", href: "/laboratorio/fila/pronto", count: group((order) => order.status === "pronto" && !waitingFrame(order)).count, late: 0 },
+  ];
 
   const stepsDone = await stepsDoneByOrder(open.map((order) => order.id));
   const sellerById = new Map(catalogs.sellers.map((seller) => [seller.id, seller]));
@@ -209,74 +210,19 @@ export default async function ProductionDashboard({
   };
   const rangeLabel = `${formatDate(periodStart)} – ${formatDate(new Date(periodEnd.getTime() - 1))}`;
   const todayPct = goalPercent(doneToday, dailyGoal);
-  const shortcuts: LabShortcut[] = [
-    { kind: "lenses", href: "/lentes", title: "Lentes", detail: "Pedidos e recebimento" },
-    { kind: "bench", href: "/montagem", title: "Bancada", detail: "Montagem e conferência" },
-    { kind: "delivery", href: "/entrega", title: "Entrega", detail: "Serviços prontos" },
-  ];
-  if (can(role, "orders.write")) shortcuts.unshift({ kind: "launch", href: "/laboratorio/rapido", title: "Lançar serviço", detail: "Nova OS ou manutenção rápida" });
-
 
   return (
     <div className="lg-dashboard flex flex-col gap-5">
-      <ClientFollowupNotice/>
-      <section className={workflowStyles.hero} aria-label="Visão geral do laboratório">
-        <PageHeading title="Visão geral" description="Produção e prazos do laboratório">
-          {can(role, "orders.write") ? (
-            <Button asChild>
-              <Link href="/laboratorio/nova">OS completa</Link>
-            </Button>
-          ) : null}
-          <Button variant="secondary" asChild>
-            <Link href="/rotina">Rotina</Link>
-          </Button>
-          <div className="flex w-full gap-0.5 overflow-x-auto rounded-[9px] bg-[var(--surface-secondary)] p-[3px] sm:w-auto">
-            {PERIODS.map((item) => {
-              const on = item.key === period;
-              return (
-                <Link
-                  key={item.key}
-                  href={periodHref(item.key)}
-                  className={`flex h-11 min-w-0 flex-1 items-center justify-center rounded-[7px] px-3 text-[13px] font-semibold sm:flex-none md:h-[30px] ${on ? "bg-[var(--surface)] text-[var(--ink)] shadow-[0_1px_2px_rgba(19,32,31,0.12)]" : "text-[var(--muted)] hover:text-[var(--ink)]"}`}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
-          </div>
-          <span className="font-mono text-[13px] text-[var(--muted)]">{rangeLabel}</span>
-        </PageHeading>
-        <LabWorkflow shortcuts={shortcuts} />
-      </section>
-
-      {period === "periodo" || catalogs.laboratories.length > 1 ? (
-        <form method="get" className="-mt-2 flex flex-wrap items-center gap-2.5">
-          <input type="hidden" name="period" value={period} />
-          {period === "periodo" ? (
-            <>
-              <input type="date" name="from" defaultValue={filters.from ?? month.startYmd} aria-label="Período inicial" className="h-11 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 text-base outline-none focus:border-[var(--focus)] md:h-9 md:text-sm" />
-              <input type="date" name="to" defaultValue={filters.to ?? zonedYmd(new Date(month.end.getTime() - 1))} aria-label="Período final" className="h-11 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 text-base outline-none focus:border-[var(--focus)] md:h-9 md:text-sm" />
-            </>
-          ) : null}
-          {catalogs.laboratories.length > 1 ? (
-            <Select name="laboratory" defaultValue={filters.laboratory ?? ""} className="w-auto min-w-52">
-              <option value="">Todos os laboratórios</option>
-              {catalogs.laboratories.map((item) => (
-                <option key={item.id} value={item.id}>{item.name}</option>
-              ))}
-            </Select>
-          ) : null}
-          <Button type="submit" variant="secondary">Aplicar</Button>
-        </form>
-      ) : null}
-
-      {/* Etapas com os ícones: primeiro o que está na fila */}
-      <ProductionSummary stages={pipeline} total={open.length}/>
+      <header className="flex flex-wrap items-baseline justify-between gap-2">
+        <h1>Visão geral</h1>
+        <span className="text-sm text-[var(--muted)]">{open.length} serviços em aberto</span>
+      </header>
+      <StageTiles tiles={tiles} />
 
         <Panel className="overflow-hidden">
           <div id="radar" className="scroll-mt-20" />
           <PanelHeader title="Radar de prazos">
-            <span>Avisa antes do atraso · {radar.length} OS</span>
+            <span>{radar.length > attention.length ? `${attention.length} mais urgentes de ${radar.length}` : `${radar.length} OS`}</span>
           </PanelHeader>
           {attention.length === 0 ? (
             <p className="px-5 py-6 text-sm text-[var(--muted)]">Nada atrasado, em risco ou vencendo hoje. Tudo no prazo.</p>
@@ -287,22 +233,21 @@ export default async function ProductionDashboard({
                   <span className="flex flex-wrap items-center gap-2">
                     <span className="font-mono text-[13px] font-medium text-[var(--link)]">{visibleOrderNumber(order)}</span>
                     <span className="truncate text-[13px] font-semibold">{order.client_name}</span>
-                    <RiskChip risk={order.forecast.risk} />
+                    {order.forecast.risk === "atrasada" ? null : <RiskChip risk={order.forecast.risk} />}
                   </span>
                   <span className={`text-xs font-medium ${order.forecast.risk === "atrasada" || order.forecast.risk === "risco" ? "text-[var(--danger)]" : "text-[var(--warning)]"}`}>
                     {order.reason}
                   </span>
-                  <span className="flex items-center gap-3">
-                    <ProgressBar value={order.forecast.progress} risk={order.forecast.risk} className="w-36" />
-                    <span className="truncate text-xs text-[var(--muted)]">
-                      {STATUS_LABEL[order.status]} · {order.laboratory_name || "Sem laboratório"} · {order.sellerName || "Sem vendedor"}
-                    </span>
+                  <span className="truncate text-xs text-[var(--muted)]">
+                    {traveling(order) ? "Lente em percurso" : STATUS_LABEL[order.status]} · {order.laboratory_name || "Sem laboratório"} · {order.sellerName || "Sem vendedora"}
                   </span>
+                  {order.status === "aguardando_lentes" ? <LensProgressBar position={positions.get(order.id)} /> : null}
                 </Link>
                 {order.sellerName ? <NotifySeller message={order.message} link={order.link} sellerName={order.sellerName} compact /> : <StatusBadge status={order.status} />}
               </div>
             ))
           )}
+          <ClientFollowupNotice/>
           {lowStock.length > 0 ? (
             <Link href="/estoque" className="flex items-center justify-between border-t border-[var(--line)] bg-[var(--warning-soft)]/50 px-5 py-3 text-[13px] hover:bg-[var(--warning-soft)]">
               <span className="font-semibold text-[var(--warning)]">{lowStock.length} lente(s) com estoque baixo ou zerado</span>
@@ -312,7 +257,38 @@ export default async function ProductionDashboard({
         </Panel>
 
       <Panel className="overflow-hidden">
-        <PanelHeader title="Produção">Montagens concluídas</PanelHeader>
+        <PanelHeader title="Montagens concluídas">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="tabular hidden sm:inline">{rangeLabel}</span>
+            <nav aria-label="Período da produção" className="flex gap-0.5 rounded-[var(--radius-control)] bg-[var(--surface-secondary)] p-[3px]">
+              {PERIODS.map((item) => (
+                <Link key={item.key} href={periodHref(item.key)} scroll={false} aria-current={item.key === period ? "page" : undefined} className={`flex h-11 items-center rounded-[9px] px-3 text-[13px] font-semibold md:h-[30px] ${item.key === period ? "bg-[var(--surface)] text-[var(--ink)]" : "text-[var(--muted)] hover:text-[var(--ink)]"}`}>{item.label}</Link>
+              ))}
+            </nav>
+          </div>
+        </PanelHeader>
+        {period === "periodo" || catalogs.laboratories.length > 1 ? (
+          <details className="border-b border-[var(--line)] px-5" open={period === "periodo" || Boolean(lab)}>
+            <summary className="flex min-h-11 cursor-pointer items-center text-xs font-semibold text-[var(--link)]">{period === "periodo" ? "Escolher datas e laboratório" : "Ver só um laboratório"}</summary>
+            <form method="get" className="flex flex-wrap items-center gap-2.5 pb-3">
+              <input type="hidden" name="period" value={period} />
+              {period === "periodo" ? (
+                <>
+                  <input type="date" name="from" defaultValue={filters.from ?? month.startYmd} aria-label="Período inicial" className="h-11 rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--surface)] px-3 text-base outline-none focus:border-[var(--focus)] md:h-9 md:text-sm" />
+                  <input type="date" name="to" defaultValue={filters.to ?? zonedYmd(new Date(month.end.getTime() - 1))} aria-label="Período final" className="h-11 rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--surface)] px-3 text-base outline-none focus:border-[var(--focus)] md:h-9 md:text-sm" />
+                </>
+              ) : null}
+              {catalogs.laboratories.length > 1 ? (
+                <Select name="laboratory" aria-label="Laboratório" defaultValue={filters.laboratory ?? ""} className="w-auto min-w-52">
+                  <option value="">Todos os laboratórios</option>
+                  {catalogs.laboratories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                </Select>
+              ) : null}
+              <Button type="submit" variant="secondary">Aplicar</Button>
+              <span className="text-xs text-[var(--muted)]">O laboratório escolhido vale para a tela toda.</span>
+            </form>
+          </details>
+        ) : null}
         <div className="grid grid-cols-1 gap-px bg-[var(--bg-e2ddd5)] sm:grid-cols-2 xl:grid-cols-4">
           <Stat label="Concluídas hoje" value={doneToday} suffix={dailyGoal ? `/ meta ${dailyGoal}` : undefined}>
             {todayPct != null ? (

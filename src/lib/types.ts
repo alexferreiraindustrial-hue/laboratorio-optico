@@ -105,7 +105,7 @@ export type OrderRow = OrderOperations & {
   status: OrderStatus;
   priority: "normal" | "critica";
   lens_spec: LensSpec;
-  supplier_position?: { stage: string | null; collectedAt: string };
+  supplier_position?: import("@/lib/domain/lens-progress").SupplierPosition;
   completed_at: string | null;
   delivered_at: string | null;
   urgency: Urgency;

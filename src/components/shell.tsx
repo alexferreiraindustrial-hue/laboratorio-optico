@@ -3,6 +3,7 @@
 import {
   Activity,
   Bell,
+  ChevronDown,
   Plus,
   ClipboardCheck,
   ClipboardList,
@@ -11,6 +12,7 @@ import {
   HeartHandshake,
   Truck,
   Home,
+  LayoutGrid,
   LayoutList,
   LayoutDashboard,
   LifeBuoy,
@@ -66,13 +68,13 @@ const groups: { title: string; step?: string; adminOnly?: boolean; items: NavIte
     title: "Entrada",
     step: "1",
     items: [
-      { href: "/laboratorio/rapido", label: "Lançar serviço", icon: Zap },
       { href: "/laboratorio", label: "Fila de produção", icon: ClipboardList },
-      { href: "/pdv", label: "PDV da produção", icon: ScanBarcode },
+      { href: "/laboratorio/rapido", label: "Lançar serviço", icon: Zap },
       { href: "/laboratorio/etiquetas", label: "Etiquetas", icon: Tags },
+      { href: "/avisos", label: "Avisos por vendedora", icon: MessageSquare },
+      { href: "/pdv", label: "PDV da produção", icon: ScanBarcode },
       { href: "/laboratorio/auditoria", label: "Auditoria", icon: ClipboardCheck },
       { href: "/laboratorio/auditoria-geral", label: "Auditoria geral", icon: ClipboardCheck },
-      { href: "/avisos", label: "Avisos por vendedora", icon: ClipboardList },
     ],
   },
   {
@@ -81,6 +83,7 @@ const groups: { title: string; step?: string; adminOnly?: boolean; items: NavIte
     items: [
       { href: "/lentes", label: "Pedidos e lentes", icon: PackageSearch },
       { href: "/estoque", label: "Estoque de lentes", icon: Package },
+      { href: "/estoque/leitura", label: "Ler QR do estoque", icon: QrCode },
     ],
   },
   {
@@ -134,6 +137,7 @@ const ACCESS: Record<AppRole, string[] | null> = {
     "/laboratorio/etiquetas",
     "/avisos",
     "/lentes",
+    "/estoque/leitura",
     "/montagem",
     "/assistencia",
     "/ranking",
@@ -142,13 +146,14 @@ const ACCESS: Record<AppRole, string[] | null> = {
     "/melhoria/kaizen",
     "/melhoria/5s",
   ],
-  estoquista: ["/rotina", "/laboratorio", "/laboratorio/etiquetas", "/lentes", "/estoque", "/ranking", "/recados", "/melhoria", "/melhoria/kaizen", "/melhoria/5s"],
+  estoquista: ["/rotina", "/laboratorio", "/laboratorio/etiquetas", "/lentes", "/estoque", "/estoque/leitura", "/ranking", "/recados", "/melhoria", "/melhoria/kaizen", "/melhoria/5s"],
   consulta: [
     "/dashboard",
     "/rotina",
     "/laboratorio",
     "/lentes",
     "/estoque",
+    "/estoque/leitura",
     "/montagem",
     "/assistencia",
     "/melhoria",
@@ -177,6 +182,9 @@ const GROUP_RAIL: Record<string, { short: string; icon: typeof LayoutDashboard }
 /** Configurações fica no rodapé da barra fina, fora das abas. */
 const RAIL_FOOTER = "/configuracoes";
 
+/** Até três abas por área ficam à vista; as demais abrem em "Mais", para o topo caber em uma linha. */
+const VISIBLE_TABS = 3;
+
 const SIMPLE_ICON: Record<string, typeof LayoutDashboard> = {
   "/inicio": Home,
   "/laboratorio/rapido": Zap,
@@ -202,7 +210,7 @@ function ModeSwitch({ simple, className }: { simple: boolean; className?: string
         type="submit"
         className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-[var(--edge-29474d)] px-3 text-left text-sm font-semibold text-[var(--fg-e4f0f1)] transition-colors hover:bg-[var(--bg-1c4148)]"
       >
-        {simple ? <LayoutList size={18} /> : <Home size={18} />}
+        {simple ? <LayoutList size={18} /> : <LayoutGrid size={18} />}
         <span className="flex-1">{simple ? "Ver menu completo" : "Usar modo simples"}</span>
       </button>
     </form>
@@ -214,7 +222,7 @@ function ModeSwitchIcon({ simple }: { simple: boolean }) {
   return (
     <form action={setViewMode}>
       <input type="hidden" name="modo" value={simple ? "completo" : "simples"} />
-      <button type="submit" aria-label={simple ? "Ver menu completo" : "Usar modo simples"} title={simple ? "Ver menu completo" : "Usar modo simples"} className="lab-rail-round">{simple ? <LayoutList size={19} /> : <Home size={19} />}</button>
+      <button type="submit" aria-label={simple ? "Ver menu completo" : "Usar modo simples"} title={simple ? "Ver menu completo" : "Usar modo simples"} className="lab-rail-round">{simple ? <LayoutList size={19} /> : <LayoutGrid size={19} />}</button>
     </form>
   );
 }
@@ -278,9 +286,12 @@ export function Shell({
     .filter((item) => pathname === item.href || pathname.startsWith(`${item.href}/`))
     .sort((a, b) => b.href.length - a.href.length)[0];
   const activeGroup = visibleGroups.find((group) => group.items.some((item) => item.href === current?.href));
-  const sectionTabs = (activeGroup?.items ?? []).filter((item) => item.href !== RAIL_FOOTER);
+  const canLaunch = can(role, "orders.write");
+  // O que já tem botão fixo no topo (Lançar serviço e PDV) não se repete nas abas.
+  const inTopbar = (href: string) => href === "/pdv" || (href === "/laboratorio/rapido" && canLaunch);
+  const sectionTabs = (activeGroup?.items ?? []).filter((item) => item.href !== RAIL_FOOTER && !inTopbar(item.href));
   const canSettings = visibleGroups.some((group) => group.items.some((item) => item.href === RAIL_FOOTER));
-  const groupCount = (title: string) => (title === "Entrada" ? openOrders : title === "Lentes" ? lensLate : title === "Montagem" ? boOpen : title === "Equipe" ? unread : 0);
+  const groupCount = (title: string) => (title === "Lentes" ? lensLate : title === "Montagem" ? boOpen : title === "Equipe" ? unread : 0);
 
   useEffect(() => {
     function focusSearch(event: KeyboardEvent) {
@@ -293,7 +304,6 @@ export function Shell({
     return () => window.removeEventListener("keydown", focusSearch);
   }, []);
   const readOnly = role === "consulta";
-  const canLaunch = can(role, "orders.write");
 
   const simpleMenu = (
     <nav aria-label="Navegação do laboratório" className="flex flex-col gap-2">
@@ -465,9 +475,7 @@ export function Shell({
 
       <div className={cn("flex min-h-screen min-w-0 flex-col","lg:pl-[84px]")}>
         <header className="lg-topbar no-print sticky top-0 z-20 flex min-h-[60px] items-center gap-2 border-b border-[var(--line)] bg-[var(--surface)] px-2 pt-[env(safe-area-inset-top)] sm:gap-4 md:px-5">
-          {sectionTabs.length > 1 && !simple ? <nav aria-label={`Telas de ${GROUP_RAIL[activeGroup!.title]?.short ?? activeGroup!.title}`} className="lab-section-tabs hidden lg:flex">
-            {sectionTabs.map((item) => <Link key={item.href} href={item.href} aria-current={current?.href === item.href ? "page" : undefined}>{item.label}<PendingDot /></Link>)}
-          </nav> : <span className="hidden lg:block lg:flex-1" />}
+          {sectionTabs.length > 1 && !simple ? <SectionTabs label={`Telas de ${GROUP_RAIL[activeGroup!.title]?.short ?? activeGroup!.title}`} items={sectionTabs} current={current?.href} /> : <span className="hidden lg:block lg:flex-1" />}
           <button aria-label="Abrir menu" className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-[var(--muted)] hover:bg-[var(--accent-soft)] lg:hidden" onClick={() => setMobileOpen(true)} type="button">
             <Menu size={22} />
           </button>
@@ -476,14 +484,14 @@ export function Shell({
             <span className="text-[var(--fg-e2ddd5)]">/</span>
             <span className="font-semibold text-[var(--ink)]">{current?.label ?? "Início"}</span>
           </div>
-          <form action="/laboratorio" method="get" className="min-w-0 max-w-[380px] flex-1 md:ml-3 lg:ml-auto lg:max-w-[300px]">
+          <form action="/laboratorio" method="get" className="min-w-0 max-w-[380px] flex-1 md:ml-3 lg:ml-auto lg:max-w-[240px]">
             <label className="flex h-11 w-full items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--surface)] px-3 text-[var(--muted)] focus-within:border-[var(--accent)] md:h-9">
               <Search size={16} className="shrink-0" />
               <input
                 id="global-order-search"
                 aria-label="Buscar OS, cliente ou vendedor"
                 name="q"
-                placeholder="Buscar OS, cliente ou vendedor"
+                placeholder="Buscar OS ou cliente"
                 className="min-w-0 flex-1 border-0 bg-transparent text-base text-[var(--ink)] shadow-none outline-none placeholder:text-[var(--muted)] focus:shadow-none md:text-sm"
               />
             </label>
@@ -493,16 +501,8 @@ export function Shell({
               Somente leitura
             </span>
           ) : null}
-          <Link
-            href="/estoque/leitura"
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--accent-soft)] sm:flex sm:h-11 sm:w-auto sm:items-center sm:gap-1.5 sm:px-3 md:h-9"
-            aria-label="Ler QR Code"
-          >
-            <QrCode size={18} />
-            <span className="hidden sm:inline">QR Code</span>
-          </Link>
-          {allItems.some(item=>item.href==="/recados") && <Link href="/recados" aria-label={unread ? `${unread} recados não lidos` : "Recados do laboratório"} className="relative hidden h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] xl:flex"><Bell size={18}/>{unread>0&&<span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-[var(--accent)]"/>}</Link>}
-          <Link href="/pdv" className="lab-pdv-btn" aria-label="Abrir o PDV da produção"><ScanBarcode size={18} /><span>PDV</span></Link>
+          <Link href="/pdv" className="lab-top-icon" aria-label="Bipar no PDV da produção" title="Bipar no PDV da produção"><ScanBarcode size={18} /></Link>
+          {unread > 0 && (!allowed || allowed.includes("/recados")) ? <Link href="/recados" aria-label={`${unread} recados não lidos`} title={`${unread} recados não lidos`} className="lab-top-icon relative hidden lg:grid"><Bell size={18}/><span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[var(--danger-solid)]"/></Link> : null}
           {canLaunch && <Link href="/laboratorio/rapido" className="lg-gold hidden min-h-11 shrink-0 items-center gap-2 rounded-xl px-4 text-sm font-semibold lg:inline-flex"><Plus size={17}/>Lançar serviço</Link>}
           <div id="theme-control" className="lab-theme-slot" />
           <div className="hidden h-6 w-px bg-[var(--line)] sm:block lg:hidden" />
@@ -542,6 +542,28 @@ export function Shell({
       />
     </div>
     </OperationModeProvider>
+  );
+}
+
+function SectionTabs({ label, items, current }: { label: string; items: NavItem[]; current?: string }) {
+  const visible = items.length > VISIBLE_TABS + 1 ? items.slice(0, VISIBLE_TABS) : items;
+  const more = items.slice(visible.length);
+  const inside = more.find((item) => item.href === current);
+  return (
+    <nav aria-label={label} className="lab-section-tabs hidden lg:flex">
+      {visible.map((item) => <Link key={item.href} href={item.href} aria-current={current === item.href ? "page" : undefined}>{item.label}<PendingDot /></Link>)}
+      {more.length ? (
+        <details
+          key={current}
+          className="lab-tabs-more"
+          onKeyDown={(event) => { if (event.key === "Escape") event.currentTarget.open = false; }}
+          onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false; }}
+        >
+          <summary data-active={inside ? "" : undefined}>{inside?.label ?? "Mais"}<ChevronDown size={15} aria-hidden /></summary>
+          <div>{more.map((item) => <Link key={item.href} href={item.href} aria-current={current === item.href ? "page" : undefined}><item.icon size={16} aria-hidden />{item.label}<PendingDot /></Link>)}</div>
+        </details>
+      ) : null}
+    </nav>
   );
 }
 

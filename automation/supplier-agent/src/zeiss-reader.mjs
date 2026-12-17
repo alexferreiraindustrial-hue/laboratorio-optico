@@ -43,6 +43,12 @@ export function normalizeZeissDetails({ orderText, reference, fields, eyeRows, a
   return { ...summary, details, prescription };
 }
 
+/** O portal mostra etapas como "Surfaçagem" ou "Em produção na Alemanha", além de "Pedido ...". */
+function isStage(value) {
+  return Boolean(value) && value.length <= 100 && /^\p{L}[\p{L}\p{N}\s().,/-]*$/u.test(value)
+    && !/^(?:OS|Pedido|Entrada|Entrega|Status|Ver detalhes|Família de lentes)\b:?\s*\d*$/iu.test(value);
+}
+
 export function readZeissSummary(headings, reference) {
   const matches = [];
   for (let index = 1; index < headings.length - 2; index += 1) {
@@ -51,7 +57,7 @@ export function readZeissSummary(headings, reference) {
     const supplierId = headings[index - 1];
     const status = headings[index + 1];
     const delivery = /^Entrega em:\s*(\d{2}\/\d{2}\/\d{4})$/iu.exec(headings[index + 2]);
-    if (/^\d+$/.test(supplierId) && /^Pedido [\p{L}\s]+$/iu.test(status) && delivery) {
+    if (/^\d+$/.test(supplierId) && isStage(status) && delivery) {
       matches.push({ supplier_id: supplierId, last_stage: status, expected_delivery_raw: delivery[1] });
     }
   }
@@ -64,7 +70,9 @@ export function readZeissDesktopSummary(cards, reference) {
   for (const { supplierId, lines } of cards) {
     const id = lines.find(line => /^Pedido:\s*\d+$/i.test(line))?.split(':')[1].trim();
     const os = lines.find(line => /^OS:/i.test(line))?.slice(3).trim();
-    const status = lines.find(line => /^Pedido [\p{L}\s]+$/iu.test(line));
+    const label = lines.findIndex(line => /^STATUS:?$/i.test(line));
+    const labelled = label >= 0 ? lines[label + 1] : undefined;
+    const status = isStage(labelled) ? labelled : lines.find(line => /^Pedido [\p{L}\s]+$/iu.test(line));
     const delivery = lines.map(line => /^Entrega (?:até|em):\s*(\d{2}\/\d{2}\/\d{4})$/iu.exec(line)).find(Boolean);
     if (id === supplierId && os?.toUpperCase() === reference.toUpperCase() && status && delivery) {
       matches.push({ supplier_id: id, last_stage: status, expected_delivery_raw: delivery[1] });
@@ -98,7 +106,7 @@ export async function readZeissOrder(page, reference, expectedAccount, isManualO
     if (search?.value.toUpperCase() !== ref) return false;
     return [...document.querySelectorAll('span, p, div, h2, strong, small, label')]
       .some(element => element.getClientRects().length && /^OS:?\s+(\S+)$/iu.exec(element.innerText.trim().replace(/\s+/g, ' '))?.[1].toUpperCase() === ref);
-  }, reference.toUpperCase(), { timeout: 10000 });
+  }, reference.toUpperCase(), { timeout: 10000, polling: 250 });
   const cards = await page.locator('a[href^="/orders/"]:visible').evaluateAll(links => links.flatMap(link => {
     const supplierId = /^\/orders\/(\d+)$/.exec(link.getAttribute('href'))?.[1];
     if (!supplierId || link.innerText.trim() !== 'Ver detalhes') return [];

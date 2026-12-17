@@ -1,9 +1,10 @@
 import { labTimeLabel } from "@/lib/domain/assistance";
 import { DoctorReturnButton } from "@/components/order-context-menu";
-import {AssistanceEntry} from "@/components/assistance-entry";
+import { ManagerAssistance } from "@/components/manager-assistance";
 import {STATUS_LABEL,type OrderStatus} from "@/lib/domain/constants";
 import {formatDateTime} from "@/lib/format";
 import {followupLabel, assistanceKindLabel} from "@/lib/domain/acompanhamento";
+import { visibleOrderNumber } from "@/lib/domain/orders";
 import Link from "next/link";
 import { BoBoard } from "@/components/bo-board";
 import { Kpi } from "@/components/lean-ui";
@@ -17,7 +18,7 @@ export default async function AssistenciaPage({ searchParams }: { searchParams: 
   const params = await searchParams;
   const original = String(params.original ?? "").slice(0, 80);
   const { supabase, role } = await requireProfile();
-  const assistance=await supabase.from("service_orders").select("id,number,client_name,assistance_kind,assistance_origin_order_id,assistance_reference,entered_at,completed_at,status,due_at").not("assistance_kind","is",null).not("status","in","(entregue,cancelado)").order("due_at",{ascending:true,nullsFirst:false}).limit(200);
+  const assistance=await supabase.from("service_orders").select("id,number,client_name,assistance_kind,assistance_origin_order_id,assistance_reference,assistance_original_number,external_order_id,entered_at,completed_at,status,due_at").not("assistance_kind","is",null).not("status","in","(entregue,cancelado)").order("entered_at",{ascending:true}).limit(200);
   const tracked=await supabase.from("service_orders").select("id,number,external_order_id,client_name,status,due_at,followup_reason,followup_note,followup_since").not("followup_reason","is",null).not("status","eq","cancelado").order("followup_since",{ascending:true}).limit(300);
   const doctorQuery=await supabase.from("service_orders").select("id,number,client_name,status,due_at,seller_id,updated_at",{count:"exact"}).is("audit_off_at",null).eq("medical_review_required",true).is("medical_review_approved_at",null).eq("status","em_conferencia").order("due_at",{ascending:true,nullsFirst:false}).limit(200);
   const doctorCount=doctorQuery.count??0;
@@ -61,7 +62,7 @@ export default async function AssistenciaPage({ searchParams }: { searchParams: 
           </a>
         ))}
       </nav>
-      {can(role,"orders.write")&&<AssistanceEntry original={original} initiallyOpen={params.nova === "1"}/>}
+      {can(role,"orders.write")&&<details className="lg-more" open={params.nova === "1" || Boolean(original) || undefined}><summary>+ Nova assistência</summary><ManagerAssistance original={original}/></details>}
       <section id="no-medico" className="scroll-mt-20 overflow-hidden rounded-[20px] bg-[var(--surface)] shadow-[var(--shadow-soft)]">
         <h2 className="flex items-center gap-2 px-4 py-3 text-[15px] font-bold">No médico · aguardando retorno <span className="text-[var(--muted)]">{doctorCount}</span></h2>
         {doctorQuery.error ? <p role="alert" className="px-4 pb-4 text-sm text-[var(--danger)]">Não foi possível conferir a lista do médico.</p> : !atDoctor.length ? <p className="px-4 pb-4 text-sm text-[var(--muted)]">Nenhuma OS esperando o médico.</p> :
@@ -91,10 +92,11 @@ export default async function AssistenciaPage({ searchParams }: { searchParams: 
                     {orders.map((item) => (
                       <li key={item.id} className="py-2 text-sm">
                         <Link href={`/laboratorio/${item.id}`} className="font-semibold text-[var(--link)]">
-                          OS {item.number} · {item.client_name}
+                          OS {visibleOrderNumber(item)} · {item.client_name}
                         </Link>
                         <p className="mt-1 text-xs text-[var(--muted)]">
                           {assistanceKindLabel(item.assistance_kind)}
+                          {item.assistance_original_number && <> · ID antigo {item.assistance_original_number}</>}
                           {item.assistance_reference && <> · ID {item.assistance_reference}</>}
                           {" · "}{STATUS_LABEL[item.status as OrderStatus]}
                           {item.due_at ? ` · Prazo ${formatDateTime(item.due_at)}` : ` · ${labTimeLabel(item.entered_at, item.completed_at)}`}

@@ -47,13 +47,14 @@ describe("andamento da lente no laboratório", () => {
 });
 
 describe("assistência", () => {
-  it("mostra o tempo no laboratório e só exige texto em outra", () => {
+  it("mostra o tempo no laboratório e não trava a assistência por falta de texto", () => {
     expect(labTimeLabel("2026-12-14T14:00:00Z", null, now)).toBe("No laboratório há 3 dias");
     expect(labTimeLabel("2026-12-14T14:00:00Z", "2026-12-15T15:00:00Z", now)).toBe("Ficou 1 dia no laboratório");
     expect(countsLabTime({ assistance_kind: "garantia", due_at: past })).toBe(false);
-    const base = { sellerId: "x", kind: "ar_craquelado", description: "", clientName: "Maria", reference: "", needsLenses: true, medical: false };
+    const base = { kind: "ar_craquelado", description: "", clientName: "Maria", oldNumber: "", newNumber: "", needsLenses: true, medical: false };
     expect(validateAssistance(base)).toBeNull();
-    expect(validateAssistance({ ...base, kind: "outro" })).toContain("Escreva");
+    expect(validateAssistance({ ...base, kind: "outro" })).toBeNull();
+    expect(validateAssistance({ ...base, clientName: "", newNumber: "9001" })).toBeNull();
     expect(validateAssistance({ ...base, clientName: "" })).toContain("cliente");
   });
 });

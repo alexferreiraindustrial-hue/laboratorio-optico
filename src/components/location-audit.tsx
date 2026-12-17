@@ -23,6 +23,8 @@ type Seen = { order: Order; result: "ok" | "corrigida" | "escolher" | "problema"
 type Saved = { location: string; at: number; expected: Order[]; seen: Seen[]; unknown?: string[] };
 const STORE = "lg-auditoria-local-v1";
 const KEEP_MS = 12 * 60 * 60 * 1000;
+/** Um bipe preso (internet caiu) não pode travar os seguintes nem o botão de encerrar. */
+const SCAN_TIMEOUT_MS = 20_000;
 type Location = { key: string; label: string; number: string };
 const fields = "id,number,external_order_id,client_name,status,seller_id,laboratory_id,frame_state,lens_arrived_at,audit_off_at,updated_at";
 
@@ -68,6 +70,9 @@ export function LocationAudit({ canMarkOff }: { canMarkOff: boolean }) {
   const [printing, setPrinting] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [started, setStarted] = useState(false);
+  /** Encerrada: mostra o resultado, as que faltaram e a escolha do próximo local. */
+  const [closing, setClosing] = useState(false);
+  const [next, setNext] = useState("");
   // Os bipes entram numa fila: bipar rápido não perde nenhuma OS enquanto a anterior grava.
   const queue = useRef<Promise<void>>(Promise.resolve());
   const open = useRef("");
@@ -91,6 +96,8 @@ export function LocationAudit({ canMarkOff }: { canMarkOff: boolean }) {
       setUnknown([]);
       setSelected([]);
       setStarted(true);
+      setClosing(false);
+      setNext("");
       setMessage("Local aberto. Bipe as OS que estão na gaveta.");
       focusScan();
     } catch {
@@ -133,8 +140,8 @@ export function LocationAudit({ canMarkOff }: { canMarkOff: boolean }) {
   }, [start]);
 
   useEffect(() => {
-    if (started && location) writeSaved({ location, at: Date.now(), expected, seen, unknown });
-  }, [started, location, expected, seen, unknown]);
+    if (started && location && !closing) writeSaved({ location, at: Date.now(), expected, seen, unknown });
+  }, [started, closing, location, expected, seen, unknown]);
 
   const put = (row: Seen) => setSeen(current => [row, ...current.filter(item => item.order.id !== row.order.id)]);
 
@@ -161,7 +168,7 @@ export function LocationAudit({ canMarkOff }: { canMarkOff: boolean }) {
       return;
     }
     const key = open.current;
-    if (!key) { setMessage("Abra um local antes de bipar a OS."); return; }
+    if (!key) { setMessage("Escolha o local antes de bipar a OS."); return; }
     const id = url?.origin === window.location.origin ? url.pathname.match(/^\/laboratorio\/([0-9a-f-]{36})$/i)?.[1] : null;
     if (!id && (url || !/^[\p{L}\p{N} ._-]{1,80}$/u.test(value))) { setMessage("Código de OS inválido."); return; }
     try {
@@ -187,7 +194,12 @@ export function LocationAudit({ canMarkOff }: { canMarkOff: boolean }) {
 
   function enqueue(run: () => Promise<void>) {
     setWaiting(count => count + 1);
-    queue.current = queue.current.then(run).catch(() => setMessage("Não foi possível gravar. Bipe novamente.")).finally(() => setWaiting(count => count - 1));
+    const limited = () => {
+      let timer: number | undefined;
+      const limit = new Promise<never>((_, reject) => { timer = window.setTimeout(() => reject(new Error("demorou")), SCAN_TIMEOUT_MS); });
+      return Promise.race([run(), limit]).finally(() => window.clearTimeout(timer));
+    };
+    queue.current = queue.current.then(limited).catch(() => setMessage("A gravação demorou demais. Confira a internet e bipe de novo.")).finally(() => setWaiting(count => count - 1));
   }
 
   function register(raw: string) {
@@ -216,18 +228,27 @@ export function LocationAudit({ canMarkOff }: { canMarkOff: boolean }) {
     } finally { setBusy(false); }
   }
 
-  function close() {
+  function finish() {
     writeSaved(null);
-    open.current = "";
-    setStarted(false); setLocation(""); setSeen([]); setUnknown([]); setExpected([]); setSelected([]);
+    setClosing(true);
     setMessage("");
+    // Os bipes que ainda estão na fila terminam neste local.
+    queue.current = queue.current.then(() => { open.current = ""; });
+    focusScan();
   }
+  function resume() {
+    queue.current = queue.current.then(() => { open.current = location; });
+    setClosing(false);
+    setMessage("");
+    focusScan();
+  }
+  const label = locations.find(item => item.key === location)?.label;
 
   return <main className="grid gap-4">
     <div className="no-print grid gap-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">{started ? locations.find(item => item.key === location)?.label : "Auditoria por local"}</h1>
+          <h1 className="text-xl font-semibold">{started && !closing ? label : "Auditoria por local"}</h1>
           <p className="text-sm text-[var(--muted)]">Cada bipe já grava no sistema, sem apertar Enter.</p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -236,22 +257,29 @@ export function LocationAudit({ canMarkOff }: { canMarkOff: boolean }) {
             setPrinting(true);
             requestAnimationFrame(() => requestAnimationFrame(() => { window.print(); setPrinting(false); }));
           }}>Imprimir etiquetas dos locais</Button>
-          {started ? <Button type="button" variant="secondary" disabled={busy || waiting > 0} onClick={close}>Encerrar e trocar de local</Button> : null}
+          {started && !closing ? <Button type="button" variant="secondary" onClick={finish}>Encerrar e trocar de local</Button> : null}
         </div>
       </header>
+      {closing ? <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[var(--accent-soft)] p-4">
+        <div>
+          <p className="font-semibold">{waiting > 0 ? "Gravando os últimos bipes…" : `Conferência encerrada: ${label}`}</p>
+          <p className="text-sm">{missing.length ? `${missing.length} OS não ${missing.length === 1 ? "foi bipada" : "foram bipadas"}. Veja abaixo o que fazer com ${missing.length === 1 ? "ela" : "elas"}.` : "Todas as OS deste local foram bipadas."}</p>
+        </div>
+        <Button type="button" variant="secondary" onClick={resume}>Voltar a bipar</Button>
+      </div> : null}
       <Panel className="grid gap-3 p-4">
-        {!started ? <div className="flex flex-wrap gap-2">
-          <select aria-label="Local para conferir" className="min-h-11 min-w-0 flex-1 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3" value={location} disabled={busy} onChange={event => setLocation(event.target.value)}>
-            <option value="">Escolha o local</option>
+        {!started || closing ? <div className="flex flex-wrap gap-2">
+          <select aria-label="Local para conferir" className="min-h-11 min-w-0 flex-1 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3" value={next} disabled={busy} onChange={event => setNext(event.target.value)}>
+            <option value="">{closing ? "Escolha o próximo local" : "Escolha o local"}</option>
             {locations.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
           </select>
-          <Button type="button" disabled={!location || busy} onClick={() => void start(location)}>Abrir local</Button>
+          <Button type="button" disabled={!next || busy || waiting > 0} onClick={() => void start(next)}>Abrir local</Button>
         </div> : null}
         <form className="flex gap-2" onSubmit={event => {
           event.preventDefault();
           register(scan);
         }}>
-          <input id="audit-location-scan" autoComplete="off" aria-label="Bipe ou digite a OS" className="min-h-11 min-w-0 flex-1 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3" value={scan} onChange={event => { setScan(event.target.value); autoScan(event.target); }} placeholder={started ? "Bipe ou digite o número da OS" : "Bipe a etiqueta do local"} />
+          <input id="audit-location-scan" autoComplete="off" aria-label="Bipe ou digite a OS" className="min-h-11 min-w-0 flex-1 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3" value={scan} onChange={event => { setScan(event.target.value); autoScan(event.target); }} placeholder={started && !closing ? "Bipe ou digite o número da OS" : "Bipe a etiqueta do local"} />
           <Button type="submit" disabled={!scan.trim()}>Registrar</Button>
         </form>
         <p role="status" className="min-h-5 text-sm font-medium">{waiting > 0 ? "Gravando… " : ""}{message}</p>
@@ -269,7 +297,7 @@ export function LocationAudit({ canMarkOff }: { canMarkOff: boolean }) {
             <Button type="button" size="sm" variant="secondary" disabled={waiting > 0} onClick={() => enqueue(() => move(order, "vta"))}>Só a lente, falta a armação</Button>
           </div> : null}
         </li>)}</ul></Panel> : null}
-        {missing.length ? <details className="lg-more">
+        {missing.length ? <details className="lg-more" key={closing ? "fim" : "bipando"} open={closing || undefined}>
           <summary>Faltam bipar · {missing.length}</summary>
           <div className="grid gap-2 pb-3">
             {canMarkOff ? <label className="flex min-h-9 items-center gap-2 font-semibold"><input type="checkbox" disabled={busy} checked={selected.length === missing.length} onChange={event => setSelected(event.target.checked ? missing.map(order => order.id) : [])} />Selecionar todas</label> : null}

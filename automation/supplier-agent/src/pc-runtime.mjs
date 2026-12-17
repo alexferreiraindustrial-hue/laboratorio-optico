@@ -74,11 +74,11 @@ async function session(){
  const timer=setInterval(()=>{refresh().catch(()=>{});},3000);
  const workers=active.map(provider=>runWorker({context,provider,dataDir:path.join(dataDir,provider.id),currentPage:()=>tabFor(provider),
   update:patch=>Object.assign(states.get(provider.id),patch)}).catch(()=>{if(alive)console.log(`FALHA_${provider.id}`);}));
- await closed;clearInterval(timer);await Promise.race([Promise.all(workers),sleep(35000)]);
+ await closed;clearInterval(timer);await Promise.race([Promise.all(workers),sleep(15000)]);
 }
 
 for(;;){
- try{await session();console.log('NAVEGADOR_FECHADO: reabre em 1 minuto.');}
+ try{await session();console.log('NAVEGADOR_FECHADO: reabre em instantes.');}
  catch(error){console.log(`FALHA_AO_ABRIR ${String(error?.name??'')}`);}
- await sleep(60000);
+ await sleep(15000);
 }

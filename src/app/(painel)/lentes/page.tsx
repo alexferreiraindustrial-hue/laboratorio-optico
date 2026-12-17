@@ -4,6 +4,7 @@ import { OrderForm } from "@/components/order-form";
 import { OrderWorkspace } from "@/components/order-workspace";
 import { loadOrderDetail } from "@/server/order-detail";
 import { loadCatalogs } from "@/server/queries";
+import { waitingForFrame } from "@/lib/domain/operations";
 import { visibleOrderNumber } from "@/lib/domain/orders";
 import { PackageOpen, RefreshCw } from "lucide-react";
 import Link from "next/link";
@@ -27,8 +28,9 @@ export default async function LentesPage({ searchParams }: { searchParams: Promi
     <>
     <div className="lab-reference-lenses flex flex-col gap-3">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1>Lentes</h1>
+        <div><h1>Lentes</h1><p className="text-sm text-[var(--muted)]">{rows.filter((row) => !waitingForFrame(row)).length} OS aguardando lente, somando laboratório e percurso</p></div>
         <div className="flex flex-wrap items-center gap-2">
+          <Button variant="secondary" asChild><Link href="/laboratorio/auditoria-local">Auditar gaveta</Link></Button>
           <Button variant="secondary" asChild><Link href="/lentes/fornecedores"><RefreshCw size={16}/>Consultar laboratórios</Link></Button>
           {can(role, "orders.status") ? <Button asChild><Link href="/laboratorio/rapido?modo=lentes"><PackageOpen size={16}/>Bipar lentes que chegaram</Link></Button> : null}
         </div>

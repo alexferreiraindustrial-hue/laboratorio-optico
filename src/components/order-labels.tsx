@@ -14,6 +14,7 @@ import { formatDateTime } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
 import type { LensSpec } from "@/lib/types";
 import { Barcode } from "./barcode";
+import { LabelByNumber } from "./label-by-number";
 import { labelQueue, useLabelQueue, usePrintedLabels } from "./label-queue";
 
 type LabelOrder = {
@@ -72,7 +73,7 @@ export function OrderLabelPrint({ ids }: { ids: string[] }) {
   useEffect(() => {
     let active = true;
     const list = key.split(",").slice(0, 200);
-    void createClient().from("orders_enriched").select(FIELDS).in("id", list).then(({ data, error: queryError }) => {
+    void createClient().from("orders_enriched_all").select(FIELDS).in("id", list).then(({ data, error: queryError }) => {
       if (!active) return;
       if (queryError) { setError(queryError.message); return; }
       const byId = new Map(((data ?? []) as LabelOrder[]).map((order) => [order.id, order]));
@@ -198,9 +199,10 @@ export function OrderLabelPicker({ launchedToday = false }: { launchedToday?: bo
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-[var(--link)]">Etiquetas</p>
           <h1 className="text-2xl font-semibold">Preparar etiquetas</h1>
-          <p className="text-sm text-[var(--muted)]">Marque as OS e imprima tudo de uma vez. As que você pôs na lista (botão direito › Pôr na lista de etiquetas) já vêm marcadas.</p>
+          <p className="text-sm text-[var(--muted)]">Digite os números ou marque as OS na lista e imprima tudo de uma vez. As que você pôs na lista (botão direito › Pôr na lista de etiquetas) já vêm marcadas.</p>
         </div>
       </div>
+      <LabelByNumber />
       <div className="ol-filters">
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Período de entrada">
           {PERIODS.map((item) => <button key={item.key} type="button" aria-pressed={period === item.key} onClick={() => { if (item.key !== period) { setRows(null); setPicked(null); setStore(""); setCategory("todas"); setPeriod(item.key); } }} className="ol-chip">{item.label}</button>)}

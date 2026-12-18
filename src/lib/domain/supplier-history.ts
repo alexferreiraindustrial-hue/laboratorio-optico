@@ -53,9 +53,11 @@ export function chunks<T>(items: T[], size = 300) {
 export function parseSearch(raw: string) {
   const text = raw.replace(/\s+/g, " ").trim().slice(0, 80);
   if (text.length < 3) return null;
-  const digits = text.replace(/[^\d.]/g, "");
-  const numeric = /^[\d.\s-]+$/.test(text) && digits.length >= 3;
-  return { text, numeric, number: digits.replace(/\.$/, "") };
+  const digits = text.replace(/\D/g, "");
+  // Código com número (OS 485923, OE485923, 1019R, nota 871554.8): busca por número, não por nome.
+  const numeric = digits.length >= 3 && (/^[\d.\s/-]+$/.test(text) || (!text.includes(" ") && digits.length >= text.length / 2));
+  const number = text.replace(/[^\d.-]/g, "").replace(/^[.-]+|[.-]+$/g, "");
+  return { text, numeric, number, digits };
 }
 
 /** "2025-01-04" vira "04/01/2025", sem passar por fuso. */

@@ -15,8 +15,9 @@ export async function searchHistory(raw: string): Promise<{ rows: HistoryHit[]; 
   const cols = "id,provider,supplier_id,os_number,account,ordered_on,client_name,doctor,lenses,invoice_number,data";
   let request = supabase.from("supplier_history").select(cols).order("ordered_on", { ascending: false }).limit(40);
   if (query.numeric) {
-    const n = query.number;
-    request = request.or(`os_number.eq.${n},supplier_id.eq.${n},invoice_number.eq.${n},invoice_number.like.${n}.*`);
+    const { number: n, digits: d } = query;
+    // OS pode ter letras no portal (OE485923, 1019R): acha pela parte numérica.
+    request = request.or(`os_number.eq.${n},${d.length >= 4 ? `os_number.ilike.*${d}*,` : ""}supplier_id.eq.${d},invoice_number.ilike.${n}*,invoice_number.ilike.${d}*`);
   } else {
     const safe = query.text.replace(/[%_,()*]/g, " ").trim();
     request = request.ilike("client_name", `%${safe}%`);
@@ -26,7 +27,9 @@ export async function searchHistory(raw: string): Promise<{ rows: HistoryHit[]; 
     const missing = /supplier_history/.test(error.message) && /does not exist|schema cache/i.test(error.message);
     return { rows: [], missing, error: missing ? undefined : "Não foi possível buscar no histórico." };
   }
-  const rows = (data ?? []) as HistoryHit[];
+  const digits = query.numeric ? query.digits : "";
+  // A OS exata vem primeiro; as que só contêm o número vêm depois.
+  const rows = ((data ?? []) as HistoryHit[]).sort((a, b) => Number((b.os_number ?? "").replace(/\D/g, "") === digits) - Number((a.os_number ?? "").replace(/\D/g, "") === digits));
   const numbers = [...new Set(rows.map((row) => row.os_number).filter(Boolean))] as string[];
   if (numbers.length) {
     const current = await supabase.from("service_orders").select("id,number,status").in("number", numbers);

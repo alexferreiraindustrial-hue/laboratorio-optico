@@ -43,3 +43,9 @@ it("confere linhas e busca", () => {
   expect(parseSearch("Maria")).toMatchObject({ numeric: false, text: "Maria" });
   expect(prescriptionLine({ longeEsferico: "+4,50", longeCilindrico: "-2,00", dnp: "32,50" })).toBe("Esf. +4,50 · Cil. -2,00 · DNP 32,50");
 });
+
+it("trata OS com letras como número", () => {
+  expect(parseSearch("OE485923")).toMatchObject({ numeric: true, digits: "485923" });
+  expect(parseSearch("1019R")).toMatchObject({ numeric: true, digits: "1019" });
+  expect(parseSearch("Maria 2")).toMatchObject({ numeric: false });
+});

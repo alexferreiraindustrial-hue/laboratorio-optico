@@ -37,6 +37,7 @@ import {
   Wrench,
   X,
   Zap,
+  History,
 } from "lucide-react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
@@ -92,6 +93,7 @@ const groups: { title: string; step?: string; adminOnly?: boolean; items: NavIte
     items: [
       { href: "/montagem", label: "Bancada", icon: Wrench },
       { href: "/assistencia", label: "Assistência · BO", icon: LifeBuoy },
+      { href: "/assistencia/historico", label: "Histórico de pedidos", icon: History },
     ],
   },
   {
@@ -140,6 +142,7 @@ const ACCESS: Record<AppRole, string[] | null> = {
     "/estoque/leitura",
     "/montagem",
     "/assistencia",
+    "/assistencia/historico",
     "/ranking",
     "/recados",
     "/melhoria",
@@ -156,6 +159,7 @@ const ACCESS: Record<AppRole, string[] | null> = {
     "/estoque/leitura",
     "/montagem",
     "/assistencia",
+    "/assistencia/historico",
     "/melhoria",
     "/melhoria/indicadores",
     "/melhoria/kaizen",

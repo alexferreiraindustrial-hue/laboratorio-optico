@@ -14,9 +14,10 @@ import { can } from "@/lib/domain/permissions";
 import { loadBo } from "@/server/flow";
 import { requireProfile } from "@/server/session";
 
-export default async function AssistenciaPage({ searchParams }: { searchParams: Promise<{ original?: string; nova?: string }> }) {
+export default async function AssistenciaPage({ searchParams }: { searchParams: Promise<{ original?: string; nova?: string; cliente?: string }> }) {
   const params = await searchParams;
   const original = String(params.original ?? "").slice(0, 80);
+  const client = String(params.cliente ?? "").slice(0, 200);
   const { supabase, role } = await requireProfile();
   const assistance=await supabase.from("service_orders").select("id,number,client_name,assistance_kind,assistance_origin_order_id,assistance_reference,assistance_original_number,external_order_id,entered_at,completed_at,status,due_at").not("assistance_kind","is",null).not("status","in","(entregue,cancelado)").order("entered_at",{ascending:true}).limit(200);
   const tracked=await supabase.from("service_orders").select("id,number,external_order_id,client_name,status,due_at,followup_reason,followup_note,followup_since").not("followup_reason","is",null).not("status","eq","cancelado").order("followup_since",{ascending:true}).limit(300);
@@ -62,7 +63,8 @@ export default async function AssistenciaPage({ searchParams }: { searchParams: 
           </a>
         ))}
       </nav>
-      {can(role,"orders.write")&&<details className="lg-more" open={params.nova === "1" || Boolean(original) || undefined}><summary>+ Nova assistência</summary><ManagerAssistance original={original}/></details>}
+      {can(role,"orders.write")&&<details className="lg-more" open={params.nova === "1" || Boolean(original) || undefined}><summary>+ Nova assistência</summary><ManagerAssistance original={original} client={client}/></details>}
+      <Link href="/assistencia/historico" className="lg-more flex min-h-11 items-center justify-between px-4 text-sm font-semibold text-[var(--link)]">Histórico de pedidos antigos · buscar OS, pedido, nota ou cliente <span aria-hidden>→</span></Link>
       <section id="no-medico" className="scroll-mt-20 overflow-hidden rounded-[20px] bg-[var(--surface)] shadow-[var(--shadow-soft)]">
         <h2 className="flex items-center gap-2 px-4 py-3 text-[15px] font-bold">No médico · aguardando retorno <span className="text-[var(--muted)]">{doctorCount}</span></h2>
         {doctorQuery.error ? <p role="alert" className="px-4 pb-4 text-sm text-[var(--danger)]">Não foi possível conferir a lista do médico.</p> : !atDoctor.length ? <p className="px-4 pb-4 text-sm text-[var(--muted)]">Nenhuma OS esperando o médico.</p> :

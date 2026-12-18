@@ -13,13 +13,13 @@ const label = "text-sm font-medium text-[var(--ink)]";
 const option = (on: boolean) => `min-h-11 rounded-lg border px-3 py-2 text-left text-sm font-medium ${on ? "border-[var(--focus)] bg-[var(--accent-soft)] text-[var(--link)]" : "border-[var(--line)] text-[var(--muted)] hover:bg-[var(--background)]"}`;
 
 /** Lançamento único da assistência (tela de Assistência e gestora escolhida no Lançar serviço). Não pede prazo. */
-export function ManagerAssistance({ sellerField, original = "" }: { sellerField?: React.ReactNode; original?: string }) {
+export function ManagerAssistance({ sellerField, original = "", client = "" }: { sellerField?: React.ReactNode; original?: string; client?: string }) {
   const [kind, setKind] = useState<AssistanceKind | "">("");
   const [description, setDescription] = useState("");
   const [oldNumber, setOldNumber] = useState(original);
   const [newNumber, setNewNumber] = useState("");
   const [duplicate, setDuplicate] = useState<AssistanceResult["duplicate"]>();
-  const [clientName, setClientName] = useState("");
+  const [clientName, setClientName] = useState(client);
   const [needsLenses, setNeedsLenses] = useState(true);
   const [medical, setMedical] = useState(false);
   const [error, setError] = useState<string | null>(null);

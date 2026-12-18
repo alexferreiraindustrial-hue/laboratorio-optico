@@ -19,6 +19,7 @@ import {
   ExternalLink, GripVertical, Rows3, Search, Kanban, LayoutList, MoreHorizontal, Play, ScanLine, SlidersHorizontal, Wrench, X, Zap,
 } from "lucide-react";
 import Link from "next/link";
+import { HistoryQuickHint } from "./history-quick-hint";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, useTransition, type CSSProperties, type ReactNode } from "react";
 import { useOperationMode } from "./operation-mode";
@@ -274,6 +275,7 @@ export function BenchBoard({ sellers = [], orders, role, error, nowIso, userId =
         <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Bipe ou digite OS, cliente, vendedora" />
         {query ? <button type="button" aria-label="Limpar busca" onClick={() => setQuery("")} className="bk-icon-btn is-small"><X size={14} /></button> : null}
       </label>
+      <HistoryQuickHint query={query} />
       <button type="button" onClick={() => setFiltersOpen((value) => !value)} aria-expanded={filtersOpen} className={cn("bk-btn", (filtersOpen || activeFilters > 0) && "is-on")}>
         <SlidersHorizontal size={16} />Filtros{activeFilters ? <span className="bk-badge">{activeFilters}</span> : null}
       </button>
@@ -595,7 +597,7 @@ function BenchColumns({ lanes, orders, visible, lane, onLane, query, onQuery, so
             <h2 className="text-[17px] font-semibold">{selected.title}</h2>
             <p className="text-[12.5px] text-[var(--muted)]">{selected.hint}</p>
           </div>
-          <label className="bc-search"><Search size={16} aria-hidden /><span className="sr-only">Buscar na bancada</span><input value={query} onChange={(event) => onQuery(event.target.value)} placeholder="Bipe ou busque OS, cliente, vendedora" />{query ? <button type="button" aria-label="Limpar busca" onClick={() => onQuery("")} className="bk-icon-btn is-small"><X size={14} /></button> : null}</label>
+          <label className="bc-search"><Search size={16} aria-hidden /><span className="sr-only">Buscar na bancada</span><input value={query} onChange={(event) => onQuery(event.target.value)} placeholder="Bipe ou busque OS, cliente, vendedora" />{query ? <button type="button" aria-label="Limpar busca" onClick={() => onQuery("")} className="bk-icon-btn is-small"><X size={14} /></button> : null}</label><HistoryQuickHint query={query} />
           {!simple ? <label className="bc-sort">Ordenar<select value={sort} onChange={(event) => onSort(event.target.value as BenchSort)}>{(Object.keys(SHORT_SORT) as BenchSort[]).map((value) => <option key={value} value={value}>{SHORT_SORT[value]}</option>)}</select></label> : null}
         </header>
         <div className="bc-focus" role="group" aria-label="Filtros rápidos">

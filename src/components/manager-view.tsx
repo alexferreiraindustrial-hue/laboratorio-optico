@@ -46,7 +46,7 @@ function sectionsFor(view: string, rows: ManagerOrder[], withDelivered: boolean)
 }
 
 /** Painel da gerente: geral, cada vendedora e a lista da etapa escolhida. Somente leitura. */
-export function ManagerHome({ data, filters }: { data: ManagerOverview; filters: ManagerFilters }) {
+export function ManagerHome({ data, filters, history }: { data: ManagerOverview; filters: ManagerFilters; history?: React.ReactNode }) {
   const groups = groupBySeller(data.sellers, data.orders);
   const seller = groups.find((group) => group.id === filters.v) ?? null;
   const v = seller?.id;
@@ -129,6 +129,8 @@ export function ManagerHome({ data, filters }: { data: ManagerOverview; filters:
         </label>
         <Button type="submit" className="h-11 px-5">Buscar</Button>
       </form>
+
+      {history}
 
       {listing ? (
         <>

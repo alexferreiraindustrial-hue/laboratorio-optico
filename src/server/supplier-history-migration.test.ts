@@ -49,3 +49,13 @@ it("trata OS com letras como número", () => {
   expect(parseSearch("1019R")).toMatchObject({ numeric: true, digits: "1019" });
   expect(parseSearch("Maria 2")).toMatchObject({ numeric: false });
 });
+
+it("gerente busca o histórico só com sessão válida", async () => {
+  await db.exec(`create or replace function manager_session_name(p_token text) returns text language sql as $$select case when p_token='ok' then 'Gerente' end$$;`);
+  await db.exec(readFileSync("supabase/migrations/20261218150000_manager_history.sql", "utf8"));
+  await load([row({ supplier_id: "77", os_number: "OE485923", client_name: "Ana Teste" })]);
+  const find = async (token: string, q: string) => (await db.query<{ r: { os_number: string }[] | null }>("select manager_search_history($1,$2) r", [token, q])).rows[0].r;
+  expect(await find("x", "485923")).toBeNull();
+  expect((await find("ok", "485923"))?.map((r) => r.os_number)).toEqual(["OE485923"]);
+  expect((await find("ok", "ana te"))?.length).toBe(1);
+});

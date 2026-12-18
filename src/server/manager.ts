@@ -54,3 +54,13 @@ export async function loadManagerDetail(orderId: string): Promise<{ detail: Port
   if (error) return { detail: null, error: "Não foi possível carregar esta OS." };
   return { detail: (data ?? null) as PortalDetail | null, error: data ? null : "OS não encontrada ou acesso encerrado." };
 }
+
+/** Pedidos antigos (Grown e Zeiss) para a busca da gerente. Sem sessão válida, nada. */
+export async function loadManagerHistory(query: string) {
+  const token = await managerToken();
+  if (!token || query.trim().length < 3) return [];
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("manager_search_history", { p_token: token, p_query: query });
+  if (error || !Array.isArray(data)) return [];
+  return data as { provider: "essilor-grown" | "zeiss"; supplier_id: string; os_number: string | null; ordered_on: string; client_name: string | null; lenses: string }[];
+}

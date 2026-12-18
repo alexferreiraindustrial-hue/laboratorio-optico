@@ -1,6 +1,7 @@
 import { countsLabTime, labTimeLabel } from "@/lib/domain/assistance";
 import { MedicalReturnChip } from "./medical-return-chip";
 import { SupplierPositionChip } from "./supplier-position-chip";
+import { HistoryHint } from "./history-hint";
 import { FollowupChip, OrderReminder } from "./acompanhamento";
 import { drawerWaitingFrame } from "@/lib/domain/operations";
 import { ClientWhatsApp } from "./client-whatsapp";
@@ -148,6 +149,8 @@ export function OrderScreen({
             : null}
         </div>
       </div>
+
+      <HistoryHint q={filters.q} />
 
       {/* Filtros ficam recolhidos; a busca do dia a dia é a do topo */}
       <details className="lab-filters" open={hasFilters && !filters.status}>

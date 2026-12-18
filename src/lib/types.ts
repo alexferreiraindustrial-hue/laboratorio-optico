@@ -86,6 +86,10 @@ export type OrderRow = OrderOperations & {
   audit_off_at?: string | null;
   /** Etiqueta "Em acompanhamento" (fora da visão orders_enriched). */
   followup_reason?: string | null;
+  /** Dados do laboratório completados pelo robô ou pelo histórico. */
+  lab_order_id?: string | null;
+  lab_invoice_number?: string | null;
+  doctor_name?: string | null;
   followup_note?: string | null;
   followup_since?: string | null;
   seller_id: string | null;

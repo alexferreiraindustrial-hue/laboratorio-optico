@@ -7,6 +7,8 @@ import {OffBanner} from "./off-banner";
 import { FollowupBanner } from "./acompanhamento";
 import {SupplierOrderPanel} from "./supplier-order-panel";
 import { LabPrescription } from "./lab-prescription";
+import { LabData, type LabHistory } from "./lab-data";
+import { sameName } from "@/lib/domain/lab-name";
 import { MedicalReturnChip } from "./medical-return-chip";
 import { positionProgress } from "@/lib/domain/lens-progress";
 import { compareForecast } from "@/lib/domain/label-dates";
@@ -76,8 +78,10 @@ export function OrderWorkspace({
   clientDelivery: _clientDelivery=null,
   clientContact=null,
   supplierOrder,
+  labHistory = null,
 }: {
   supplierOrder?:SupplierOrderData;
+  labHistory?: LabHistory | null;
   clientDelivery?:ClientDelivery|null;
   clientContact?:ClientContactInfo|null;
   nowIso:string;
@@ -146,7 +150,7 @@ export function OrderWorkspace({
             <div><dt>{countsLabTime(order) ? "Assistência" : "Prazo do cliente"}</dt><dd>{order.due_at ? formatDateTime(order.due_at) : countsLabTime(order) ? labTimeLabel(order.entered_at, order.completed_at) : "Sem prazo"}</dd>{order.due_at && !finished && !waitingFrame ? <dd data-tone={Date.parse(order.due_at) < Date.parse(nowIso) ? "late" : undefined}>{dueDeltaLabel(order.due_at, new Date(nowIso), order.status)}</dd> : null}</div>
             <div><dt>Lente</dt><dd>{waitingFrame || order.lens_arrived_at ? "Recebida" : lens ? (lens.transit ? "Em percurso" : `${lens.label}${lens.percent != null ? ` · ${lens.percent}%` : ""}`) : order.status === "aguardando_lentes" ? "Sem posição do laboratório" : "—"}</dd>{order.status === "aguardando_lentes" && !waitingFrame ? <dd data-tone={arrival.tone === "risco" ? "late" : undefined}>{order.lens_expected_at ? `Chega ${formatDateTime(order.lens_expected_at)} · ${arrival.label.toLowerCase()}` : arrival.label}</dd> : null}</div>
             <div><dt>Vendedora</dt><dd>{order.seller_name || "Não informada"}</dd>{order.store_name ? <dd>{order.store_name}</dd> : null}</div>
-            <div><dt>Laboratório</dt><dd>{order.laboratory_name || "Não informado"}</dd>{order.lens_supplier_ref ? <dd>Pedido {order.lens_supplier_ref}</dd> : null}</div>
+            <div><dt>Laboratório</dt><dd>{order.laboratory_name || "Não informado"}</dd>{order.lens_supplier_ref ? <dd>Pedido {order.lens_supplier_ref}</dd> : null}{order.lab_order_id || order.lab_invoice_number ? <dd>{[order.lab_order_id && order.lab_order_id !== order.lens_supplier_ref ? `Nº no laboratório ${order.lab_order_id}` : null, order.lab_invoice_number ? `Nota ${order.lab_invoice_number}` : null].filter(Boolean).join(" · ")}</dd> : null}{order.doctor_name ? <dd>Médico {order.doctor_name}</dd> : null}</div>
             <div><dt>Entrada</dt><dd>{formatDateTime(order.entered_at)}</dd>{order.external_order_id && order.external_order_id !== osNumber ? <dd>Pedido externo {order.external_order_id}</dd> : null}</div>
             {order.completed_at ? <div><dt>Montagem concluída</dt><dd>{formatDateTime(order.completed_at)}</dd></div> : null}
             {order.delivered_at ? <div><dt>Entregue</dt><dd>{formatDateTime(order.delivered_at)}</dd></div> : null}
@@ -181,6 +185,10 @@ export function OrderWorkspace({
               {can(role,"orders.write") && <OrderLaboratory orderId={order.id}/>}
               {order.status!=="cancelado"&&!order.followup_reason&&canFollow&&<div><FollowupBanner orderId={order.id} number={osNumber} clientName={order.client_name} state={followup} editable/></div>}
             </div>
+          </details>
+          <details className="lg-more" open={labHistory?.client_name && labHistory.client_name.trim() && !sameName(labHistory.client_name, order.client_name) && !/^os\b/i.test(labHistory.client_name) ? true : undefined}>
+            <summary>Dados do laboratório e médico da receita</summary>
+            <LabData key={`lab-${order.updated_at}`} orderId={order.id} clientName={order.client_name} doctor={order.doctor_name ?? null} history={labHistory} canEdit={["admin","gestor","montador","estoquista"].includes(role)} canRename={["admin","gestor"].includes(role)} />
           </details>
           <details className="lg-more">
             <summary>Código de barras, etiqueta e impressão</summary>

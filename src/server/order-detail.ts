@@ -5,6 +5,7 @@ import {loadSupplierOrder} from "./supplier-orders";
 import { notFound } from "next/navigation";
 import type { OccurrenceRow, OrderRow, StepRow } from "@/lib/types";
 import { requireProfile } from "./session";
+import type { LabHistory } from "@/components/lab-data";
 
 export type OrderMessage = {
   id: string;
@@ -74,10 +75,15 @@ export async function loadOrderDetail(id: string) {
 
   (order as { client_phone?: string | null }).client_phone = clientContact.phone;
   (order as { audit_off_at?: string | null }).audit_off_at = phoneRow.error ? null : ((phoneRow.data as { audit_off_at?: string | null } | null)?.audit_off_at ?? null);
-  const raw = (phoneRow.error ? null : phoneRow.data) as { followup_reason?: string | null; followup_note?: string | null; followup_since?: string | null } | null;
-  Object.assign(order, { followup_reason: raw?.followup_reason ?? null, followup_note: raw?.followup_note ?? null, followup_since: raw?.followup_since ?? null });
+  const raw = (phoneRow.error ? null : phoneRow.data) as { followup_reason?: string | null; followup_note?: string | null; followup_since?: string | null; lab_order_id?: string | null; lab_invoice_number?: string | null; doctor_name?: string | null } | null;
+  Object.assign(order, { followup_reason: raw?.followup_reason ?? null, followup_note: raw?.followup_note ?? null, followup_since: raw?.followup_since ?? null,
+    lab_order_id: raw?.lab_order_id ?? null, lab_invoice_number: raw?.lab_invoice_number ?? null, doctor_name: raw?.doctor_name ?? null });
+  // Pedido do histórico do laboratório (antes da atualização do banco a função não existe: fica sem).
+  const labRow = await supabase.rpc("order_lab_history", { p_order_id: id }).then(({ data, error: labError }) => labError ? null : (Array.isArray(data) ? data[0] : data) as LabHistory | null);
+  const labHistory = labRow?.supplier_id ? labRow : null;
 
   return {
+    labHistory,
     clientContact,
     supplierOrder:await loadSupplierOrder(supabase,id,order.store_id,supplierRouting({id:order.laboratory_id,code:order.laboratory_code,name:order.laboratory_name})==="zeiss"?"zeiss":"essilor-grown"),
     clientDelivery:await loadClientDelivery(id),

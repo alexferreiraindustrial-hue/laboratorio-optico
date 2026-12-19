@@ -1,0 +1,52 @@
+name: Build Android candidate
+on:
+  pull_request:
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/mobile-candidate.yml'
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Configure public Supabase client
+        env:
+          PUBLIC_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImttdHJhdnF3bnRkdml2YmVrcWhtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI0MzcyMDAsImV4cCI6MjEwODAxMzIwMH0.NSgSlwQZKuP0VQEbnqYmyUxZZHgpHNaOkw062CGGzjs'
+        run: |
+          printf 'SUPABASE_URL=%s\nSUPABASE_ANON_KEY=%s\n' 'https://kmtravqwntdvivbekqhm.supabase.co' "$PUBLIC_KEY" > .env
+      - name: Restore existing Android test signature when configured
+        env:
+          ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$ANDROID_DEBUG_KEYSTORE_BASE64" ]; then
+            install -d -m 700 "$HOME/.android"
+            echo "$ANDROID_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
+            chmod 600 "$HOME/.android/debug.keystore"
+          fi
+      - run: flutter pub get
+      - run: flutter test
+      - run: flutter build apk --release
+      - name: Verify APK signature
+        run: |
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+          "$signer" verify --print-certs build/app/outputs/flutter-apk/app-release.apk
+          cp build/app/outputs/flutter-apk/app-release.apk "${RUNNER_TEMP}/LabGold-1.10.0.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LabGold-1.10.0-android
+          path: ${{ runner.temp }}/LabGold-1.10.0.apk
+          if-no-files-found: error

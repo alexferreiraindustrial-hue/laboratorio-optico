@@ -8,6 +8,12 @@ String sellerCurrentMessage(Map<String, dynamic> row) {
   if (sellerWaitingFrame(row)) {
     return 'A lente chegou e está na gaveta. Peça ao cliente para trazer a armação; assim que ela chegar, o óculos vai para a montagem.';
   }
+  if (sellerOrderNeedsConfirmation(row)) {
+    return 'Aguardando confirmação do pedido de lentes pelo laboratório.';
+  }
+  if (sellerInDrawer(row)) {
+    return 'Pronto na sua gaveta para retirada pelo cliente.';
+  }
   return switch ('${row['status']}') {
     'aguardando_lentes' => 'Aguardando a chegada das lentes. Confira abaixo as informações do pedido, quando cadastradas.',
     'aguardando_montagem' => 'O serviço está na fila de montagem.',
@@ -98,4 +104,8 @@ String sellerStageLabel(Map<String, dynamic> row) => sellerAtDoctor(row)
     ? 'Pronto · no médico'
     : sellerWaitingFrame(row)
     ? 'Na gaveta · aguardando armação'
+    : sellerInDrawer(row)
+    ? 'Na sua gaveta · pronto'
+    : sellerOrderNeedsConfirmation(row)
+    ? 'Pedido a confirmar'
     : sellerStageOf('${row['status']}').label;

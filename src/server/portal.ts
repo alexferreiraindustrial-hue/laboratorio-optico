@@ -13,6 +13,8 @@ export type PortalOrder = {
   entered_at: string;
   due_at: string | null;
   completed_at?: string | null;
+  moved_at?: string | null;
+  delivered_at?: string | null;
   status: string;
   late: boolean;
   priority?: string | null;

@@ -20,7 +20,7 @@ function fixture(options = {}) {
       waitForEvent: () => new Promise(resolve => { pendingPopup = resolve; }),
     };
     const popup = p => {
-      const docPath = p === '/nfe' ? '/comprovantePDF/Visualizar' : '/espelhoPDF';
+      const docPath = p === '/nfe' ? '/geradanfe' : '/espelhoPDF';
       const child = {
         waitForURL: async predicate => {
           if (!predicate(new URL(child.url()))) throw Error('wrong route');
@@ -71,7 +71,7 @@ for (const [kind, selected] of [['garantia', 'G'], ['devolucao', 'D']]) {
     const { ctx, events } = fixture();
     const docs = await prepareGrowDocuments(ctx, { ...order, kind });
     assert.equal(docs.kind, kind);
-    assert.match(docs.invoice.url(), /\/comprovantePDF\/Visualizar$/);
+    assert.match(docs.invoice.url(), /\/geradanfe$/);
     assert.match(docs.mirror.url(), /\/espelhoPDF$/);
     assert.deepEqual(events.filter(e => e[0] === 'search').map(e => e[2]), [order.supplierId, order.supplierId]);
     assert.deepEqual(events.filter(e => e[0] === 'print-mirror'), [['print-mirror', selected]]);

@@ -97,7 +97,7 @@ export async function prepareGrowDocuments(context, input) {
     const invoice = await lookUp(invoicePage, '/nfe', 'ID PEDIDO', '#IDPedido', request);
     const print = await unique(invoice.locator('a#view_nfe[data-original-title="Imprimir NF-e"]').filter({ visible: true }), 'grow_invoice_ambiguous');
     await verifyStore(invoicePage, request.storeId, '/nfe');
-    pdfs.push(await openViewer(invoicePage, () => print.click(shown), '/comprovantePDF/Visualizar'));
+    pdfs.push(await openViewer(invoicePage, () => print.click(shown), '/geradanfe'));
 
     const mirrorPage = await context.newPage();
     scratch.push(mirrorPage);

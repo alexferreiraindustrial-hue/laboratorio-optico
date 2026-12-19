@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import { test, onTestFinished } from 'vitest';
 import { createLookupLock, startGrowLocalBridge } from '../src/grow-documents-local.mjs';
 
-test('accepts only explicit same-origin confirmation, once; no documents served over HTTP', async t => {
+test('accepts only explicit same-origin confirmation, once; no documents served over HTTP', async () => {
   const selected = [];
   const server = await startGrowLocalBridge({ context: {}, storeId: '77701', listenPort: 0,
     prepare: async (_context, request) => {
       selected.push(request);
       return { mirror: { bringToFront: async () => {} } };
     } });
-  t.after(() => new Promise(resolve => server.close(resolve)));
+  onTestFinished(() => new Promise(resolve => server.close(resolve)));
   const url = 'http://127.0.0.1:' + server.address().port;
   const panel = await fetch(url + '/grow');
   assert.equal(panel.status, 200);

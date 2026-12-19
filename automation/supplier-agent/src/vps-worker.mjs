@@ -12,7 +12,7 @@ async function zeissSessionExpired(page,provider){
  await sleep(3000);
  return new URL(page.url()).pathname.startsWith('/login');
 }
-export async function runWorker({context,provider=providerFor('essilor-grown'),update,isManualOpen=()=>false,dataDir='/data',currentPage=()=>activeSupplierPage(context,provider)}){
+export async function runWorker({context,provider=providerFor('essilor-grown'),update,isManualOpen=()=>false,dataDir='/data',currentPage=()=>activeSupplierPage(context,provider),acquireLookup=()=>()=>{}}){
  const outbox=path.join(dataDir,'pending-result.json');const reports=path.join(dataDir,'reports');
  const token=(await readFile(path.join(dataDir,'worker-token'),'utf8')).trim();
  if(!/^[a-f0-9]{64}$/.test(token))throw new Error('Chave local inválida.');
@@ -45,10 +45,13 @@ export async function runWorker({context,provider=providerFor('essilor-grown'),u
    const signedIn=recordingGate({currentUrl:page.url(),provider,sensitiveInputVisible:auth.exposed>0,humanConfirmed:true}).ok;
    if(!signedIn){wasPaused=true;update({phase:'needs_auth'});await heartbeat('needs_auth');await sleep(30000);continue;}
    const gap=MIN_LOOKUP_INTERVAL_MS-(Date.now()-lastLookupEnded);if(gap>0)await sleep(gap);
+   const releaseLookup=acquireLookup();
+   if(!releaseLookup){await sleep(5000);continue;}
+   try{
    // Avisa que há uma sessão aberta: no modo automático, é o que retoma o robô depois do login.
    if(wasPaused)await heartbeat('browser_open');
    const claimed=await control({action:'claim'});backoff=30000;wasPaused=Boolean(claimed.paused);
-   if(!claimed.job){update({phase:claimed.paused?'paused':'waiting_jobs'});await sleep(Math.max(5000,Math.min(60000,(claimed.wait_seconds??30)*1000)));continue;}
+   if(!claimed.job){update({phase:claimed.paused?'paused':'waiting_jobs'});releaseLookup();await sleep(Math.max(5000,Math.min(60000,(claimed.wait_seconds??30)*1000)));continue;}
    const job=claimed.job;update({phase:'working'});
    let rateLimited=null;let responseWatch;let zeissStage='navigation';
    const timer=setInterval(()=>{heartbeat('working',job).catch(()=>{});},20000);
@@ -84,6 +87,7 @@ export async function runWorker({context,provider=providerFor('essilor-grown'),u
    await writeFile(`${outbox}.tmp`,JSON.stringify(result),{encoding:'utf8',mode:0o600});await rename(`${outbox}.tmp`,outbox);await flush();
    update({phase:result.outcome==='found'?'waiting_jobs':result.outcome==='inconclusive'?'needs_review':result.outcome,last_lookup:new Date().toISOString()});
    console.log(JSON.stringify({event:'lookup_finished',outcome:result.outcome}));
+   }finally{releaseLookup();}
    await sleep(MIN_LOOKUP_INTERVAL_MS);
   }catch(error){update({phase:error.status===401?'awaiting_pairing':'connection_unavailable'});console.log('CONTROL_UNAVAILABLE: nenhuma nova consulta ao fornecedor iniciada.');await sleep(backoff);backoff=Math.min(300000,backoff*2);}
  }

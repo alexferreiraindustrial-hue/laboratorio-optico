@@ -7,6 +7,7 @@ import {chromium} from 'playwright';
 import {providers} from './config.mjs';
 import {runWorker} from './vps-worker.mjs';
 import {statusPage} from './pc-status.mjs';
+import {createLookupLock,startGrowLocalBridge} from './grow-documents-local.mjs';
 
 const dataDir=path.resolve(process.argv[2]??path.join(process.env.LOCALAPPDATA??'.','LabGoldRobo','data'));
 const logFile=path.join(dataDir,'robo.log');
@@ -72,9 +73,17 @@ async function session(){
  for(const provider of active)await tabFor(provider);
  await board.bringToFront().catch(()=>{});
  const timer=setInterval(()=>{refresh().catch(()=>{});},3000);
+ const growStore=process.env.LABGOLD_GROW_DOCUMENTS_STORE_ID;
+ let growBridge;
+ const acquireGrowLookup=createLookupLock();
+ if(growStore&&active.some(provider=>provider.id==='essilor-grown')){
+  try{growBridge=await startGrowLocalBridge({context,storeId:growStore,acquireLookup:acquireGrowLookup}); console.log('DOCUMENTOS_GROW_LOCAL_ATIVO');}
+  catch{console.log('DOCUMENTOS_GROW_LOCAL_INDISPONIVEL');}
+ }
  const workers=active.map(provider=>runWorker({context,provider,dataDir:path.join(dataDir,provider.id),currentPage:()=>tabFor(provider),
+  acquireLookup:growBridge&&provider.id==='essilor-grown'?acquireGrowLookup:undefined,
   update:patch=>Object.assign(states.get(provider.id),patch)}).catch(()=>{if(alive)console.log(`FALHA_${provider.id}`);}));
- await closed;clearInterval(timer);await Promise.race([Promise.all(workers),sleep(15000)]);
+ await closed;clearInterval(timer);growBridge?.close();await Promise.race([Promise.all(workers),sleep(15000)]);
 }
 
 for(;;){

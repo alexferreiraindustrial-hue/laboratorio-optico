@@ -52,6 +52,7 @@ import { ROLE_LABEL, type AppRole } from "@/lib/domain/constants";
 import { cn } from "@/lib/utils";
 import { GlobalOrderMenu } from "./order-context-menu";
 import { LabelQueueChip } from "./label-queue-chip";
+import { PendingMessageAlert } from "./pending-message-alert";
 
 type NavItem = { href: string; label: string; icon: typeof LayoutDashboard };
 
@@ -528,6 +529,7 @@ export function Shell({
           {!simple && sectionTabs.length > 1 ? <nav aria-label={`Telas de ${GROUP_RAIL[activeGroup!.title]?.short ?? activeGroup!.title}`} className="lab-section-tabs no-print lg:hidden">
             {sectionTabs.map((item) => <Link key={item.href} href={item.href} aria-current={current?.href === item.href ? "page" : undefined}>{item.label}<PendingDot /></Link>)}
           </nav> : null}
+          {can(role, "messages.reply") ? <PendingMessageAlert /> : null}
           {children}
         </main>
         <GlobalOrderMenu role={role} />

@@ -335,7 +335,7 @@ function ForecastPanel({
               <NotifySeller message={message} link={link} sellerName={seller?.name ?? order.seller_name} />
             </>
           ) : null}
-          <div className="mt-1 flex items-center justify-between">
+          <div id="recados-da-os" className="mt-1 flex scroll-mt-28 items-center justify-between">
             <p className="text-[13px] font-medium text-[var(--muted)]">
               Recados desta OS {pendingMessages.length > 0 ? <span className="ml-1 rounded-md bg-[var(--danger-soft)] px-1.5 text-xs font-semibold text-[var(--danger)]">{pendingMessages.length} sem resposta</span> : null}
             </p>

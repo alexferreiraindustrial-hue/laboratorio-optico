@@ -39,12 +39,15 @@ export function Inbox({
       <Panel className="p-3">
         <form className="grid gap-2 md:grid-cols-5">
           <input name="q" defaultValue={filters.q} placeholder="OS ou trecho" className="h-9 rounded-md border border-[var(--line)] px-3 text-sm" />
-          <Select name="status" defaultValue={filters.status ?? ""}>
+          {filters.pendentes === "1" ? <>
+            <input type="hidden" name="pendentes" value="1" />
+            <Link href="/recados" prefetch={false} className="inline-flex min-h-9 items-center px-2 text-sm font-semibold text-[var(--link)]">Ver todos os recados</Link>
+          </> : <Select name="status" defaultValue={filters.status ?? ""}>
             <option value="">Todas</option>
             <option value="novo">Novas</option>
             <option value="visualizado">Visualizadas</option>
             <option value="respondido">Respondidas</option>
-          </Select>
+          </Select>}
           <input name="from" type="date" defaultValue={filters.from} aria-label="De" className="h-9 rounded-md border border-[var(--line)] px-3 text-sm" />
           <input name="to" type="date" defaultValue={filters.to} aria-label="Até" className="h-9 rounded-md border border-[var(--line)] px-3 text-sm" />
           <Button type="submit">Filtrar</Button>

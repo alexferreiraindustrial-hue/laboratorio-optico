@@ -6,7 +6,7 @@ import { viewMessage } from "@/server/parties";
 export default async function MessagesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; status?: string; from?: string; to?: string }>;
+  searchParams: Promise<{ q?: string; status?: string; from?: string; to?: string; pendentes?: string }>;
 }) {
   const filters = await searchParams;
   const { supabase } = await requireProfile();
@@ -15,7 +15,8 @@ export default async function MessagesPage({
     .select("id, order_id, sender_label, body, status, created_at, reply_body, store_id, seller_id")
     .order("created_at", { ascending: false })
     .limit(100);
-  if (filters.status) query = query.eq("status", filters.status);
+  if (filters.pendentes === "1") query = query.in("status", ["novo", "visualizado"]);
+  else if (filters.status) query = query.eq("status", filters.status);
   if (filters.from) query = query.gte("created_at", `${filters.from}T00:00:00-03:00`);
   if (filters.to) query = query.lte("created_at", `${filters.to}T23:59:59-03:00`);
   const { data } = await query;
@@ -42,11 +43,13 @@ export default async function MessagesPage({
         .some((value) => String(value).toLocaleLowerCase("pt-BR").includes(term));
     });
 
-  await Promise.all(items.filter((item) => item.status === "novo").map((item) => viewMessage(item.id)));
+  if (filters.pendentes !== "1") {
+    await Promise.all(items.filter((item) => item.status === "novo").map((item) => viewMessage(item.id)));
+  }
 
   return (
     <div>
-      <PageHeading title="Recados" description="Mensagens do portal externo. Um recado não altera o status da OS." />
+      <PageHeading title={filters.pendentes === "1" ? "Recados sem resposta" : "Recados"} description="Mensagens do portal externo. Um recado não altera o status da OS." />
       <Inbox items={items} filters={filters} />
     </div>
   );

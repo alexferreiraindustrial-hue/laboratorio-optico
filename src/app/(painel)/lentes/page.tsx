@@ -38,7 +38,7 @@ export default async function LentesPage({ searchParams }: { searchParams: Promi
       {error ? (
         <p className="rounded-lg border border-[var(--edge-f3c9c4)] bg-[var(--danger-soft)] px-3 py-2 text-sm text-[var(--danger)]">Não foi possível carregar as previsões. Verifique se a migração do fluxo de produção foi aplicada.</p>
       ) : null}
-      <LensBoard key={lane} lane={lane} sellers={catalogs.sellers} rows={rows} canEdit={role !== "consulta" && role !== "estoquista"} canRelease={can(role, "orders.status") && role !== "montador"} nowIso={now.toISOString()} />
+      <LensBoard key={lane} lane={lane} sellers={catalogs.sellers} rows={rows} canEdit={can(role, "orders.write")} canRelease={can(role, "orders.status") && role !== "montador"} nowIso={now.toISOString()} />
       {stats.avgLeadDays != null ? <p className="text-xs text-[var(--muted)]">Últimos 60 dias: a lente leva em média {stats.avgLeadDays.toFixed(1).replace(".", ",")} dias para chegar{stats.onTime == null ? "" : ` · ${Math.round(stats.onTime * 100)}% chegaram na data prevista`}.</p> : null}
     </div>
     {detail ? <OrderDrawer key={detail.order.id} client={detail.order.client_name} title={`OS ${visibleOrderNumber(detail.order)}`} closeHref={closeHref} detailHref={`/laboratorio/${detail.order.id}`}

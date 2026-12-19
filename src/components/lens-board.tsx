@@ -41,6 +41,7 @@ function LensLine({row,now,selected,onToggle,canEdit,canRelease,disabled}:{row:L
  const router=useRouter(); const priority=lensPriority(row,now);
  const risk=lensRisk({dueAt:row.due_at,lensExpectedAt:row.lens_expected_at,now});
  const vta=waitingForFrame(row);
+ const tracksLabTime=countsLabTime(row);
  const tone=vta?{label:"Lente chegou · aguardando armação",fg:"var(--warning)",bg:"var(--warning-soft)"}:LENS_RISK[risk.risk];
  // O prazo já mostra atraso e risco ao cliente; aqui só entra o que é da própria lente.
  const lensAlert=!vta&&(risk.risk==="lente_atrasada"||risk.risk==="vai_atrasar");
@@ -58,15 +59,19 @@ function LensLine({row,now,selected,onToggle,canEdit,canRelease,disabled}:{row:L
   </div>
   <OrderReminder orderId={row.id} number={visibleOrderNumber(row)} clientName={row.client_name} reason={row.followup_reason} note={row.followup_note}/>
   <div id={panelId} hidden={!expanded} className="lens-list-expanded border-t border-[var(--line)] bg-[var(--background)] px-4 py-3">
+   {!tracksLabTime&&<div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-2">
+    <div><p className="text-xs text-[var(--muted)]">Prazo do cliente</p><p className="text-sm font-semibold">{row.due_at?formatDateTime(row.due_at):"Sem prazo informado"}</p></div>
+    {canEdit&&<Button asChild variant="secondary" size="sm"><Link href={`/laboratorio/${row.id}/editar#prazo-cliente`} prefetch={false}>Editar prazo do cliente</Link></Button>}
+   </div>}
    <div className="mb-2 flex flex-wrap gap-x-6 gap-y-1 text-xs text-[var(--muted)]"><span>Cliente: <strong className="text-[var(--ink)]">{row.client_name}</strong></span><span>Vendedora: {row.seller_name||"Não informada"}{row.store_name?` · ${row.store_name}`:""}</span><span>Laboratório: {row.laboratory_name||"Não informado"}</span>{row.due_at&&<span className="lens-priority-text font-semibold">{dueDeltaLabel(row.due_at,now,"aguardando_lentes")}</span>}</div>
    {canEdit?<div className="mb-2"><OrderReminder orderId={row.id} number={visibleOrderNumber(row)} clientName={row.client_name} reason={row.followup_reason} note={row.followup_note} editable/></div>:null}
    {canEdit?<div className="grid gap-3 lg:grid-cols-[minmax(180px,1fr)_2fr]"><OrderLaboratory orderId={row.id}/><form className="grid items-end gap-2 sm:grid-cols-2 xl:grid-cols-[1fr_1fr_auto]" onSubmit={event=>{
       event.preventDefault();if(pending)return;const data=new FormData(event.currentTarget);
       start(async()=>{setError(null);setMessage(null);try{const result=await updateLensForecast(row.id,String(data.get("date")||"")||null,String(data.get("ref")||"")||null);if(!result.ok){setError(result.message);return;}setMessage(result.message??"Pedido atualizado.");router.refresh();}catch{setError("Não foi possível salvar. Confira a conexão e tente novamente.");}});
      }}>
-      <Field label="Previsão de chegada"><Input name="date" type="date" defaultValue={row.lens_expected_at?ymd.format(new Date(row.lens_expected_at)):""} disabled={pending}/></Field>
+      <Field label="Chegada prevista da lente" hint="Não altera o prazo do cliente."><Input name="date" type="date" defaultValue={row.lens_expected_at?ymd.format(new Date(row.lens_expected_at)):""} disabled={pending}/></Field>
       <Field label="Pedido no fornecedor"><Input name="ref" maxLength={60} defaultValue={row.lens_supplier_ref??""} disabled={pending}/></Field>
-      <Button type="submit" size="sm" variant="secondary" disabled={pending}>{pending?"Salvando…":"Salvar pedido"}</Button><div className="col-span-full"><Feedback error={error} message={message}/></div>
+      <Button type="submit" size="sm" variant="secondary" disabled={pending}>{pending?"Salvando…":"Salvar dados da lente"}</Button><div className="col-span-full"><Feedback error={error} message={message}/></div>
      </form></div>:<p className="text-xs text-[var(--muted)]">Pedido no fornecedor: {row.lens_supplier_ref||"Não informado"}</p>}
    {canEdit&&<div className="mt-3"><OrderOperationsEditor key={row.updated_at} id={row.id} operations={row} status="aguardando_lentes"/></div>}
   </div>

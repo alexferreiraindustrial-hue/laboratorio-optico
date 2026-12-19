@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { GrowWarrantyDocuments } from "@/components/grow-warranty-documents";
 import { HistoryImport } from "@/components/history-import";
 import { STATUS_LABEL, type OrderStatus } from "@/lib/domain/constants";
 import { can } from "@/lib/domain/permissions";
@@ -63,7 +64,9 @@ export default async function HistoricoPage({ searchParams }: { searchParams: Pr
                   </dl>
                 )}
                 <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
-                  {can(role, "orders.write") && <Link href={`/assistencia?${warranty}`} className="min-h-11 rounded-lg border border-[var(--line)] px-4 py-2.5 font-semibold text-[var(--link)] hover:bg-[var(--background)]">Abrir garantia</Link>}
+                  {can(role, "orders.write") && (row.provider === "essilor-grown"
+                    ? <GrowWarrantyDocuments supplierId={row.supplier_id} assistanceHref={`/assistencia?${warranty}`} />
+                    : <Link href={`/assistencia?${warranty}`} className="min-h-11 rounded-lg border border-[var(--line)] px-4 py-2.5 font-semibold text-[var(--link)] hover:bg-[var(--background)]">Abrir garantia</Link>)}
                   {row.current && <Link href={`/laboratorio/${row.current.id}`} className="text-[var(--link)] underline">Também no sistema: OS {row.current.number} · {STATUS_LABEL[row.current.status as OrderStatus] ?? row.current.status}</Link>}
                 </div>
               </li>

@@ -151,9 +151,11 @@ export function OrderForm({
               defaultValue={order ? toDateTimeLocalValue(order.entered_at) : toDateTimeLocalValue(new Date().toISOString())}
             />
           </Field>
-          <Field label={`Previsão de entrega${!order ? ` (${lensType === "simples" ? "3 dias úteis" : "5 dias úteis"})` : ""}`}>
+          <Field label={`Prazo do cliente${!order ? ` (${lensType === "simples" ? "3 dias úteis" : "5 dias úteis"})` : ""}`} hint="Data prometida ao cliente, não a chegada da lente.">
             <Input
               type="datetime-local"
+              id="prazo-cliente"
+              className="scroll-mt-28"
               name="dueAt"
               value={dueAt}
               onChange={(e) => setDueAt(e.target.value)}

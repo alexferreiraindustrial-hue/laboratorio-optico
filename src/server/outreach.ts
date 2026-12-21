@@ -2,6 +2,7 @@ import "server-only";
 import { createHash } from "crypto";
 import { headers } from "next/headers";
 import type { OutreachSettings, OutreachStatus } from "@/lib/domain/outreach";
+import type { BoardSeller, Goal, SaleKind, SalesSum } from "@/lib/domain/outreach-board";
 import { createClient } from "@/lib/supabase/server";
 import { managerToken } from "./manager";
 
@@ -42,6 +43,8 @@ export type OutreachPeriodRow = {
   active_days: number;
   goal_days: number;
   answered: number;
+  reached_answered: number;
+  reached_bought: number;
   coming: number;
   bought: number;
   optout: number;
@@ -51,7 +54,11 @@ export type OutreachPeriodRow = {
 
 export type OutreachPeriod = { from: string; to: string; days: number; sellers: OutreachPeriodRow[] };
 
-export type OutreachSummary = { settings: OutreachSettings; today: string; sellers: OutreachSellerRow[]; period: OutreachPeriod };
+export type OutreachSummary = { settings: OutreachSettings; today: string; sellers: OutreachSellerRow[]; period: OutreachPeriod; board: { month: string; sellers: BoardSeller[] } };
+
+/** Área da própria vendedora: foto, meta e vendas do mês. A venda não diz de qual cliente foi. */
+export type SellerSale = { id: string; kind: SaleKind; amount: number; previous: number | null; day: string };
+export type SellerMe = { photo: string | null; goal: Goal; month: SalesSum; sales: SellerSale[] };
 
 export const OUTREACH_PERIODS = { hoje: "Hoje", "7d": "7 dias", mes: "Este mês", "30d": "30 dias", tudo: "Tudo" } as const;
 export type OutreachPeriodKey = keyof typeof OUTREACH_PERIODS;
@@ -77,7 +84,7 @@ export async function outreachIpHash() {
 
 export function outreachError(error: { message: string } | null | undefined, fallback: string) {
   const message = error?.message ?? "";
-  const known = ["Limite de", "Espere um pouco", "WhatsApp inválido", "pediu para não receber", "Muitas tentativas", "clientes demais", "revogado", "não é de um vendedor", "Apenas gestor", "O ideal deve", "Campanha inválida", "Situação inválida"];
+  const known = ["Limite de", "Espere um pouco", "WhatsApp inválido", "pediu para não receber", "Muitas tentativas", "clientes demais", "revogado", "não é de um vendedor", "Apenas gestor", "O ideal deve", "Campanha inválida", "Situação inválida", "ótica ou joia", "Valor da", "Venda não encontrada", "Apenas a gestão", "Vendedora não encontrada", "Foto inválida", "Ano de compra"];
   return known.some((part) => message.includes(part)) ? message.replace(/^.*?ERROR:\s*/, "") : fallback;
 }
 
@@ -86,6 +93,12 @@ export async function loadSellerOutreachState(token: string, phones: string[] = 
   const { data, error } = await supabase.rpc("seller_outreach_state", { p_token: token, p_ip_hash: await outreachIpHash(), p_phones: phones.slice(0, 5000) });
   if (error) return { data: null, error: outreachError(error, "Não foi possível carregar agora. Tente de novo em instantes.") };
   return { data: data as SellerOutreachState, error: null };
+}
+
+export async function loadSellerMe(token: string): Promise<SellerMe | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("seller_outreach_me", { p_token: token, p_ip_hash: await outreachIpHash() });
+  return error ? null : (data as SellerMe);
 }
 
 export async function loadOutreachOverview(from: string): Promise<{ data: OutreachSummary | null; error: string | null }> {

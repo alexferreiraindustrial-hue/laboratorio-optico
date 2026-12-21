@@ -2,7 +2,7 @@
 // Cada cliente recebe uma combinação diferente de frases, para as mensagens não saírem iguais.
 
 export type OutreachStatus = "pendente" | "avisado" | "respondeu" | "vaivir" | "comprou" | "naoquer" | "semzap";
-export type OutreachSegment = "sumido" | "troca" | "recente" | "nunca";
+export type OutreachSegment = "sumido" | "troca" | "esfriou" | "recente" | "nunca";
 export type CampaignKey = "natal" | "anonovo" | "promo" | "colecao" | "maes" | "namorados" | "pais" | "aulas";
 
 export type OutreachSettings = {
@@ -12,6 +12,8 @@ export type OutreachSettings = {
   daily_ideal: number;
   daily_max: number;
   gap_seconds: number;
+  /** Ano que conta como compra recente (2026). Antes disso, a compra já não é recente. */
+  recent_year: number;
 };
 
 /** Cliente da planilha aberta no navegador. Não é gravado no servidor. */
@@ -49,7 +51,8 @@ export const STATUS_ORDER: OutreachStatus[] = ["pendente", "avisado", "respondeu
 export const SEGMENT_INFO: Record<OutreachSegment, { label: string; short: string }> = {
   sumido: { label: "Sumidos (3 anos ou mais)", short: "Sumido" },
   troca: { label: "Hora de trocar (2 anos)", short: "Hora de trocar" },
-  recente: { label: "Compraram no último ano", short: "Recente" },
+  esfriou: { label: "Compraram no ano passado, já não é recente", short: "Mais de 1 ano" },
+  recente: { label: "Compra recente (só o ano atual)", short: "Recente" },
   nunca: { label: "Sem compra registrada", short: "Sem compra" },
 };
 
@@ -109,7 +112,7 @@ export function firstName(name: string) {
 export function segmentOf(customer: Pick<OutreachCustomer, "last_year">, year: number): OutreachSegment {
   if (!customer.last_year) return "nunca";
   const age = year - customer.last_year;
-  return age >= 3 ? "sumido" : age === 2 ? "troca" : "recente";
+  return age >= 3 ? "sumido" : age === 2 ? "troca" : age === 1 ? "esfriou" : "recente";
 }
 
 export function boughtYears(customer: Pick<OutreachCustomer, "buys">) {
@@ -130,7 +133,7 @@ export function vipThreshold(customers: Pick<OutreachCustomer, "total">[]) {
 
 /** Quem vale mais a pena chamar primeiro: quanto costuma gastar e há quanto tempo não volta. */
 export function priority(customer: Pick<OutreachCustomer, "buys" | "total" | "last_year">, year: number) {
-  const factor = { sumido: 1, troca: 0.9, recente: 0.2, nunca: 0.1 }[segmentOf(customer, year)];
+  const factor = { sumido: 1, troca: 0.9, esfriou: 0.6, recente: 0.2, nunca: 0.1 }[segmentOf(customer, year)];
   return (ticket(customer) + customer.total * 0.25) * factor;
 }
 
@@ -171,6 +174,7 @@ export function buildMessage(
   const greeting = pick([`Olá, ${name}! Tudo bem?`, `Oi, ${name}! Tudo bem com você?`, `${hello}, ${name}! Como você está?`, `Oi ${name}, tudo certinho?`, `${hello}, ${name}! Tudo bem por aí?`, `Olá ${name}, como vai?`]);
   const reconnect = pick({
     recente: ["Foi um prazer te atender por aqui!", "Espero que esteja gostando do seu óculos!", "Passando para te dar um oi e agradecer pela confiança!", "Lembrei de você e quis passar para dar um oi!"],
+    esfriou: ["Já faz um tempinho desde a sua última compra com a gente!", "Lembrei de você e quis saber como está o seu óculos!", "Faz um tempo que você não passa por aqui, e quis te chamar!", "Como está o seu óculos? Se precisar de um ajuste, é só passar aqui!"],
     troca: ["Já faz uns dois anos desde o seu último óculos, e nesse tempo o grau pode mudar um pouquinho.", "Faz um tempinho desde a sua última visita, que tal dar uma renovada no visual?", "Já se passaram uns dois anos desde o seu último óculos aqui com a gente!", "Lembrei de você, já faz um tempinho que não te vejo por aqui!"],
     sumido: ["Faz tempo que você não aparece por aqui e sentimos a sua falta!", "Faz um bom tempo desde a sua última visita, então resolvi te chamar!", "Já faz alguns anos desde a sua última compra com a gente, e temos muita novidade!", "Sentimos a sua falta por aqui!"],
     nunca: ["Lembrei de você e quis te mandar uma mensagem!", "Passando para te dar um oi!", "Quis te chamar para contar uma novidade!"],

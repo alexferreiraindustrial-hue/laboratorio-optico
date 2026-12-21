@@ -13,7 +13,7 @@ export default async function SellerCustomersOverviewPage({ searchParams }: { se
   const { data, error } = await loadOutreachOverview(period.from);
   return (
     <div className="flex flex-col gap-4">
-      <PageHeading title="Clientes das vendedoras" description="Planilhas de compradores, quem já foi avisado pelo WhatsApp e quem voltou a comprar." />
+      <PageHeading title="Acompanhamento das vendedoras" description="Planilhas de compradores, quem já foi avisado pelo WhatsApp e quem voltou a comprar." />
       {data ? <OutreachSettingsForm settings={data.settings} /> : null}
       {data ? <OutreachOverview data={data} period={period.key} basePath="/vendedores/clientes" /> : <EmptyState title="Não carregou" text={error ?? "Tente de novo em instantes."} />}
     </div>

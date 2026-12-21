@@ -1266,3 +1266,8 @@ a.pdv-alert:hover { text-decoration: underline; }
   .pdv-alerts-run[aria-hidden] { display: none; }
   .pdv-alerts-track { -webkit-mask: none; mask: none; }
 }
+
+/* Séries dos gráficos de vendas (validadas para daltonismo e contraste nos dois temas). */
+:root { --series-otica: #2f6fb0; --series-joia: #b07a1e; }
+:root[data-theme="dark"] { --series-otica: #4a8fd6; --series-joia: #c08a35; }
+@media print { :root[data-theme] { --series-otica: #2f6fb0; --series-joia: #b07a1e; } }

@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { CAMPAIGNS } from "@/lib/domain/outreach";
-import { OUTREACH_PERIODS, type OutreachPeriodKey, type OutreachPeriodRow, type OutreachSummary } from "@/server/outreach";
+import { OUTREACH_PERIODS, type OutreachPeriodKey, type OutreachSummary } from "@/server/outreach";
 import { cn } from "@/lib/utils";
+import { OutreachBoard } from "./outreach-board";
 import { OutreachIcon } from "./outreach-icons";
 
 const brl = (value: number) => `R$ ${Math.round(Number(value)).toLocaleString("pt-BR")}`;
@@ -16,21 +17,12 @@ function since(at: string | null, today: string) {
   return diff <= 0 ? "hoje" : diff === 1 ? "ontem" : `há ${diff} dias`;
 }
 
-/** Resultado de todas as vendedoras. Usado pelo dono (painel) e pela gerente (só consulta). */
+/** Resultado de todas as vendedoras. Usado pelo dono (painel) e pela gerente (define metas e fotos). */
 export function OutreachOverview({ data, period, basePath }: { data: OutreachSummary; period: OutreachPeriodKey; basePath: string }) {
   const { settings, sellers, today } = data;
   const rows = [...(data.period?.sellers ?? [])].sort((a, b) => b.bought - a.bought || b.answered - a.answered || b.sent - a.sent);
-  const total = (key: keyof Pick<OutreachPeriodRow, "sent" | "reached" | "repeated" | "active_days" | "goal_days" | "answered" | "coming" | "bought" | "optout">) =>
-    rows.reduce((acc, row) => acc + Number(row[key]), 0);
   const sum = (key: "customers" | "whatsapp" | "total" | "stopped" | "contacted" | "answered" | "coming" | "bought") => sellers.reduce((acc, row) => acc + Number(row[key]), 0);
   const sentToday = (id: string) => sellers.find((row) => row.id === id)?.days?.[today] ?? 0;
-  const days = Array.from({ length: 14 }, (_, i) => {
-    const date = new Date(`${today}T12:00:00`);
-    date.setDate(date.getDate() - (13 - i));
-    const key = date.toISOString().slice(0, 10);
-    return { key, label: key.slice(8), full: ddmm(key), value: sellers.reduce((acc, row) => acc + (row.days?.[key] ?? 0), 0) };
-  });
-  const dayMax = Math.max(1, ...days.map((day) => day.value));
   const range = data.period ? (data.period.from === data.period.to ? `hoje, ${ddmm(data.period.to)}` : `${ddmm(data.period.from)} a ${ddmm(data.period.to)}`) : "";
 
   return (
@@ -51,14 +43,7 @@ export function OutreachOverview({ data, period, basePath }: { data: OutreachSum
         <span className="self-center text-xs text-[var(--muted)]">{range}</span>
       </nav>
 
-      <section className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-        <Tile icon="enviado" label="Mensagens enviadas" value={String(total("sent"))} hint={`${total("active_days") ? (total("sent") / total("active_days")).toFixed(1) : 0} por dia trabalhado`} />
-        <Tile icon="clientes" label="Clientes avisados" value={String(total("reached"))} hint={`${total("reached") - total("repeated")} novos · ${total("repeated")} de novo`} />
-        <Tile icon="respondeu" label="Responderam" value={String(total("answered"))} hint={`${pct(total("answered"), total("reached"))}% dos avisados`} />
-        <Tile icon="vaivir" label="Vão vir na loja" value={String(total("coming"))} hint="inclui quem já comprou" />
-        <Tile icon="comprou" label="Compraram" value={String(total("bought"))} hint={`${pct(total("bought"), total("reached"))}% dos avisados`} />
-        <Tile icon="sumido" label="Não querem receber" value={String(total("optout"))} hint="não recebem mais" />
-      </section>
+      <OutreachBoard data={data} periodLabel={OUTREACH_PERIODS[period]} />
 
       {rows.length ? (
         <div className="overflow-x-auto rounded-[var(--radius-panel)] border border-[var(--line)] bg-[var(--surface)]">
@@ -106,19 +91,6 @@ export function OutreachOverview({ data, period, basePath }: { data: OutreachSum
         </div>
       ) : null}
 
-      <section className="rounded-[var(--radius-panel)] border border-[var(--line)] bg-[var(--surface)] p-4">
-        <p className="text-xs font-medium text-[var(--muted)]">Mensagens por dia, todas as vendedoras (últimos 14 dias)</p>
-        <div className="mt-3 flex h-24 items-end gap-1">
-          {days.map((day) => (
-            <div key={day.key} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1" title={`${day.full}: ${day.value} mensagens`}>
-              <span className="tabular text-[10px] font-semibold">{day.value || ""}</span>
-              <i className="block w-full rounded-t bg-[var(--ok)]" style={{ height: `${Math.max(2, (day.value / dayMax) * 70)}%` }} />
-              <span className="text-[9px] text-[var(--muted)]">{day.label}</span>
-            </div>
-          ))}
-        </div>
-      </section>
-
       {sellers.length ? (
         <div className="overflow-x-auto rounded-[var(--radius-panel)] border border-[var(--line)] bg-[var(--surface)]">
           <p className="px-3 pt-3 text-xs font-medium text-[var(--muted)]">
@@ -163,19 +135,6 @@ export function OutreachOverview({ data, period, basePath }: { data: OutreachSum
           <span className="max-w-md text-sm text-[var(--muted)]">Cada vendedora entra na área dela (lab.oticahub.com/vendedor), toca em &quot;Meus clientes&quot; e carrega a planilha de compradores.</span>
         </div>
       )}
-    </div>
-  );
-}
-
-function Tile({ icon, label, value, hint }: { icon: Parameters<typeof OutreachIcon>[0]["name"]; label: string; value: string; hint?: string }) {
-  return (
-    <div className="flex min-h-16 items-center gap-2.5 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-2.5">
-      <OutreachIcon name={icon} size={36} />
-      <div className="min-w-0">
-        <b className="tabular block text-lg font-semibold leading-none">{value}</b>
-        <span className="mt-1 block text-xs font-medium leading-tight text-[var(--muted)]">{label}</span>
-        {hint ? <span className="block text-[11px] leading-tight text-[var(--muted)]">{hint}</span> : null}
-      </div>
     </div>
   );
 }

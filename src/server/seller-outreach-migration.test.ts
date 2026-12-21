@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 
 const migration = readFileSync("supabase/migrations/20261221120000_seller_outreach.sql", "utf8");
 const metrics = readFileSync("supabase/migrations/20261222090000_outreach_metrics.sql", "utf8");
+const board = readFileSync("supabase/migrations/20261223090000_outreach_board.sql", "utf8");
 const portal = readFileSync("supabase/migrations/20261019180000_stores_portal.sql", "utf8").replace(/\r\n/g, "\n");
 const rateHit = portal.slice(portal.indexOf("create or replace function public.portal_rate_hit"), portal.indexOf("create or replace function public.portal_can_see("));
 const gil = "00000000-0000-4000-8000-000000000001", bia = "00000000-0000-4000-8000-000000000002", loja = "00000000-0000-4000-8000-000000000009";
@@ -21,7 +22,7 @@ beforeAll(async () => {
   grant usage on schema extensions to anon,authenticated;
   create function current_app_role() returns text language sql as $$select nullif(current_setting('test.role',true),'')$$;
   create table portal_rate_buckets(bucket text primary key,hits integer,window_start timestamptz);
-  create table sellers(id uuid primary key,name text,active boolean default true);
+  create table sellers(id uuid primary key,name text,active boolean default true,access_pin_hash text);
   create table stores(id uuid primary key,trade_name text,active boolean default true);
   create table portal_credentials(id uuid primary key default gen_random_uuid(),subject_type text,store_id uuid,seller_id uuid,token_hash text unique,token_prefix text,revoked_at timestamptz,last_used_at timestamptz);
   create table manager_access(id uuid primary key default gen_random_uuid(),name text,active boolean default true);
@@ -36,10 +37,11 @@ beforeAll(async () => {
   ${rateHit}`);
   await db.exec(migration);
   await db.exec(metrics);
+  await db.exec(board);
 }, 30000);
 
 beforeEach(async () => {
-  await db.exec("reset role;delete from outreach_events;delete from outreach_uploads;delete from portal_rate_buckets;update outreach_settings set daily_ideal=9,daily_max=19,gap_seconds=90;");
+  await db.exec("reset role;delete from outreach_events;delete from outreach_uploads;delete from outreach_sales;delete from outreach_goals;delete from outreach_photos;delete from portal_rate_buckets;update outreach_settings set daily_ideal=9,daily_max=19,gap_seconds=90;");
 });
 afterAll(async () => { await db?.close(); });
 
@@ -135,8 +137,8 @@ it("métricas do período por vendedora, sem dados de cliente", async () => {
   expect(report.sellers).toHaveLength(2);
   expect(report.period).toMatchObject({ from, days: 7 });
   expect(report.period.sellers).toEqual([
-    expect.objectContaining({ name: "Bia", sent: 0, reached: 0, optout: 1 }),
-    expect.objectContaining({ name: "Gil", sent: 3, reached: 3, repeated: 1, active_days: 1, goal_days: 1, answered: 2, coming: 1, bought: 1, optout: 0 }),
+    expect.objectContaining({ name: "Bia", sent: 0, reached: 0, answered: 1, reached_answered: 0, optout: 1 }),
+    expect.objectContaining({ name: "Gil", sent: 3, reached: 3, repeated: 1, active_days: 1, goal_days: 1, answered: 2, reached_answered: 2, coming: 1, bought: 1, reached_bought: 1, optout: 0 }),
   ]);
   const all = await call<{ period: { sellers: { name: string; sent: number }[] } }>("outreach_report($1::date)", ["2000-01-01"]);
   expect(all.period.sellers.find((row) => row.name === "Gil")?.sent).toBe(4);
@@ -149,4 +151,60 @@ it("métricas do período por vendedora, sem dados de cliente", async () => {
   await expect(db.query("select outreach_period(current_date)")).rejects.toThrow();
   await expect(db.query("select outreach_report(current_date)")).rejects.toThrow();
   await db.exec("reset role");
+});
+
+type Me = { photo: string | null; goal: { otica: number | null; joia: number | null }; month: Record<string, number>; sales: { id: string; amount: number }[] };
+
+it("venda guarda valor e tipo, sem ligação com o cliente, e a própria vendedora corrige", async () => {
+  const sale = (token: string, phone: string, kind: string, amount: number, previous: number | null) =>
+    call<Me>("seller_outreach_sale($1,$2,$3,$4,$5,$6)", [token, ip, phone, kind, amount, previous]);
+  await sale(tokenGil, zap(1), "otica", 1200, 1000);
+  const me = await sale(tokenGil, zap(2), "joia", 500.5, null);
+  expect(me.month).toEqual({ count: 2, otica: 1200, joia: 500.5, compared: 1200, previous: 1000 });
+  const columns = (await db.query<{ c: string }>("select column_name c from information_schema.columns where table_name='outreach_sales'")).rows.map((row) => row.c).sort();
+  expect(columns).toEqual(["amount", "day", "id", "kind", "previous", "seller_id"]);
+  await expect(call("seller_outreach_sale_delete($1,$2,$3)", [tokenBia, ip, me.sales[0].id])).rejects.toThrow("não encontrada");
+  const after = await call<Me>("seller_outreach_sale_delete($1,$2,$3)", [tokenGil, ip, me.sales.find((row) => row.amount === 500.5)!.id]);
+  expect(after.month).toMatchObject({ count: 1, joia: 0 });
+  await expect(sale(tokenGil, zap(3), "relogio", 10, null)).rejects.toThrow("ótica ou joia");
+  await expect(sale(tokenGil, zap(3), "joia", 0, null)).rejects.toThrow("inválido");
+  await expect(sale(tokenLoja, zap(3), "joia", 10, null)).rejects.toThrow("não é de um vendedor");
+});
+
+it("gerente e dono definem metas e fotos; vendedora e visitante não", async () => {
+  const gerente = "m".repeat(40);
+  await db.exec(`delete from manager_sessions;delete from manager_access;insert into manager_access(id,name) values('${loja}','Gerente');
+    insert into manager_sessions values(encode(extensions.digest('${gerente}','sha256'),'hex'),'${loja}',now()+interval '1 day')`);
+  await db.exec("set test.role='';set role anon");
+  await call("outreach_goal_save($1,$2,$3,$4)", [gerente, gil, 20000, 0]);
+  await call("outreach_photo_save($1,$2,$3)", [gerente, gil, "data:image/jpeg;base64,QUJD"]);
+  await expect(call("outreach_photo_save($1,$2,$3)", [gerente, gil, "data:image/svg+xml;base64,QUJD"])).rejects.toThrow("Foto inválida");
+  await expect(call("outreach_goal_save($1,$2,$3,$4)", [tokenGil, gil, 1, 1])).rejects.toThrow("Apenas a gestão");
+  await expect(call("outreach_goal_save($1,$2,$3,$4)", [null, gil, 1, 1])).rejects.toThrow("Apenas a gestão");
+  await expect(db.query("select * from outreach_photos")).rejects.toThrow();
+  await expect(db.query("select outreach_board(current_date)")).rejects.toThrow();
+  await expect(db.query("select outreach_recent_year_save(2026)")).rejects.toThrow();
+  const me = await call<Me>("seller_outreach_me($1,$2)", [tokenGil, ip]);
+  expect(me.goal).toEqual({ otica: 20000, joia: null });
+  expect(me.photo).toContain("QUJD");
+  await db.exec("reset role");
+  // A meta vale nos meses seguintes até ser trocada.
+  await db.exec("update outreach_goals set month=(month - interval '2 months')::date");
+  expect((await call<Me>("seller_outreach_me($1,$2)", [tokenGil, ip])).goal.otica).toBe(20000);
+});
+
+it("quadro da gestão: ritmo, potencial da planilha e correção de toque errado", async () => {
+  await call("seller_outreach_summary($1,$2,$3)", [tokenGil, ip, JSON.stringify({ customers: 10, whatsapp: 9, total: 9000, stopped: 4, recent_customers: 3, recent_total: 3000,
+    potential_customers: 6, potential_total: 4200, by_year: { 2025: { customers: 2, total: 800 }, 2026: { customers: 3, total: 3000 }, MARIA: { customers: 1, total: 1 }, 2024: "x" } })]);
+  await call("seller_outreach_sent($1,$2,$3)", [tokenGil, ip, zap(1)]);
+  await call("seller_outreach_status($1,$2,$3,$4)", [tokenGil, ip, zap(1), "comprou"]);
+  await db.exec("update outreach_events set created_at=created_at-interval '1 minute'");
+  await call("seller_outreach_status($1,$2,$3,$4)", [tokenGil, ip, zap(1), "respondeu"]);
+  await db.exec("set test.role='admin'");
+  const data = await call<{ period: { sellers: Record<string, number>[] }; board: { sellers: Record<string, unknown>[] } }>("outreach_report(null)");
+  expect(data.period.sellers[0]).toMatchObject({ answered: 1, bought: 0 });
+  const today = (await db.query<{ d: string }>("select outreach_today()::text d")).rows[0].d;
+  expect(data.board.sellers).toEqual([expect.objectContaining({ name: "Gil", started: true, talking: 1, waiting: 0, daily: { [today]: { sent: 1, answered: 1 } },
+    sheet: { recent_customers: 3, recent_total: 3000, potential_customers: 6, potential_total: 4200, by_year: { 2025: { customers: 2, total: 800 }, 2026: { customers: 3, total: 3000 } } } })]);
+  await db.exec("set test.role=''");
 });

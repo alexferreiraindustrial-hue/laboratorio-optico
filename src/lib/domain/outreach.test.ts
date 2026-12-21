@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { cleanDdd, parseCustomerSheet, pickWhatsapp } from "./customer-sheet";
 import { buildMessage, priority, segmentOf, vipThreshold, type OutreachSettings } from "./outreach";
 
-const settings: OutreachSettings = { campaign: "natal", promo: "", store_label: "Gold Finger", daily_ideal: 9, daily_max: 19, gap_seconds: 90 };
+const settings: OutreachSettings = { campaign: "natal", promo: "", store_label: "Gold Finger", daily_ideal: 9, daily_max: 19, gap_seconds: 90, recent_year: 2026 };
 
 describe("planilha de compradores", () => {
   const rows = [
@@ -37,7 +37,8 @@ describe("planilha de compradores", () => {
 
 describe("grupos, prioridade e mensagens", () => {
   it("separa por tempo sem comprar", () => {
-    expect(segmentOf({ last_year: 2025 }, 2026)).toBe("recente");
+    expect(segmentOf({ last_year: 2026 }, 2026)).toBe("recente");
+    expect(segmentOf({ last_year: 2025 }, 2026)).toBe("esfriou");
     expect(segmentOf({ last_year: 2024 }, 2026)).toBe("troca");
     expect(segmentOf({ last_year: 2022 }, 2026)).toBe("sumido");
     expect(segmentOf({ last_year: null }, 2026)).toBe("nunca");

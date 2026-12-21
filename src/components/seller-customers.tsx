@@ -10,11 +10,15 @@ import {
   CAMPAIGNS, SEGMENT_INFO, STATUS_INFO, STATUS_ORDER, boughtYears, buildMessage, firstName, priority, segmentOf, ticket, vipThreshold, whatsappLink,
   type OutreachCustomer, type OutreachSegment, type OutreachStatus,
 } from "@/lib/domain/outreach";
+import { EMPTY_SALES, money, percent, plural, sellerStory, sheetTotals, type SaleKind } from "@/lib/domain/outreach-board";
 import { readCsv, readXlsx } from "@/lib/xlsx-reader";
 import { cn } from "@/lib/utils";
-import { markCustomerSent, markCustomerStatus, outreachContacts, registerSheetSummary } from "@/server/outreach-actions";
-import type { SellerOutreachState } from "@/server/outreach";
+import { markCustomerSent, markCustomerStatus, outreachContacts, registerSale, registerSheetSummary, removeSale } from "@/server/outreach-actions";
+import type { SellerMe, SellerOutreachState } from "@/server/outreach";
 import { OutreachIcon, WhatsappGlyph, type OutreachIconName } from "./outreach-icons";
+import { SaleForm } from "./outreach-sale-form";
+import { OutreachSimulator } from "./outreach-simulator";
+import { GoalBars, SERIES, SellerAvatar, UpliftText, YearBars } from "./outreach-visuals";
 import { Brand } from "./portal-view";
 
 const brl = (value: number) => `R$ ${Math.round(value).toLocaleString("pt-BR")}`;
@@ -22,7 +26,7 @@ const fmtWait = (seconds: number) => `${Math.floor(seconds / 60)}:${String(secon
 const clock = () => Date.now();
 const jitter = () => Math.random();
 const spToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
-const SEGMENTS: (OutreachSegment | "vip" | "")[] = ["", "vip", "sumido", "troca", "recente", "nunca"];
+const SEGMENTS: (OutreachSegment | "vip" | "")[] = ["", "vip", "sumido", "troca", "esfriou", "recente", "nunca"];
 const STATUS_TONE: Record<string, string> = {
   muted: "border-[var(--line)] bg-[var(--surface)] text-[var(--muted)]",
   info: "border-[#bcd3ea] bg-[#eaf2fb] text-[#2f5f8f]",
@@ -34,6 +38,7 @@ const STATUS_TONE: Record<string, string> = {
 const SEGMENT_TONE: Record<OutreachSegment, string> = {
   sumido: "bg-[var(--danger-soft)] text-[var(--danger)]",
   troca: "bg-[var(--warning-soft)] text-[var(--warning)]",
+  esfriou: "bg-[var(--accent-soft)] text-[var(--accent-strong)]",
   recente: "bg-[var(--ok-soft)] text-[var(--ok)]",
   nunca: "bg-[var(--surface-secondary)] text-[var(--muted)]",
 };
@@ -41,7 +46,7 @@ const SEGMENT_TONE: Record<OutreachSegment, string> = {
 // A planilha fica só neste navegador e só no dia em que foi carregada.
 // Nome, telefone e valores de cliente nunca vão para o servidor.
 const STORE_KEY = "oticahub-clientes-do-dia";
-type DayStore = { day: string; seller: string; rows: SheetCustomer[]; notes: Record<string, string> };
+type DayStore = { day: string; seller: string; rows: SheetCustomer[]; notes: Record<string, string>; sold?: string[] };
 
 function readStore(day: string, seller: string): DayStore | null {
   try {
@@ -60,13 +65,15 @@ const noop = () => () => {};
 const ddmm = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}`;
 
 /** Só monta a tela no navegador, porque a planilha do dia fica guardada nele. */
-export function SellerCustomers(props: { sellerName: string; initial: SellerOutreachState }) {
+export function SellerCustomers(props: { sellerName: string; initial: SellerOutreachState; initialMe: SellerMe | null }) {
   const ready = useSyncExternalStore(noop, () => true, () => false);
   if (!ready) return <div className="mx-auto w-full max-w-5xl px-4 pt-5 text-sm text-[var(--muted)]">Carregando…</div>;
   return <CustomersOfTheDay {...props} />;
 }
 
-function CustomersOfTheDay({ sellerName, initial }: { sellerName: string; initial: SellerOutreachState }) {
+function CustomersOfTheDay({ sellerName, initial, initialMe }: { sellerName: string; initial: SellerOutreachState; initialMe: SellerMe | null }) {
+  const [me, setMe] = useState<SellerMe>(initialMe ?? { photo: null, goal: { otica: null, joia: null }, month: EMPTY_SALES, sales: [] });
+  const [selling, setSelling] = useState<string | null>(null);
   const [store, setStore] = useState<DayStore | null>(() => readStore(initial.today, sellerName));
   const [contacts, setContacts] = useState(initial.contacts);
   const [days, setDays] = useState(initial.days);
@@ -88,7 +95,8 @@ function CustomersOfTheDay({ sellerName, initial }: { sellerName: string; initia
     if (/Entre de novo/.test(message)) toast.error(message, { duration: 15000, action: { label: "Entrar", onClick: () => router.push("/vendedor/login") } });
     else toast.error(message);
   }
-  const year = Number(initial.today.slice(0, 4));
+  // Só é compra recente a do ano definido pela gestão (2026) em diante.
+  const year = settings.recent_year;
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -146,7 +154,16 @@ function CustomersOfTheDay({ sellerName, initial }: { sellerName: string; initia
   const answered = enriched.filter((item) => ["respondeu", "vaivir", "comprou", "naoquer"].includes(item.status)).length;
   const coming = enriched.filter((item) => item.status === "vaivir" || item.status === "comprou").length;
   const bought = enriched.filter((item) => item.status === "comprou").length;
-  const stopped = enriched.filter((item) => item.segment === "sumido" || item.segment === "troca");
+  const recent = enriched.filter((item) => item.segment === "recente");
+  const comeback = enriched.filter((item) => item.whatsapp && ["sumido", "troca", "esfriou"].includes(item.segment));
+  const talking = enriched.filter((item) => item.status === "respondeu").length;
+  const visiting = enriched.filter((item) => item.status === "vaivir").length;
+  const totals = useMemo(() => (store ? sheetTotals(store.rows, year) : null), [store, year]);
+  const story = sellerStory({
+    id: "", name: sellerName, started: true, photo: null, goal: me.goal, month: me.month, period: me.month, sheet: null,
+    daily: Object.fromEntries(Object.entries(days).map(([day, sent]) => [day, { sent, answered: 0 }])),
+    waiting: enriched.filter((item) => item.status === "avisado").length, talking, coming: visiting,
+  }, initial.today, settings.daily_ideal);
 
   const list = useMemo(() => {
     const q = query.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
@@ -196,6 +213,25 @@ function CustomersOfTheDay({ sellerName, initial }: { sellerName: string; initia
     if (!result.ok) { setContact(phone, { status: previous, status_day: previousDay }); showError(result.message); }
   }
 
+  async function sell(customer: OutreachCustomer, kind: SaleKind, amount: number) {
+    if (!customer.whatsapp) return;
+    // Só a primeira venda do cliente no dia entra na comparação com o gasto antigo.
+    const first = !store?.sold?.includes(customer.code);
+    const result = await registerSale(customer.whatsapp, kind, amount, first ? ticket(customer) || null : null);
+    if (!result.ok || !result.data) { showError(result.message); return; }
+    setMe(result.data);
+    setContact(customer.whatsapp, { status: "comprou", status_day: initial.today });
+    if (store && first) { const next = { ...store, sold: [...(store.sold ?? []), customer.code] }; setStore(next); writeStore(next); }
+    setSelling(null);
+    toast.success(`Venda de ${money(amount)} registrada.`);
+  }
+
+  async function dropSale(id: string) {
+    if (!window.confirm("Apagar esta venda? Ela sai da sua meta.")) return;
+    const result = await removeSale(id);
+    if (result.ok && result.data) { setMe(result.data); toast.success(result.message); } else showError(result.message);
+  }
+
   function saveNote(customer: OutreachCustomer, note: string) {
     if (!store || (store.notes[customer.code] ?? "") === note.trim()) return;
     const notes = { ...store.notes };
@@ -230,12 +266,12 @@ function CustomersOfTheDay({ sellerName, initial }: { sellerName: string; initia
         const phones = rows.map((row) => row.whatsapp).filter((phone): phone is string => Boolean(phone));
         const state = await outreachContacts(phones);
         if (!state.ok || !state.data) throw new Error(state.message);
-        const next: DayStore = { day: initial.today, seller: sellerName, rows, notes: store?.notes ?? {} };
+        const next: DayStore = { day: initial.today, seller: sellerName, rows, notes: store?.notes ?? {}, sold: store?.sold };
         writeStore(next);
         setStore(next);
         setContacts(state.data.contacts);
         const stoppedRows = rows.filter((row) => { const seg = segmentOf({ ...row, last_year: row.last_year }, year); return seg === "sumido" || seg === "troca"; });
-        void registerSheetSummary({ customers: rows.length, whatsapp: phones.length, total: rows.reduce((sum, row) => sum + row.total, 0), stopped: stoppedRows.length });
+        void registerSheetSummary({ customers: rows.length, whatsapp: phones.length, total: rows.reduce((sum, row) => sum + row.total, 0), stopped: stoppedRows.length, ...sheetTotals(rows, year) });
         const known = Object.keys(state.data.contacts).length;
         toast.success(`${rows.length} clientes carregados para hoje.`, {
           description: known ? `${known} já receberam mensagem antes: aparecem com a data do envio.` : "Nenhum deles recebeu mensagem ainda.",
@@ -285,6 +321,36 @@ function CustomersOfTheDay({ sellerName, initial }: { sellerName: string; initia
         ) : null}
       </section>
 
+      <section className="grid gap-5 rounded-[var(--radius-panel)] border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-5 lg:grid-cols-2">
+        <div className="flex items-start gap-4">
+          <SellerAvatar name={sellerName} photo={me.photo} size={88} sent={sentToday} ideal={settings.daily_ideal} />
+          <div className="min-w-0">
+            <h2 className="text-lg font-semibold tracking-tight">Seu dia, {firstName(sellerName)}</h2>
+            <p className="mt-1 text-sm leading-relaxed">Você {story.charAt(0).toLowerCase() + story.slice(1)}</p>
+            <p className="mt-2 text-sm leading-relaxed"><UpliftText sales={me.month} /></p>
+          </div>
+        </div>
+        <div>
+          <h2 className="mb-3 text-sm font-semibold">Suas vendas pelo WhatsApp neste mês</h2>
+          <GoalBars goal={me.goal} month={me.month} today={initial.today} />
+          {me.sales.length ? (
+            <details className="mt-3 text-sm">
+              <summary className="cursor-pointer font-semibold text-[var(--link)]">Ver {plural(me.sales.length, "venda registrada", "vendas registradas")}</summary>
+              <ul className="mt-2 max-h-56 divide-y divide-[var(--line)] overflow-y-auto">
+                {me.sales.map((sale) => (
+                  <li key={sale.id} className="flex min-h-11 items-center gap-2">
+                    <i aria-hidden className="h-2.5 w-2.5 rounded-sm" style={{ background: SERIES[sale.kind] }} />
+                    <span className="text-[var(--muted)]">{ddmm(sale.day)} · {sale.kind === "otica" ? "Ótica" : "Joias"}</span>
+                    <b className="tabular ml-auto">{money(sale.amount)}</b>
+                    <button type="button" aria-label={`Apagar venda de ${money(sale.amount)}`} onClick={() => dropSale(sale.id)} className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-[var(--muted)] hover:bg-[var(--background)]"><Trash2 size={15} /></button>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
+        </div>
+      </section>
+
       {!customers.length ? (
         <button type="button" onClick={() => fileRef.current?.click()} disabled={uploading}
           className="flex flex-col items-center gap-3 rounded-[var(--radius-panel)] border-2 border-dashed border-[var(--line)] bg-[var(--surface)] px-6 py-12 text-center hover:border-[var(--accent)]">
@@ -296,12 +362,26 @@ function CustomersOfTheDay({ sellerName, initial }: { sellerName: string; initia
         <>
           <section className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
             <Tile icon="clientes" label="Clientes com WhatsApp" value={String(withZap.length)} hint={`de ${customers.length}`} />
-            <Tile icon="potencial" label="Parados há 2+ anos" value={String(stopped.length)} hint={`${brl(stopped.reduce((sum, item) => sum + item.ticket, 0))} se voltarem`} tone="gold" />
+            <Tile icon="potencial" label="Para trazer de volta" value={String(comeback.length)} hint={`não compram desde ${year - 1} ou antes`} tone="gold" />
             <Tile icon="enviado" label="Avisados" value={String(contacted)} hint={`${withZap.length ? Math.round((contacted / withZap.length) * 100) : 0}% da lista`} />
-            <Tile icon="respondeu" label="Responderam" value={String(answered)} hint={`${contacted ? Math.round((answered / contacted) * 100) : 0}% dos avisados`} />
+            <Tile icon="respondeu" label="Responderam" value={String(answered)} hint={`${percent(answered, contacted)}% dos avisados`} />
             <Tile icon="vaivir" label="Vão vir na loja" value={String(coming)} tone={coming ? "gold" : undefined} />
             <Tile icon="comprou" label="Compraram" value={String(bought)} tone={bought ? "ok" : undefined} />
           </section>
+
+          {totals ? (
+            <section className="grid gap-3 lg:grid-cols-[1fr_1.3fr]">
+              <div className="rounded-[var(--radius-panel)] border border-[var(--line)] bg-[var(--surface)] p-4">
+                <h2 className="text-sm font-semibold">Compra recente é só a de {year}</h2>
+                <p className="mb-3 mt-1 text-sm text-[var(--muted)]"><b className="text-[var(--ink)]">{plural(recent.length, "cliente comprou", "clientes compraram")}</b> em {year}. Quem comprou em {year - 1} ou antes já tem mais de 1 ano e vale a pena chamar.</p>
+                <YearBars byYear={totals.by_year} recentYear={year} />
+              </div>
+              <div className="rounded-[var(--radius-panel)] border border-[var(--line)] bg-[var(--surface)] p-4">
+                <h2 className="mb-3 text-sm font-semibold">Quanto você pode vender a mais</h2>
+                <OutreachSimulator recentYear={year} items={[{ id: "eu", name: sellerName, totals, reached: contacted, bought, open: talking + visiting }]} />
+              </div>
+            </section>
+          ) : null}
 
           <section className="grid gap-3 lg:grid-cols-[1fr_1.3fr]">
             <div className="rounded-[var(--radius-panel)] border border-[var(--line)] bg-[var(--surface)] p-4">
@@ -344,7 +424,7 @@ function CustomersOfTheDay({ sellerName, initial }: { sellerName: string; initia
                   <button key={key || "todos"} type="button" onClick={() => setSegment(key)}
                     className={cn("inline-flex min-h-10 items-center gap-2 rounded-full border px-3 text-sm font-semibold", segment === key ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-strong)]" : "border-[var(--line)] bg-[var(--surface)] text-[var(--muted)]")}>
                     {icon ? <OutreachIcon name={icon} size={22} /> : null}
-                    {key === "" ? "Todos" : key === "vip" ? "VIP" : SEGMENT_INFO[key].short}
+                    {key === "" ? "Todos" : key === "vip" ? "VIP" : key === "recente" ? `Recente (${year})` : SEGMENT_INFO[key].short}
                     <span className="tabular text-xs opacity-80">{count}</span>
                   </button>
                 );
@@ -416,9 +496,9 @@ function CustomersOfTheDay({ sellerName, initial }: { sellerName: string; initia
                   </div>
                   <div className="mt-3 flex flex-wrap gap-1.5">
                     {customer.whatsapp ? STATUS_ORDER.filter((key) => key !== "semzap" && (key !== "pendente" || customer.status === "pendente")).map((key) => (
-                      <button key={key} type="button" onClick={() => key !== customer.status && changeStatus(customer, key)}
+                      <button key={key} type="button" onClick={() => (key === "comprou" ? setSelling(selling === customer.id ? null : customer.id) : key !== customer.status && changeStatus(customer, key))}
                         className={cn("min-h-8 rounded-full border px-2.5 text-xs font-semibold transition", key === customer.status ? STATUS_TONE[STATUS_INFO[key].tone] : "border-transparent text-[var(--muted)] hover:border-[var(--line)]")}>
-                        {STATUS_INFO[key].label}
+                        {key === "comprou" && customer.status === "comprou" ? "Comprou · lançar outra venda" : STATUS_INFO[key].label}
                       </button>
                     )) : <span className="text-xs text-[var(--muted)]">Sem celular para WhatsApp</span>}
                     {customer.sent_days.length ? (
@@ -429,6 +509,12 @@ function CustomersOfTheDay({ sellerName, initial }: { sellerName: string; initia
                     ) : null}
                     {customer.status_day && !["pendente", "avisado"].includes(customer.status) ? <span className="self-center text-[11px] text-[var(--muted)]">{STATUS_INFO[customer.status].label} em {ddmm(customer.status_day)}</span> : null}
                   </div>
+                  {selling === customer.id ? (
+                    <SaleForm name={firstName(customer.name)} usual={store?.sold?.includes(customer.code) ? null : customer.ticket || null}
+                      onSave={(kind, amount) => sell(customer, kind, amount)}
+                      onSkip={customer.status === "comprou" ? null : () => { setSelling(null); void changeStatus(customer, "comprou"); }}
+                      onCancel={() => setSelling(null)} />
+                  ) : null}
                   {isOpen ? (
                     <div className="mt-3 border-t border-dashed border-[var(--line)] pt-3">
                       <textarea key={variants[customer.id] ?? 0} data-msg={customer.id} defaultValue={messageFor(customer)} rows={11}

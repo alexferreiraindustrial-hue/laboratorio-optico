@@ -14,7 +14,7 @@ export default async function ManagerCustomersPage({ searchParams }: { searchPar
         <Brand subtitle="Gerente · clientes das vendedoras" />
         <Link href="/gerente" className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[var(--line)] px-3 text-sm font-semibold text-[var(--link)]"><ArrowLeft size={16} /> Serviços</Link>
       </header>
-      <h1 className="text-2xl font-semibold tracking-tight">Clientes das vendedoras</h1>
+      <h1 className="text-2xl font-semibold tracking-tight">Acompanhamento das vendedoras</h1>
       <OutreachOverview data={data} period={period.key} basePath="/gerente/clientes" />
     </div>
   );

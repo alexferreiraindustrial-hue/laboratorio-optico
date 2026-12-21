@@ -29,6 +29,10 @@ export type OutreachCustomer = {
   note: string | null;
   /** Último dia em que recebeu mensagem (yyyy-mm-dd), vindo do registro sem dados do cliente. */
   last_sent: string | null;
+  /** Dias em que recebeu mensagem (até os 10 últimos), mesmo de planilhas anteriores. */
+  sent_days: string[];
+  /** Dia em que a situação (respondeu, vai vir…) foi marcada. */
+  status_day: string | null;
 };
 
 export const STATUS_INFO: Record<OutreachStatus, { label: string; tone: string }> = {

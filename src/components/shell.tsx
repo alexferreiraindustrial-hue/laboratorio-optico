@@ -107,6 +107,7 @@ const groups: { title: string; step?: string; adminOnly?: boolean; items: NavIte
     adminOnly: true,
     items: [
       { href: "/vendedores", label: "Vendedores", icon: Users },
+      { href: "/vendedores/clientes", label: "Clientes das vendedoras", icon: HeartHandshake },
       { href: "/lojas", label: "Lojas", icon: Store },
       { href: "/recados", label: "Recados", icon: MessageSquare },
       { href: "/ranking", label: "Ranking", icon: Trophy },

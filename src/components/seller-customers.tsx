@@ -1,0 +1,369 @@
+"use client";
+
+import { ArrowLeft, ChevronDown, Copy, RefreshCw, Search, Upload } from "lucide-react";
+import Link from "next/link";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { toast } from "sonner";
+import { parseCustomerSheet } from "@/lib/domain/customer-sheet";
+import {
+  CAMPAIGNS, SEGMENT_INFO, STATUS_INFO, STATUS_ORDER, boughtYears, buildMessage, firstName, priority, segmentOf, ticket, vipThreshold, whatsappLink,
+  type OutreachCustomer, type OutreachSegment, type OutreachStatus,
+} from "@/lib/domain/outreach";
+import { readCsv, readXlsx } from "@/lib/xlsx-reader";
+import { cn } from "@/lib/utils";
+import { importSellerCustomers, markCustomerSent, updateCustomer } from "@/server/outreach-actions";
+import type { SellerOutreach } from "@/server/outreach";
+import { OutreachIcon, WhatsappGlyph, type OutreachIconName } from "./outreach-icons";
+import { Brand } from "./portal-view";
+
+const brl = (value: number) => `R$ ${Math.round(value).toLocaleString("pt-BR")}`;
+const fmtWait = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+const clock = () => Date.now();
+const jitter = () => Math.random();
+const SEGMENTS: (OutreachSegment | "vip" | "")[] = ["", "vip", "sumido", "troca", "recente", "nunca"];
+const STATUS_TONE: Record<string, string> = {
+  muted: "border-[var(--line)] bg-[var(--surface)] text-[var(--muted)]",
+  info: "border-[#bcd3ea] bg-[#eaf2fb] text-[#2f5f8f]",
+  warn: "border-[var(--warning)]/40 bg-[var(--warning-soft)] text-[var(--warning)]",
+  gold: "border-[var(--accent)]/40 bg-[var(--accent-soft)] text-[var(--accent-strong)]",
+  ok: "border-[var(--ok)]/40 bg-[var(--ok-soft)] text-[var(--ok)]",
+  late: "border-[var(--danger)]/40 bg-[var(--danger-soft)] text-[var(--danger)]",
+};
+const SEGMENT_TONE: Record<OutreachSegment, string> = {
+  sumido: "bg-[var(--danger-soft)] text-[var(--danger)]",
+  troca: "bg-[var(--warning-soft)] text-[var(--warning)]",
+  recente: "bg-[var(--ok-soft)] text-[var(--ok)]",
+  nunca: "bg-[var(--surface-secondary)] text-[var(--muted)]",
+};
+
+export function SellerCustomers({ sellerName, initial }: { sellerName: string; initial: SellerOutreach }) {
+  const [customers, setCustomers] = useState(initial.customers);
+  const [days, setDays] = useState(initial.days);
+  const [nextAllowed, setNextAllowed] = useState(() => (initial.last_sent_at ? Date.parse(initial.last_sent_at) + initial.settings.gap_seconds * 1000 : 0));
+  const [now, setNow] = useState(0);
+  const [segment, setSegment] = useState<(typeof SEGMENTS)[number]>("");
+  const [status, setStatus] = useState<OutreachStatus | "">("");
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState<string | null>(null);
+  const [variants, setVariants] = useState<Record<string, number>>({});
+  const [mode] = useState<"web" | "app">(() => (typeof navigator !== "undefined" && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) ? "app" : "web"));
+  const [uploading, startUpload] = useTransition();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const settings = initial.settings;
+  const year = Number(initial.today.slice(0, 4));
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(clock()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const sentToday = days[initial.today] ?? 0;
+  const wait = now ? Math.max(0, Math.ceil((nextAllowed - now) / 1000)) : 0;
+  const blocked = sentToday >= settings.daily_max ? `Limite de ${settings.daily_max} mensagens de hoje atingido.` : wait > 0 ? `Aguarde ${fmtWait(wait)}` : null;
+
+  const enriched = useMemo(() => {
+    const vipMin = vipThreshold(customers);
+    return customers.map((customer) => ({
+      ...customer,
+      segment: segmentOf(customer, year),
+      vip: customer.total >= vipMin && customer.total > 0,
+      prio: priority(customer, year),
+      ticket: ticket(customer),
+    }));
+  }, [customers, year]);
+
+  const years = useMemo(() => {
+    const all = new Set<number>();
+    for (const customer of customers) for (const key of Object.keys(customer.buys)) all.add(Number(key));
+    const list = [...all].sort((a, b) => a - b);
+    return list.length ? Array.from({ length: list[list.length - 1] - list[0] + 1 }, (_, i) => list[0] + i).slice(-5) : [];
+  }, [customers]);
+
+  const withZap = enriched.filter((item) => item.whatsapp);
+  const contacted = enriched.filter((item) => item.status !== "pendente" && item.status !== "semzap").length;
+  const answered = enriched.filter((item) => ["respondeu", "vaivir", "comprou", "naoquer"].includes(item.status)).length;
+  const coming = enriched.filter((item) => item.status === "vaivir" || item.status === "comprou").length;
+  const bought = enriched.filter((item) => item.status === "comprou").length;
+  const stopped = enriched.filter((item) => item.segment === "sumido" || item.segment === "troca");
+
+  const list = useMemo(() => {
+    const q = query.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+    return enriched
+      .filter((item) => (segment === "vip" ? item.vip : segment ? item.segment === segment : true))
+      .filter((item) => (status ? item.status === status : true))
+      .filter((item) => !q || `${item.name} ${item.code} ${item.phones.join(" ")}`.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().includes(q))
+      // Primeiro quem ainda não foi avisado e tem WhatsApp, por prioridade; depois o resto.
+      .sort((a, b) => Number(!a.whatsapp) - Number(!b.whatsapp) || Number(a.status !== "pendente") - Number(b.status !== "pendente") || b.prio - a.prio);
+  }, [enriched, segment, status, query]);
+
+  function patch(id: string, change: Partial<OutreachCustomer>) {
+    setCustomers((rows) => rows.map((row) => (row.id === id ? { ...row, ...change } : row)));
+  }
+
+  function messageFor(customer: OutreachCustomer) {
+    return buildMessage(customer, { settings, seller: sellerName, year, hour: new Date().getHours(), variant: variants[customer.id] ?? 0 });
+  }
+
+  async function send(customer: OutreachCustomer) {
+    if (!customer.whatsapp || blocked) { if (blocked) toast.error(blocked); return; }
+    if (customer.status !== "pendente" && !window.confirm(`${firstName(customer.name)} já está como "${STATUS_INFO[customer.status].label}". Mandar de novo?`)) return;
+    const box = document.querySelector<HTMLTextAreaElement>(`textarea[data-msg="${customer.id}"]`);
+    const text = box?.value || messageFor(customer);
+    // Abre na hora do clique (o navegador bloqueia janelas abertas depois).
+    window.open(whatsappLink(customer.whatsapp, text, mode), "oticahub_whatsapp");
+    // Espera um pouco diferente a cada envio, para não ficar com cara de robô.
+    setNextAllowed(clock() + settings.gap_seconds * (1 + jitter() * 0.6) * 1000);
+    const result = await markCustomerSent(customer.id);
+    if (!result.ok) { toast.error(result.message); return; }
+    patch(customer.id, { status: ["pendente", "avisado", "semzap"].includes(customer.status) ? "avisado" : customer.status, last_sent_at: new Date().toISOString(), sent_count: customer.sent_count + 1, status_at: new Date().toISOString() });
+    setDays((current) => ({ ...current, [initial.today]: result.data?.sent_today ?? sentToday + 1 }));
+    const total = result.data?.sent_today ?? 0;
+    if (total === settings.daily_ideal) toast.success(`Meta ideal de ${settings.daily_ideal} mensagens batida hoje.`);
+    else toast.success(`WhatsApp de ${firstName(customer.name)} aberto. Confira a mensagem e aperte enviar.`);
+  }
+
+  async function changeStatus(customer: OutreachCustomer, next: OutreachStatus) {
+    const previous = customer.status;
+    patch(customer.id, { status: next, status_at: new Date().toISOString() });
+    const result = await updateCustomer(customer.id, next, null);
+    if (!result.ok) { patch(customer.id, { status: previous }); toast.error(result.message); }
+  }
+
+  async function saveNote(customer: OutreachCustomer, note: string) {
+    if ((customer.note ?? "") === note.trim()) return;
+    patch(customer.id, { note: note.trim() || null });
+    const result = await updateCustomer(customer.id, null, note);
+    if (!result.ok) toast.error(result.message);
+  }
+
+  function upload(file: File) {
+    startUpload(async () => {
+      try {
+        if (/\.xls$/i.test(file.name)) throw new Error('Essa planilha é do formato antigo (.xls). No Excel, use "Salvar como" > Pasta de Trabalho do Excel (.xlsx).');
+        const buffer = await file.arrayBuffer();
+        const sheets = /\.csv$/i.test(file.name) ? readCsv(new TextDecoder().decode(buffer)) : await readXlsx(buffer);
+        let best: ReturnType<typeof parseCustomerSheet> | null = null;
+        for (const sheet of sheets) {
+          try {
+            const parsed = parseCustomerSheet(sheet.rows);
+            if (!best || parsed.customers.length > best.customers.length) best = parsed;
+          } catch { /* aba sem clientes */ }
+        }
+        if (!best?.customers.length) throw new Error('Não encontrei clientes. A planilha precisa ter a coluna "Cliente".');
+        const result = await importSellerCustomers(best.customers);
+        if (!result.ok) throw new Error(result.message);
+        toast.success(result.message);
+        window.location.reload();
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Não foi possível ler a planilha.");
+      }
+    });
+  }
+
+  const dayList = Array.from({ length: 14 }, (_, i) => {
+    const date = new Date(`${initial.today}T12:00:00`);
+    date.setDate(date.getDate() - (13 - i));
+    const key = date.toISOString().slice(0, 10);
+    return { key, label: key.slice(8), full: `${key.slice(8)}/${key.slice(5, 7)}`, value: days[key] ?? 0 };
+  });
+  const dayMax = Math.max(settings.daily_max, ...dayList.map((day) => day.value));
+
+  return (
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 pb-16 pt-5 sm:px-6">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <Brand subtitle="Área do vendedor · meus clientes" />
+        <Link href="/vendedor" className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[var(--line)] px-3 text-sm font-semibold text-[var(--link)]">
+          <ArrowLeft size={16} /> Meus serviços
+        </Link>
+      </header>
+
+      <input ref={fileRef} type="file" accept=".xlsx,.csv" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) upload(file); event.target.value = ""; }} />
+
+      <section className="flex flex-wrap items-center gap-4 rounded-[var(--radius-panel)] border border-[var(--line)] bg-[var(--surface)] px-4 py-4 sm:px-5">
+        <OutreachIcon name="clientes" size={48} />
+        <div className="min-w-[200px] flex-1">
+          <p className="text-xs font-medium text-[var(--muted)]">Campanha do mês: {CAMPAIGNS[settings.campaign]?.label ?? "Promoção"}{settings.promo ? ` · ${settings.promo}` : ""}</p>
+          <h1 className="text-2xl font-semibold tracking-tight">Meus clientes</h1>
+        </div>
+        <button type="button" onClick={() => fileRef.current?.click()} disabled={uploading} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[var(--line)] px-3 text-sm font-semibold text-[var(--link)] hover:bg-[var(--background)] disabled:opacity-60 sm:w-auto">
+          {uploading ? <RefreshCw size={16} className="animate-spin" /> : <Upload size={16} />} {customers.length ? "Atualizar planilha" : "Carregar planilha"}
+        </button>
+      </section>
+
+      {!customers.length ? (
+        <button type="button" onClick={() => fileRef.current?.click()} disabled={uploading}
+          className="flex flex-col items-center gap-3 rounded-[var(--radius-panel)] border-2 border-dashed border-[var(--line)] bg-[var(--surface)] px-6 py-12 text-center hover:border-[var(--accent)]">
+          <OutreachIcon name="planilha" size={64} />
+          <b className="text-lg">Carregue a sua planilha de compradores</b>
+          <span className="max-w-md text-sm text-[var(--muted)]">A mesma planilha do Excel, com as colunas Cliente, Ddd, Celular e os anos de compra. Os clientes ficam guardados com segurança no sistema e só você vê.</span>
+        </button>
+      ) : (
+        <>
+          <section className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+            <Tile icon="clientes" label="Clientes com WhatsApp" value={String(withZap.length)} hint={`de ${customers.length}`} />
+            <Tile icon="potencial" label="Parados há 2+ anos" value={String(stopped.length)} hint={`${brl(stopped.reduce((sum, item) => sum + item.ticket, 0))} se voltarem`} tone="gold" />
+            <Tile icon="enviado" label="Avisados" value={String(contacted)} hint={`${withZap.length ? Math.round((contacted / withZap.length) * 100) : 0}% da lista`} />
+            <Tile icon="respondeu" label="Responderam" value={String(answered)} hint={`${contacted ? Math.round((answered / contacted) * 100) : 0}% dos avisados`} />
+            <Tile icon="vaivir" label="Vão vir na loja" value={String(coming)} tone={coming ? "gold" : undefined} />
+            <Tile icon="comprou" label="Compraram" value={String(bought)} tone={bought ? "ok" : undefined} />
+          </section>
+
+          <section className="grid gap-3 lg:grid-cols-[1fr_1.3fr]">
+            <div className="rounded-[var(--radius-panel)] border border-[var(--line)] bg-[var(--surface)] p-4">
+              <p className="text-xs font-medium text-[var(--muted)]">Mensagens de hoje</p>
+              <p className="mt-1 flex items-baseline gap-2">
+                <b className={cn("tabular text-3xl font-semibold", sentToday >= settings.daily_max ? "text-[var(--danger)]" : sentToday >= settings.daily_ideal ? "text-[var(--warning)]" : "text-[var(--ok)]")}>{sentToday}</b>
+                <span className="text-sm text-[var(--muted)]">ideal {settings.daily_ideal} · máximo {settings.daily_max}</span>
+              </p>
+              <div className="relative mt-3 h-2 rounded-full bg-[var(--surface-secondary)]">
+                <i className={cn("block h-full rounded-full", sentToday >= settings.daily_max ? "bg-[var(--danger)]" : sentToday >= settings.daily_ideal ? "bg-[var(--warning)]" : "bg-[var(--ok)]")} style={{ width: `${Math.min(100, (sentToday / settings.daily_max) * 100)}%` }} />
+                <span className="absolute -top-1 h-4 w-0.5 bg-[var(--warning)]" style={{ left: `${(settings.daily_ideal / settings.daily_max) * 100}%` }} title="Ideal do dia" />
+              </div>
+              <p className="mt-3 text-sm text-[var(--muted)]">
+                {sentToday >= settings.daily_max ? "Limite do dia atingido. Para proteger o número, continue amanhã."
+                  : sentToday >= settings.daily_ideal ? "Meta ideal batida. O mais seguro para o número é parar por hoje."
+                  : wait > 0 ? `Próxima mensagem liberada em ${fmtWait(wait)}. Enquanto isso, responda quem já falou com você.`
+                  : `Faltam ${settings.daily_ideal - sentToday} para a meta ideal de hoje.`}
+              </p>
+            </div>
+            <div className="rounded-[var(--radius-panel)] border border-[var(--line)] bg-[var(--surface)] p-4">
+              <p className="text-xs font-medium text-[var(--muted)]">Mensagens por dia (últimos 14 dias)</p>
+              <div className="mt-3 flex h-24 items-end gap-1">
+                {dayList.map((day) => (
+                  <div key={day.key} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1" title={`${day.full}: ${day.value} mensagens`}>
+                    <span className="tabular text-[10px] font-semibold">{day.value || ""}</span>
+                    <i className={cn("block w-full rounded-t", day.value > settings.daily_ideal ? "bg-[var(--warning)]" : "bg-[var(--ok)]")} style={{ height: `${Math.max(2, (day.value / dayMax) * 70)}%` }} />
+                    <span className="text-[9px] text-[var(--muted)]">{day.label}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          <section className="flex flex-col gap-3">
+            <div className="flex flex-wrap gap-2">
+              {SEGMENTS.map((key) => {
+                const count = key === "vip" ? enriched.filter((item) => item.vip).length : key ? enriched.filter((item) => item.segment === key).length : enriched.length;
+                const icon: OutreachIconName | null = key === "vip" ? "vip" : key === "sumido" ? "sumido" : key === "troca" ? "atencao" : null;
+                return (
+                  <button key={key || "todos"} type="button" onClick={() => setSegment(key)}
+                    className={cn("inline-flex min-h-10 items-center gap-2 rounded-full border px-3 text-sm font-semibold", segment === key ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-strong)]" : "border-[var(--line)] bg-[var(--surface)] text-[var(--muted)]")}>
+                    {icon ? <OutreachIcon name={icon} size={22} /> : null}
+                    {key === "" ? "Todos" : key === "vip" ? "VIP" : SEGMENT_INFO[key].short}
+                    <span className="tabular text-xs opacity-80">{count}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <label className="flex min-h-11 flex-1 basis-full items-center gap-2 rounded-xl sm:basis-auto border border-[var(--line)] bg-[var(--surface)] px-3">
+                <Search size={16} className="text-[var(--muted)]" />
+                <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar cliente ou telefone" className="h-10 w-full bg-transparent text-sm outline-none" />
+              </label>
+              <select value={status} onChange={(event) => setStatus(event.target.value as OutreachStatus | "")} className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 text-sm font-semibold sm:w-auto">
+                <option value="">Todas as situações</option>
+                <option value="pendente">Ainda não avisados</option>
+                <option value="avisado">Avisados sem resposta</option>
+                <option value="respondeu">Responderam</option>
+                <option value="vaivir">Vão vir na loja</option>
+                <option value="comprou">Compraram</option>
+                <option value="naoquer">Não querem receber</option>
+                <option value="semzap">Sem WhatsApp</option>
+              </select>
+            </div>
+            <p className="text-xs text-[var(--muted)]">{list.length} clientes · os que mais valem a pena chamar aparecem primeiro</p>
+          </section>
+
+          <section className="flex flex-col gap-2">
+            {list.slice(0, 200).map((customer) => {
+              const isOpen = open === customer.id;
+              const max = Math.max(1, ...years.map((y) => customer.buys[String(y)] ?? 0));
+              return (
+                <article key={customer.id} className={cn("rounded-[var(--radius-panel)] border border-[var(--line)] bg-[var(--surface)] p-3 sm:p-4", ["comprou", "naoquer"].includes(customer.status) && "opacity-80")}>
+                  <div className="grid items-center gap-3 sm:grid-cols-[minmax(0,1fr)_150px_120px_170px]">
+                    <div className="min-w-0">
+                      <p className="flex flex-wrap items-center gap-1.5 font-semibold">
+                        <span className="truncate">{customer.name}</span>
+                        {customer.vip ? <span className="inline-flex items-center gap-1 rounded-full bg-[#2b2620] px-2 py-0.5 text-[11px] font-bold text-[#e9c77e]">VIP</span> : null}
+                        <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-bold", SEGMENT_TONE[customer.segment])}>{SEGMENT_INFO[customer.segment].short}</span>
+                      </p>
+                      <p className="mt-0.5 truncate text-xs text-[var(--muted)]">{customer.phones.map((phone) => (customer.ddd ? `(${customer.ddd}) ${phone}` : phone)).join(" · ") || "sem telefone"}</p>
+                      {customer.note ? <p className="mt-1 truncate text-xs font-medium text-[var(--accent-strong)]">{customer.note}</p> : null}
+                    </div>
+                    <div className="flex h-10 items-end gap-1" aria-label="Compras por ano">
+                      {years.map((y) => {
+                        const value = customer.buys[String(y)] ?? 0;
+                        return (
+                          <div key={y} className="flex h-full flex-1 flex-col items-center justify-end" title={`${y}: ${brl(value)}`}>
+                            <i className={cn("block w-full rounded-t", value ? "bg-[var(--accent)]" : "bg-[var(--line)]")} style={{ height: value ? `${Math.max(12, (value / max) * 75)}%` : "3px" }} />
+                            <span className="text-[9px] text-[var(--muted)]">{String(y).slice(2)}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <div>
+                      <b className="tabular">{brl(customer.total)}</b>
+                      <p className="text-xs text-[var(--muted)]">{customer.last_year ? `última compra ${customer.last_year}` : "sem compra"}{boughtYears(customer) > 1 ? ` · ${brl(customer.ticket)}/ano` : ""}</p>
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      {customer.whatsapp ? (
+                        <button type="button" onClick={() => send(customer)} disabled={Boolean(blocked) || customer.status === "naoquer"}
+                          className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-[#1f9d55] px-3 text-sm font-semibold text-white hover:bg-[#188046] disabled:cursor-not-allowed disabled:bg-[#9fb7a8]">
+                          <WhatsappGlyph size={17} />
+                          {customer.status === "naoquer" ? "Não quer receber" : wait > 0 && sentToday < settings.daily_max ? fmtWait(wait) : sentToday >= settings.daily_max ? "Limite do dia" : "WhatsApp"}
+                        </button>
+                      ) : <span className="text-center text-xs text-[var(--muted)]">sem celular</span>}
+                      <button type="button" onClick={() => setOpen(isOpen ? null : customer.id)} className="inline-flex min-h-9 items-center justify-center gap-1 rounded-xl border border-[var(--line)] text-xs font-semibold text-[var(--link)]">
+                        {isOpen ? "Fechar" : "Ver mensagem"} <ChevronDown size={14} className={cn("transition", isOpen && "rotate-180")} />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {STATUS_ORDER.filter((key) => key !== "pendente" || customer.status === "pendente").map((key) => (
+                      <button key={key} type="button" onClick={() => key !== customer.status && changeStatus(customer, key)}
+                        className={cn("min-h-8 rounded-full border px-2.5 text-xs font-semibold transition", key === customer.status ? STATUS_TONE[STATUS_INFO[key].tone] : "border-transparent text-[var(--muted)] hover:border-[var(--line)]")}>
+                        {STATUS_INFO[key].label}
+                      </button>
+                    ))}
+                    {customer.status_at && customer.status !== "pendente" ? <span className="self-center text-[11px] text-[var(--muted)]">desde {new Date(customer.status_at).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}</span> : null}
+                  </div>
+                  {isOpen ? (
+                    <div className="mt-3 border-t border-dashed border-[var(--line)] pt-3">
+                      <textarea key={variants[customer.id] ?? 0} data-msg={customer.id} defaultValue={messageFor(customer)} rows={11}
+                        className="w-full rounded-lg border border-[var(--line)] bg-[var(--background)] p-3 text-sm leading-relaxed" />
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <button type="button" onClick={() => setVariants((current) => ({ ...current, [customer.id]: (current[customer.id] ?? 0) + 1 }))}
+                          className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[var(--line)] px-3 text-xs font-semibold text-[var(--link)]"><RefreshCw size={14} /> Outra versão</button>
+                        <button type="button" onClick={() => { const box = document.querySelector<HTMLTextAreaElement>(`textarea[data-msg="${customer.id}"]`); void navigator.clipboard.writeText(box?.value ?? "").then(() => toast.success("Mensagem copiada.")); }}
+                          className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[var(--line)] px-3 text-xs font-semibold text-[var(--link)]"><Copy size={14} /> Copiar</button>
+                        <span className="text-xs text-[var(--muted)]">Pode mudar o texto antes de mandar. Cada cliente recebe uma combinação diferente.</span>
+                      </div>
+                      <input defaultValue={customer.note ?? ""} maxLength={300} onBlur={(event) => saveNote(customer, event.target.value)}
+                        placeholder="Anotação (ex.: vem sábado, quer óculos de sol)" className="mt-2 min-h-10 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 text-sm" />
+                    </div>
+                  ) : null}
+                </article>
+              );
+            })}
+            {list.length > 200 ? <p className="text-center text-xs text-[var(--muted)]">Mostrando os 200 primeiros. Use a busca ou os filtros para ver os outros.</p> : null}
+            {!list.length ? <p className="rounded-[var(--radius-panel)] border border-[var(--line)] bg-[var(--surface)] p-6 text-center text-sm text-[var(--muted)]">Nenhum cliente com esses filtros.</p> : null}
+          </section>
+          <p className="text-center text-xs text-[var(--muted)]">As mensagens saem do seu WhatsApp, uma por vez, quando você aperta enviar. Nada é mandado sozinho.</p>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Tile({ icon, label, value, hint, tone }: { icon: OutreachIconName; label: string; value: string; hint?: string; tone?: "ok" | "gold" }) {
+  return (
+    <div className={cn("flex min-h-16 items-center gap-2.5 rounded-lg border px-3 py-2.5", tone === "ok" ? "border-[var(--ok)] bg-[var(--ok-soft)]" : tone === "gold" ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--line)] bg-[var(--surface)]")}>
+      <OutreachIcon name={icon} size={36} />
+      <div className="min-w-0">
+        <b className="tabular block text-xl font-semibold leading-none">{value}</b>
+        <span className="mt-1 block text-xs font-medium leading-tight text-[var(--muted)]">{label}</span>
+        {hint ? <span className="block text-[11px] leading-tight text-[var(--muted)]">{hint}</span> : null}
+      </div>
+    </div>
+  );
+}

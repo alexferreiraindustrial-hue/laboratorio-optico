@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, CheckCircle2, ChevronDown, Clock3, Eye, Factory, MessageSquare, Stethoscope, PackageCheck, RefreshCw, Search, TriangleAlert } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ChevronDown, Clock3, Eye, Factory, MessageSquare, Stethoscope, PackageCheck, RefreshCw, Search, TriangleAlert, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
@@ -131,6 +131,7 @@ export function PortalHome({
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 pb-16 pt-5 sm:px-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <Brand subtitle={sessionAccess ? "Área do vendedor · somente seus serviços" : "Acompanhamento de serviços"} />
+        {sessionAccess ? <Link href="/vendedor/clientes" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--accent)] bg-[var(--accent-soft)] px-3 text-sm font-semibold text-[var(--accent-strong)]"><Users size={16} /> Meus clientes</Link> : null}
         {sessionAccess ? <form action={sellerSignOut}><Button type="submit" variant="secondary">Sair do acompanhamento</Button></form> : null}
         <span className="flex items-center gap-1.5 text-xs text-[var(--muted)]">
           <RefreshCw size={13} /> Atualiza sozinho a cada minuto

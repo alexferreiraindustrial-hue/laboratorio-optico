@@ -5,13 +5,16 @@ import type { OutreachSettings, OutreachStatus } from "@/lib/domain/outreach";
 import { createClient } from "@/lib/supabase/server";
 import { managerToken } from "./manager";
 
+/** O que o sistema lembra de um cliente (pelo telefone embaralhado): situação e dias em que recebeu mensagem. */
+export type OutreachContact = { status: OutreachStatus; last_sent: string | null; sent_days?: string[]; status_day?: string | null };
+
 /** Estado do dia da vendedora. Não traz nenhum dado de cliente: só contagens e situações por telefone pedido. */
 export type SellerOutreachState = {
   settings: OutreachSettings;
   today: string;
   last_sent_at: string | null;
   days: Record<string, number>;
-  contacts: Record<string, { status: OutreachStatus; last_sent: string | null }>;
+  contacts: Record<string, OutreachContact>;
 };
 
 export type OutreachSellerRow = {
@@ -30,7 +33,41 @@ export type OutreachSellerRow = {
   days: Record<string, number>;
 };
 
-export type OutreachSummary = { settings: OutreachSettings; today: string; sellers: OutreachSellerRow[] };
+export type OutreachPeriodRow = {
+  id: string;
+  name: string;
+  sent: number;
+  reached: number;
+  repeated: number;
+  active_days: number;
+  goal_days: number;
+  answered: number;
+  coming: number;
+  bought: number;
+  optout: number;
+  last_sent_at: string | null;
+  sheet_at: string | null;
+};
+
+export type OutreachPeriod = { from: string; to: string; days: number; sellers: OutreachPeriodRow[] };
+
+export type OutreachSummary = { settings: OutreachSettings; today: string; sellers: OutreachSellerRow[]; period: OutreachPeriod };
+
+export const OUTREACH_PERIODS = { hoje: "Hoje", "7d": "7 dias", mes: "Este mês", "30d": "30 dias", tudo: "Tudo" } as const;
+export type OutreachPeriodKey = keyof typeof OUTREACH_PERIODS;
+
+/** Primeiro dia do período (horário de São Paulo). */
+export function outreachPeriodStart(key: string | undefined): { key: OutreachPeriodKey; from: string } {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+  const minus = (days: number) => { const date = new Date(`${today}T12:00:00Z`); date.setUTCDate(date.getUTCDate() - days); return date.toISOString().slice(0, 10); };
+  switch (key) {
+    case "hoje": return { key, from: today };
+    case "7d": return { key, from: minus(6) };
+    case "30d": return { key, from: minus(29) };
+    case "tudo": return { key, from: "2026-01-01" };
+    default: return { key: "mes", from: `${today.slice(0, 8)}01` };
+  }
+}
 
 export async function outreachIpHash() {
   const list = await headers();
@@ -51,18 +88,18 @@ export async function loadSellerOutreachState(token: string, phones: string[] = 
   return { data: data as SellerOutreachState, error: null };
 }
 
-export async function loadOutreachOverview(): Promise<{ data: OutreachSummary | null; error: string | null }> {
+export async function loadOutreachOverview(from: string): Promise<{ data: OutreachSummary | null; error: string | null }> {
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("outreach_overview");
+  const { data, error } = await supabase.rpc("outreach_report", { p_from: from });
   if (error) return { data: null, error: outreachError(error, "Não foi possível carregar os clientes das vendedoras.") };
   return { data: data as OutreachSummary, error: null };
 }
 
-export async function loadManagerOutreach(): Promise<{ data: OutreachSummary | null; error: string | null }> {
+export async function loadManagerOutreach(from: string): Promise<{ data: OutreachSummary | null; error: string | null }> {
   const token = await managerToken();
   if (!token) return { data: null, error: "Entre novamente." };
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("manager_outreach_overview", { p_token: token });
+  const { data, error } = await supabase.rpc("manager_outreach_report", { p_token: token, p_from: from });
   if (error || !data) return { data: null, error: "Não foi possível carregar os clientes das vendedoras." };
   return { data: data as OutreachSummary, error: null };
 }

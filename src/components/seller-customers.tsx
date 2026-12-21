@@ -57,6 +57,7 @@ function writeStore(store: DayStore) {
 }
 
 const noop = () => () => {};
+const ddmm = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}`;
 
 /** Só monta a tela no navegador, porque a planilha do dia fica guardada nele. */
 export function SellerCustomers(props: { sellerName: string; initial: SellerOutreachState }) {
@@ -72,7 +73,7 @@ function CustomersOfTheDay({ sellerName, initial }: { sellerName: string; initia
   const [nextAllowed, setNextAllowed] = useState(() => (initial.last_sent_at ? Date.parse(initial.last_sent_at) + initial.settings.gap_seconds * 1000 : 0));
   const [now, setNow] = useState(0);
   const [segment, setSegment] = useState<(typeof SEGMENTS)[number]>("");
-  const [status, setStatus] = useState<OutreachStatus | "">("");
+  const [status, setStatus] = useState<OutreachStatus | "" | "jaavisado">("");
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [variants, setVariants] = useState<Record<string, number>>({});
@@ -113,6 +114,8 @@ function CustomersOfTheDay({ sellerName, initial }: { sellerName: string; initia
       status: row.whatsapp ? info?.status ?? "pendente" : "semzap",
       note: store?.notes[row.code] ?? null,
       last_sent: info?.last_sent ?? null,
+      sent_days: info?.sent_days ?? (info?.last_sent ? [info.last_sent] : []),
+      status_day: info?.status_day ?? null,
     };
   }), [store, contacts]);
 
@@ -149,14 +152,14 @@ function CustomersOfTheDay({ sellerName, initial }: { sellerName: string; initia
     const q = query.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
     return enriched
       .filter((item) => (segment === "vip" ? item.vip : segment ? item.segment === segment : true))
-      .filter((item) => (status ? item.status === status : true))
+      .filter((item) => (status === "jaavisado" ? item.sent_days.length > 0 : status ? item.status === status : true))
       .filter((item) => !q || `${item.name} ${item.code} ${item.phones.join(" ")}`.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().includes(q))
       // Primeiro quem ainda não foi avisado e tem WhatsApp, por prioridade; depois o resto.
       .sort((a, b) => Number(!a.whatsapp) - Number(!b.whatsapp) || Number(a.status !== "pendente") - Number(b.status !== "pendente") || b.prio - a.prio);
   }, [enriched, segment, status, query]);
 
-  function setContact(phone: string, change: { status?: OutreachStatus; last_sent?: string | null }) {
-    setContacts((current) => ({ ...current, [phone]: { status: current[phone]?.status ?? "pendente", last_sent: current[phone]?.last_sent ?? null, ...change } }));
+  function setContact(phone: string, change: { status?: OutreachStatus; last_sent?: string | null; sent_days?: string[]; status_day?: string | null }) {
+    setContacts((current) => ({ ...current, [phone]: { status: current[phone]?.status ?? "pendente", last_sent: current[phone]?.last_sent ?? null, sent_days: current[phone]?.sent_days ?? [], status_day: current[phone]?.status_day ?? null, ...change } }));
   }
 
   function messageFor(customer: OutreachCustomer) {
@@ -165,7 +168,8 @@ function CustomersOfTheDay({ sellerName, initial }: { sellerName: string; initia
 
   async function send(customer: OutreachCustomer) {
     if (!customer.whatsapp || blocked) { if (blocked) toast.error(blocked); return; }
-    if (customer.status !== "pendente" && !window.confirm(`${firstName(customer.name)} já está como "${STATUS_INFO[customer.status].label}". Mandar de novo?`)) return;
+    if (customer.sent_days.length && !window.confirm(`${firstName(customer.name)} já recebeu mensagem em ${customer.sent_days.map(ddmm).join(", ")} (situação: ${STATUS_INFO[customer.status].label}). Mandar de novo?`)) return;
+    if (!customer.sent_days.length && customer.status !== "pendente" && !window.confirm(`${firstName(customer.name)} já está como "${STATUS_INFO[customer.status].label}". Mandar de novo?`)) return;
     const phone = customer.whatsapp;
     const box = document.querySelector<HTMLTextAreaElement>(`textarea[data-msg="${customer.id}"]`);
     const text = box?.value || messageFor(customer);
@@ -175,7 +179,7 @@ function CustomersOfTheDay({ sellerName, initial }: { sellerName: string; initia
     setNextAllowed(clock() + settings.gap_seconds * (1 + jitter() * 0.6) * 1000);
     const result = await markCustomerSent(phone);
     if (!result.ok) { showError(result.message); return; }
-    setContact(phone, { status: ["pendente", "avisado"].includes(customer.status) ? "avisado" : customer.status, last_sent: initial.today });
+    setContact(phone, { status: ["pendente", "avisado"].includes(customer.status) ? "avisado" : customer.status, last_sent: initial.today, sent_days: [...customer.sent_days.filter((day) => day !== initial.today), initial.today] });
     setDays((current) => ({ ...current, [initial.today]: result.data?.sent_today ?? sentToday + 1 }));
     const total = result.data?.sent_today ?? 0;
     if (total === settings.daily_ideal) toast.success(`Meta ideal de ${settings.daily_ideal} mensagens batida hoje.`);
@@ -186,9 +190,10 @@ function CustomersOfTheDay({ sellerName, initial }: { sellerName: string; initia
     if (!customer.whatsapp) return;
     const phone = customer.whatsapp;
     const previous = customer.status;
-    setContact(phone, { status: next });
+    const previousDay = customer.status_day;
+    setContact(phone, { status: next, status_day: initial.today });
     const result = await markCustomerStatus(phone, next);
-    if (!result.ok) { setContact(phone, { status: previous }); showError(result.message); }
+    if (!result.ok) { setContact(phone, { status: previous, status_day: previousDay }); showError(result.message); }
   }
 
   function saveNote(customer: OutreachCustomer, note: string) {
@@ -231,7 +236,11 @@ function CustomersOfTheDay({ sellerName, initial }: { sellerName: string; initia
         setContacts(state.data.contacts);
         const stoppedRows = rows.filter((row) => { const seg = segmentOf({ ...row, last_year: row.last_year }, year); return seg === "sumido" || seg === "troca"; });
         void registerSheetSummary({ customers: rows.length, whatsapp: phones.length, total: rows.reduce((sum, row) => sum + row.total, 0), stopped: stoppedRows.length });
-        toast.success(`${rows.length} clientes carregados para hoje.`);
+        const known = Object.keys(state.data.contacts).length;
+        toast.success(`${rows.length} clientes carregados para hoje.`, {
+          description: known ? `${known} já receberam mensagem antes: aparecem com a data do envio.` : "Nenhum deles recebeu mensagem ainda.",
+          duration: 8000,
+        });
       } catch (error) {
         showError(error instanceof Error ? error.message : "Não foi possível ler a planilha.");
       }
@@ -346,9 +355,10 @@ function CustomersOfTheDay({ sellerName, initial }: { sellerName: string; initia
                 <Search size={16} className="text-[var(--muted)]" />
                 <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar cliente ou telefone" className="h-10 w-full bg-transparent text-sm outline-none" />
               </label>
-              <select value={status} onChange={(event) => setStatus(event.target.value as OutreachStatus | "")} className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 text-sm font-semibold sm:w-auto">
+              <select value={status} onChange={(event) => setStatus(event.target.value as OutreachStatus | "" | "jaavisado")} className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 text-sm font-semibold sm:w-auto">
                 <option value="">Todas as situações</option>
                 <option value="pendente">Ainda não avisados</option>
+                <option value="jaavisado">Já receberam mensagem</option>
                 <option value="avisado">Avisados sem resposta</option>
                 <option value="respondeu">Responderam</option>
                 <option value="vaivir">Vão vir na loja</option>
@@ -411,7 +421,13 @@ function CustomersOfTheDay({ sellerName, initial }: { sellerName: string; initia
                         {STATUS_INFO[key].label}
                       </button>
                     )) : <span className="text-xs text-[var(--muted)]">Sem celular para WhatsApp</span>}
-                    {customer.last_sent ? <span className="self-center text-[11px] text-[var(--muted)]">última mensagem {customer.last_sent.slice(8, 10)}/{customer.last_sent.slice(5, 7)}</span> : null}
+                    {customer.sent_days.length ? (
+                      <span className="inline-flex min-h-8 items-center gap-1 self-center rounded-full bg-[var(--ok-soft)] px-2.5 text-[11px] font-semibold text-[var(--ok)]" title={`Mensagens enviadas em ${customer.sent_days.map(ddmm).join(", ")}`}>
+                        <WhatsappGlyph size={12} />
+                        {customer.sent_days.length === 1 ? `Mensagem enviada em ${ddmm(customer.sent_days[0])}` : `${customer.sent_days.length} mensagens: ${customer.sent_days.slice(-3).map(ddmm).join(", ")}`}
+                      </span>
+                    ) : null}
+                    {customer.status_day && !["pendente", "avisado"].includes(customer.status) ? <span className="self-center text-[11px] text-[var(--muted)]">{STATUS_INFO[customer.status].label} em {ddmm(customer.status_day)}</span> : null}
                   </div>
                   {isOpen ? (
                     <div className="mt-3 border-t border-dashed border-[var(--line)] pt-3">

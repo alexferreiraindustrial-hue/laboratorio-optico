@@ -14,6 +14,7 @@ export type OutreachSettings = {
   gap_seconds: number;
 };
 
+/** Cliente da planilha aberta no navegador. Não é gravado no servidor. */
 export type OutreachCustomer = {
   id: string;
   code: string;
@@ -25,10 +26,9 @@ export type OutreachCustomer = {
   total: number;
   last_year: number | null;
   status: OutreachStatus;
-  status_at: string | null;
   note: string | null;
-  sent_count: number;
-  last_sent_at: string | null;
+  /** Último dia em que recebeu mensagem (yyyy-mm-dd), vindo do registro sem dados do cliente. */
+  last_sent: string | null;
 };
 
 export const STATUS_INFO: Record<OutreachStatus, { label: string; tone: string }> = {

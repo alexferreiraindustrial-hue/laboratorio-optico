@@ -1,16 +1,17 @@
 import "server-only";
 import { createHash } from "crypto";
 import { headers } from "next/headers";
-import type { OutreachCustomer, OutreachSettings } from "@/lib/domain/outreach";
+import type { OutreachSettings, OutreachStatus } from "@/lib/domain/outreach";
 import { createClient } from "@/lib/supabase/server";
 import { managerToken } from "./manager";
 
-export type SellerOutreach = {
+/** Estado do dia da vendedora. Não traz nenhum dado de cliente: só contagens e situações por telefone pedido. */
+export type SellerOutreachState = {
   settings: OutreachSettings;
   today: string;
   last_sent_at: string | null;
   days: Record<string, number>;
-  customers: OutreachCustomer[];
+  contacts: Record<string, { status: OutreachStatus; last_sent: string | null }>;
 };
 
 export type OutreachSellerRow = {
@@ -39,16 +40,15 @@ export async function outreachIpHash() {
 
 export function outreachError(error: { message: string } | null | undefined, fallback: string) {
   const message = error?.message ?? "";
-  const known = ["Limite de", "Espere um pouco", "não tem WhatsApp", "pediu para não receber", "Muitas tentativas", "não tem clientes", "clientes demais", "Cliente não encontrado", "revogado", "não é de um vendedor", "Apenas gestor", "O ideal deve", "Campanha inválida"];
-  const hit = known.find((part) => message.includes(part));
-  return hit ? message.replace(/^.*?ERROR:\s*/, "") : fallback;
+  const known = ["Limite de", "Espere um pouco", "WhatsApp inválido", "pediu para não receber", "Muitas tentativas", "clientes demais", "revogado", "não é de um vendedor", "Apenas gestor", "O ideal deve", "Campanha inválida", "Situação inválida"];
+  return known.some((part) => message.includes(part)) ? message.replace(/^.*?ERROR:\s*/, "") : fallback;
 }
 
-export async function loadSellerOutreach(token: string): Promise<{ data: SellerOutreach | null; error: string | null }> {
+export async function loadSellerOutreachState(token: string, phones: string[] = []): Promise<{ data: SellerOutreachState | null; error: string | null }> {
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("seller_customers_list", { p_token: token, p_ip_hash: await outreachIpHash() });
-  if (error) return { data: null, error: outreachError(error, "Não foi possível carregar os seus clientes agora. Tente de novo em instantes.") };
-  return { data: data as SellerOutreach, error: null };
+  const { data, error } = await supabase.rpc("seller_outreach_state", { p_token: token, p_ip_hash: await outreachIpHash(), p_phones: phones.slice(0, 5000) });
+  if (error) return { data: null, error: outreachError(error, "Não foi possível carregar agora. Tente de novo em instantes.") };
+  return { data: data as SellerOutreachState, error: null };
 }
 
 export async function loadOutreachOverview(): Promise<{ data: OutreachSummary | null; error: string | null }> {

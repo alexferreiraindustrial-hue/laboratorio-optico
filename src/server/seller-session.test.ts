@@ -13,7 +13,7 @@ vi.mock("./portal", () => ({
 
 vi.mock("./manager", () => ({ MANAGER_COOKIE: "oticahub-manager-access", managerCookieOptions: () => ({ path: "/gerente", httpOnly: true }), loginManager: async () => { state.login(); return state.manager; } }));
 
-import { sellerSession, SELLER_COOKIE } from "./seller-session";
+import { sellerSession, SELLER_COOKIE, SELLER_ENDED } from "./seller-session";
 import { sellerSignIn, submitSellerSessionMessage } from "./seller-actions";
 
 beforeEach(() => { state.token = "own-seller-token"; state.kind = "seller"; state.error = null; state.loginOK = true; state.sellerMessage = "Código ou senha inválidos."; state.manager = { ok: false, message: "Login ou senha inválidos.", invalid: true }; state.login.mockReset(); state.set.mockReset(); state.send.mockReset().mockResolvedValue({ ok: true, message: "Enviado" }); });
@@ -29,7 +29,7 @@ describe("sessão exclusiva do vendedor", () => {
   });
   it("não aceita acesso revogado mesmo quando o cookie ainda existe", async () => {
     state.error = "Este link foi revogado.";
-    expect((await sellerSession()).error).toBe("Este link foi revogado.");
+    expect((await sellerSession()).error).toBe(SELLER_ENDED);
   });
   it("guarda o token em cookie HttpOnly sem retornar credencial para o cliente", async () => {
     const result = await sellerSignIn(new FormData());

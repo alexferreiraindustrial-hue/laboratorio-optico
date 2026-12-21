@@ -2,6 +2,7 @@
 
 import { ArrowLeft, ChevronDown, Copy, RefreshCw, Search, Trash2, Upload } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { toast } from "sonner";
 import { parseCustomerSheet, type SheetCustomer } from "@/lib/domain/customer-sheet";
@@ -78,7 +79,14 @@ function CustomersOfTheDay({ sellerName, initial }: { sellerName: string; initia
   const [mode] = useState<"web" | "app">(() => (/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) ? "app" : "web"));
   const [uploading, startUpload] = useTransition();
   const fileRef = useRef<HTMLInputElement>(null);
+  const router = useRouter();
   const settings = initial.settings;
+
+  // Erro do servidor. Se o acesso deste aparelho foi encerrado, oferece entrar de novo.
+  function showError(message: string) {
+    if (/Entre de novo/.test(message)) toast.error(message, { duration: 15000, action: { label: "Entrar", onClick: () => router.push("/vendedor/login") } });
+    else toast.error(message);
+  }
   const year = Number(initial.today.slice(0, 4));
 
   useEffect(() => {
@@ -166,7 +174,7 @@ function CustomersOfTheDay({ sellerName, initial }: { sellerName: string; initia
     // Espera um pouco diferente a cada envio, para não ficar com cara de robô.
     setNextAllowed(clock() + settings.gap_seconds * (1 + jitter() * 0.6) * 1000);
     const result = await markCustomerSent(phone);
-    if (!result.ok) { toast.error(result.message); return; }
+    if (!result.ok) { showError(result.message); return; }
     setContact(phone, { status: ["pendente", "avisado"].includes(customer.status) ? "avisado" : customer.status, last_sent: initial.today });
     setDays((current) => ({ ...current, [initial.today]: result.data?.sent_today ?? sentToday + 1 }));
     const total = result.data?.sent_today ?? 0;
@@ -180,7 +188,7 @@ function CustomersOfTheDay({ sellerName, initial }: { sellerName: string; initia
     const previous = customer.status;
     setContact(phone, { status: next });
     const result = await markCustomerStatus(phone, next);
-    if (!result.ok) { setContact(phone, { status: previous }); toast.error(result.message); }
+    if (!result.ok) { setContact(phone, { status: previous }); showError(result.message); }
   }
 
   function saveNote(customer: OutreachCustomer, note: string) {
@@ -225,7 +233,7 @@ function CustomersOfTheDay({ sellerName, initial }: { sellerName: string; initia
         void registerSheetSummary({ customers: rows.length, whatsapp: phones.length, total: rows.reduce((sum, row) => sum + row.total, 0), stopped: stoppedRows.length });
         toast.success(`${rows.length} clientes carregados para hoje.`);
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Não foi possível ler a planilha.");
+        showError(error instanceof Error ? error.message : "Não foi possível ler a planilha.");
       }
     });
   }

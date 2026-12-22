@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "crypto";
 import { headers } from "next/headers";
 import type { OutreachSettings, OutreachStatus } from "@/lib/domain/outreach";
-import type { BoardSeller, Goal, SaleKind, SalesSum } from "@/lib/domain/outreach-board";
+import { weekStart, type BoardSeller, type Goal, type SaleKind, type SalesSum } from "@/lib/domain/outreach-board";
 import { createClient } from "@/lib/supabase/server";
 import { managerToken } from "./manager";
 
@@ -54,13 +54,13 @@ export type OutreachPeriodRow = {
 
 export type OutreachPeriod = { from: string; to: string; days: number; sellers: OutreachPeriodRow[] };
 
-export type OutreachSummary = { settings: OutreachSettings; today: string; sellers: OutreachSellerRow[]; period: OutreachPeriod; board: { month: string; sellers: BoardSeller[] } };
+export type OutreachSummary = { settings: OutreachSettings; today: string; sellers: OutreachSellerRow[]; period: OutreachPeriod; board: { month: string; week: string; sellers: BoardSeller[] } };
 
-/** Área da própria vendedora: foto, meta e vendas do mês. A venda não diz de qual cliente foi. */
+/** Área da própria vendedora: foto, meta da semana e vendas. A venda não diz de qual cliente foi. */
 export type SellerSale = { id: string; kind: SaleKind; amount: number; previous: number | null; day: string };
-export type SellerMe = { photo: string | null; goal: Goal; month: SalesSum; sales: SellerSale[] };
+export type SellerMe = { photo: string | null; goal: Goal; week: SalesSum; month: SalesSum; sales: SellerSale[] };
 
-export const OUTREACH_PERIODS = { hoje: "Hoje", "7d": "7 dias", mes: "Este mês", "30d": "30 dias", tudo: "Tudo" } as const;
+export const OUTREACH_PERIODS = { hoje: "Hoje", semana: "Esta semana", mes: "Este mês", "30d": "30 dias", tudo: "Tudo" } as const;
 export type OutreachPeriodKey = keyof typeof OUTREACH_PERIODS;
 
 /** Primeiro dia do período (horário de São Paulo). */
@@ -69,10 +69,10 @@ export function outreachPeriodStart(key: string | undefined): { key: OutreachPer
   const minus = (days: number) => { const date = new Date(`${today}T12:00:00Z`); date.setUTCDate(date.getUTCDate() - days); return date.toISOString().slice(0, 10); };
   switch (key) {
     case "hoje": return { key, from: today };
-    case "7d": return { key, from: minus(6) };
+    case "mes": return { key, from: `${today.slice(0, 8)}01` };
     case "30d": return { key, from: minus(29) };
     case "tudo": return { key, from: "2026-01-01" };
-    default: return { key: "mes", from: `${today.slice(0, 8)}01` };
+    default: return { key: "semana", from: weekStart(today) };
   }
 }
 
@@ -106,6 +106,17 @@ export async function loadOutreachOverview(from: string): Promise<{ data: Outrea
   const { data, error } = await supabase.rpc("outreach_report", { p_from: from });
   if (error) return { data: null, error: outreachError(error, "Não foi possível carregar os clientes das vendedoras.") };
   return { data: data as OutreachSummary, error: null };
+}
+
+/** Mensagem enviada: nome do cliente, hora e texto. Sem telefone; o banco apaga depois de 30 dias. */
+export type OutreachMessage = { id: string; seller_id: string; seller: string; customer: string; message: string; at: string; status: OutreachStatus; status_at: string | null };
+
+/** Só para a gestão: o banco confere se é o dono (login do painel) ou a gerente (sessão dela). */
+export async function loadOutreachMessages(from: string): Promise<{ data: OutreachMessage[] | null; error: string | null }> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("outreach_messages_list", { p_token: (await managerToken()) ?? null, p_from: from });
+  if (error) return { data: null, error: outreachError(error, "Não foi possível carregar as mensagens.") };
+  return { data: (data ?? []) as OutreachMessage[], error: null };
 }
 
 export async function loadManagerOutreach(from: string): Promise<{ data: OutreachSummary | null; error: string | null }> {

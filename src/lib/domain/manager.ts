@@ -109,9 +109,9 @@ export const MANAGER_VIEWS = [
   { key: "assistencias", label: "Assistências" },
 ] as const;
 
-/** ver = visualização, v = vendedora, etapa = etapa do laboratório (ou producao / prontas / atrasadas), q = busca. */
-export type ManagerFilters = { ver?: string; v?: string; etapa?: string; q?: string };
-const KEYS = ["ver", "v", "etapa", "q"] as const;
+/** ver = visualização, modo = "lista" ou cartões, v = vendedora, etapa = etapa do laboratório (ou producao / prontas / atrasadas), q = busca. */
+export type ManagerFilters = { ver?: string; modo?: string; v?: string; etapa?: string; q?: string };
+const KEYS = ["ver", "modo", "v", "etapa", "q"] as const;
 
 export function managerQuery(filters: ManagerFilters) {
   const params = new URLSearchParams();

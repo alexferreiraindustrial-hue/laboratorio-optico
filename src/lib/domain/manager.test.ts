@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { countsLabTime, labTimeLabel, validateAssistance } from "./assistance";
 import { lensProgress } from "./lens-progress";
-import { countStages, dueGroup, filterManagerOrders, managerLate, managerStage } from "./manager";
+import { countStages, dueGroup, filterManagerOrders, managerFilters, managerLate, managerQuery, managerStage } from "./manager";
 
 const past = "2026-12-10T12:00:00Z", now = new Date("2026-12-17T15:00:00Z");
 const row = (over: object) => ({ seller_id: "a", seller_name: "Ana", status: "aguardando_lentes", number: "1", client_name: "Cliente", external_order_id: null, due_at: past, ...over });
@@ -20,6 +20,10 @@ describe("painel da gerente", () => {
     const lab = { stage: "EXPEDIÇÃO", dispatched_at: "16/12/2026" };
     expect(managerStage(row({ lab }))).toBe("percurso");
     expect(managerStage(row({ lab, lens_arrived_at: past }))).toBe("lentes");
+  });
+  it("o modo lista continua no endereço ao trocar de filtro", () => {
+    expect(managerQuery({ ...managerFilters({ modo: "lista", ver: "prazos" }), v: "a" })).toBe("?ver=prazos&modo=lista&v=a");
+    expect(managerQuery({ modo: undefined })).toBe("");
   });
   it("separa por prazo no horário de Brasília", () => {
     const group = (due_at: string | null) => dueGroup(row({ due_at }), now);

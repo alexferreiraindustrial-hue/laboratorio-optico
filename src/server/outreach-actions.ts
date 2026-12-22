@@ -10,7 +10,7 @@ import { loadSellerOutreachState, outreachError, outreachIpHash, type SellerMe, 
 import { sellerSession } from "./seller-session";
 import { requireProfile } from "./session";
 
-// Nenhuma destas ações grava nome, telefone ou valor de cliente.
+// Telefone e planilha nunca são gravados. Nome e texto só de quem recebeu mensagem, por 30 dias, para a gestão acompanhar.
 // O telefone vai só para o banco calcular o código embaralhado; o número não é guardado.
 
 type Result<T = undefined> = { ok: true; message: string; data?: T } | { ok: false; message: string };
@@ -49,11 +49,11 @@ export async function registerSheetSummary(summary: { customers: number; whatsap
   return { ok: true, message: "" };
 }
 
-export async function markCustomerSent(phone: string): Promise<Result<{ sent_today: number; daily_ideal: number; daily_max: number }>> {
+export async function markCustomerSent(phone: string, customer: string, message: string): Promise<Result<{ sent_today: number; daily_ideal: number; daily_max: number }>> {
   const ctx = await seller();
   if ("error" in ctx) return { ok: false, message: ctx.error ?? "Entre novamente." };
   if (!PHONE.test(phone)) return { ok: false, message: "Telefone de WhatsApp inválido." };
-  const { data, error } = await ctx.supabase.rpc("seller_outreach_sent", { p_token: ctx.token, p_ip_hash: ctx.ip, p_phone: phone });
+  const { data, error } = await ctx.supabase.rpc("seller_outreach_sent_message", { p_token: ctx.token, p_ip_hash: ctx.ip, p_phone: phone, p_customer: String(customer).slice(0, 120), p_message: String(message).slice(0, 2000) });
   if (error) return { ok: false, message: outreachError(error, "Não foi possível registrar o envio. Tente de novo.") };
   return { ok: true, message: "Envio registrado.", data: data as { sent_today: number; daily_ideal: number; daily_max: number } };
 }

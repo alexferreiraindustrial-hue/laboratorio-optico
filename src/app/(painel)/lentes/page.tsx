@@ -26,13 +26,13 @@ export default async function LentesPage({ searchParams }: { searchParams: Promi
 
   return (
     <>
-    <div className="lab-reference-lenses flex flex-col gap-3">
+    <div className="lab-reference-lenses flex flex-col gap-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <div><h1>Lentes</h1><p className="text-sm text-[var(--muted)]">{rows.filter((row) => !waitingForFrame(row)).length} OS aguardando lente, somando laboratório e percurso</p></div>
+        <div><h1 className="text-[26px] font-bold leading-tight tracking-tight md:text-[30px]">Lentes</h1><p className="text-sm text-[var(--muted)]">{rows.filter((row) => !waitingForFrame(row)).length} OS esperando lente. As mais urgentes aparecem primeiro.</p></div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="secondary" asChild><Link href="/laboratorio/auditoria-local">Auditar gaveta</Link></Button>
-          <Button variant="secondary" asChild><Link href="/lentes/fornecedores"><RefreshCw size={16}/>Consultar laboratórios</Link></Button>
-          {can(role, "orders.status") ? <Button asChild><Link href="/laboratorio/rapido?modo=lentes"><PackageOpen size={16}/>Bipar lentes que chegaram</Link></Button> : null}
+          <Button variant="secondary" className="rounded-full md:h-11 md:px-4" asChild><Link href="/laboratorio/auditoria-local">Auditar gaveta</Link></Button>
+          <Button variant="secondary" className="rounded-full md:h-11 md:px-4" asChild><Link href="/lentes/fornecedores"><RefreshCw size={16}/>Consultar laboratórios</Link></Button>
+          {can(role, "orders.status") ? <Button className="rounded-full md:h-11 md:px-4" asChild><Link href="/laboratorio/rapido?modo=lentes"><PackageOpen size={16}/>Bipar chegada</Link></Button> : null}
         </div>
       </header>
       {error ? (

@@ -140,9 +140,6 @@
 :root[data-theme] .lab-metric-strip .lab-reference-kpi { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
 :root[data-theme] .lab-metric-strip .lab-kpi-value { font-weight: 700; }
 :root[data-theme] .lg-week-day[data-today="true"] { border-color: var(--accent); background: var(--accent-soft); }
-:root[data-theme] .lens-list-row { background: var(--surface); border-left-width: 3px; }
-:root[data-theme] .lens-list-row:hover { background: var(--surface-secondary); }
-:root[data-theme] .lg-selection-bar { background: var(--surface); border-color: var(--accent); box-shadow: none; }
 
 /* ---------- Campos ---------- */
 :root[data-theme] :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { border-color: var(--control-line); }

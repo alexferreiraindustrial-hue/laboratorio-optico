@@ -134,32 +134,20 @@
 @media (min-width: 1024px) { .lab-section-tabs.lg\:hidden { display: none; } }
 @media (max-width: 1023px) { .lab-section-tabs.hidden { display: none; } }
 
-/* ---------- Bancada "Por coluna": etapas em blocos dourados no topo (como a prévia) ---------- */
-@media screen {
-  :root[data-theme] .bc-wrap { grid-template-columns: minmax(0, 1fr); gap: 14px; border: 0; background: transparent; overflow: visible; min-height: 0; }
-  :root[data-theme] .bc-lanes {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; padding: 16px;
-    border: 0; border-radius: 26px;
-    background: linear-gradient(118deg, var(--gold-deep) 0%, var(--gold) 34%, var(--gold-shine) 62%, var(--gold) 82%, var(--gold-deep) 100%);
-  }
-  :root[data-theme] .bc-lane {
-    position: relative; flex-direction: column; justify-content: center; gap: 6px; min-height: 0; padding: 14px 8px 12px;
-    border: 1px solid rgb(255 255 255 / .45); border-radius: 20px; background: rgb(255 255 255 / .3); color: var(--on-gold); text-align: center;
-  }
-  :root[data-theme] .bc-lane:hover { background: rgb(255 255 255 / .5); }
-  :root[data-theme] .bc-lane[aria-pressed="true"] { background: var(--surface); border-color: var(--surface); box-shadow: var(--shadow-lift); color: var(--ink); }
-  :root[data-theme] .bc-lane::after { content: ""; width: 34px; height: 3px; border-radius: 999px; background: var(--lane); }
-  :root[data-theme] .bc-lane-text { align-items: center; flex: none; }
-  :root[data-theme] .bc-lane-title { font-weight: 750; font-size: 14px; }
-  :root[data-theme] .bc-lane-hint { display: none; }
-  :root[data-theme] .bc-count { position: absolute; top: 8px; right: 10px; min-width: 28px; height: 28px; border-radius: 999px; background: #fff; color: #2c2714; font-size: 13px; font-weight: 800; box-shadow: 0 2px 6px rgb(60 45 15 / .3); }
-  :root[data-theme] .bc-count[data-alert] { background: #d0342c; color: #fff; }
-  :root[data-theme] .bc-main { border-radius: 22px; background: var(--surface); box-shadow: var(--shadow-soft); overflow: hidden; }
-  :root[data-theme] .bc-head { background: var(--surface); }
-  :root[data-theme] .bc-row:hover { background: color-mix(in srgb, var(--accent-soft) 45%, transparent); }
-  :root[data-theme] .bk-col-head .lg-stage-icon { margin: -4px 0; }
-  :root[data-theme="dark"] .bc-lane { background: rgb(0 0 0 / .25); border-color: rgb(255 255 255 / .12); }
-}
+/* ---------- Bancada: etapas em blocos dourados no topo ---------- */
+.bc-lanes { display: grid; gap: 6px; padding: 8px; border-radius: 20px; background: linear-gradient(118deg, var(--gold-deep) 0%, var(--gold) 34%, var(--gold-shine) 62%, var(--gold) 82%, var(--gold-deep) 100%); }
+.bc-lane { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; min-height: 68px; padding: 8px 12px; border: 1px solid rgb(255 255 255 / .45); border-radius: 14px; background: rgb(255 255 255 / .3); color: var(--on-gold); }
+.bc-lane:hover { background: rgb(255 255 255 / .5); }
+:root[data-theme="dark"] .bc-lane:not([aria-pressed="true"]) { background: rgb(0 0 0 / .25); border-color: rgb(255 255 255 / .12); }
+:root .bc-lane[aria-pressed="true"] { background: var(--surface); border-color: var(--surface); color: var(--ink); }
+.bc-input { border: 0 !important; outline: none; box-shadow: none !important; }
+.bc-primary { display: inline-flex; width: 100%; min-height: 56px; align-items: center; justify-content: center; gap: 8px; padding: 0 18px; border-radius: 999px; background: var(--accent); color: var(--on-accent, #fff); font-size: 17px; font-weight: 600; }
+.bc-primary:hover:not(:disabled) { background: var(--accent-strong); }
+.bc-primary:disabled { opacity: .6; }
+/* Ao concluir, o próximo serviço entra no mesmo lugar: um instante sem clique evita concluir dois sem querer. */
+.bc-detail { animation: bc-detail-in .7s step-end; }
+@keyframes bc-detail-in { from { pointer-events: none; } to { pointer-events: auto; } }
+@media screen { :root[data-theme] .bk-col-head .lg-stage-icon { margin: -4px 0; } }
 
 /* ---------- Grau das lentes (vindo do laboratório) ---------- */
 .lg-rx { margin-top: 14px; padding: 14px 16px; border-radius: 18px; background: var(--surface); box-shadow: 0 0 0 1px var(--line), var(--shadow-soft); }

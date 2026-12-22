@@ -6,6 +6,7 @@ import { OrderReminder } from "./acompanhamento";
 // Filtros, Colunas, Compacto), colunas com barra de cor, contador, menu, largura ajustável e cartões
 // com número, prioridade, tempo na etapa, progresso das etapas e menu de ações.
 // Só muda a tela: lê os mesmos dados e usa as mesmas ações do servidor (changeOrderStatus e advanceStep).
+import { BenchColumns, stageAge } from "./bench-columns";
 import { MedicalReturnChip } from "./medical-return-chip";
 import { KANBAN_AUTO_SCROLL, KanbanViewport, type KanbanViewportHandle } from "./kanban-viewport";
 import { sellerFilterNames } from "@/lib/domain/seller-filters";
@@ -16,7 +17,7 @@ import { QuickOrderPhoto } from "./quick-order-photo";
 import { can } from "@/lib/domain/permissions";
 import {
   ArrowDownUp, Check, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Clock3, Columns3, EyeOff,
-  ExternalLink, GripVertical, Rows3, Search, Kanban, LayoutList, MoreHorizontal, Play, ScanLine, SlidersHorizontal, Wrench, X, Zap,
+  ExternalLink, GripVertical, Rows3, Kanban, LayoutList, MoreHorizontal, Play, ScanLine, SlidersHorizontal, Wrench, X,
 } from "lucide-react";
 import Link from "next/link";
 import { HistoryQuickHint } from "./history-quick-hint";
@@ -87,16 +88,6 @@ function parsePrefs(raw: string | null): Prefs {
 function timeOf(iso: string | null) {
   if (!iso) return "";
   return new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" }).format(new Date(iso));
-}
-
-/** "15 min", "3 h", "2 d" desde que a OS entrou na coluna atual. */
-function stageAge(since: string | null | undefined, now: Date) {
-  if (!since) return null;
-  const minutes = Math.max(0, Math.floor((now.getTime() - Date.parse(since)) / 60000));
-  if (!Number.isFinite(minutes)) return null;
-  const label = minutes < 60 ? `${minutes} min` : minutes < 48 * 60 ? `${Math.floor(minutes / 60)} h` : `${Math.floor(minutes / 1440)} d`;
-  const tone = minutes >= 48 * 60 ? "late" : minutes >= 24 * 60 ? "warn" : "ok";
-  return { label, tone, title: `Nesta coluna desde ${formatDateTime(since)}` };
 }
 
 function initials(name: string | null | undefined) {
@@ -232,23 +223,18 @@ export function BenchBoard({ sellers = [], orders, role, error, nowIso, userId =
     {/* Cabeçalho e barra de ferramentas, como no Kanban do CRM */}
     <header className="flex flex-wrap items-end justify-between gap-3">
       <div>
-        <p className="mb-1 text-xs font-bold uppercase tracking-widest text-[var(--link)]">Produção · montagem</p>
-        <h1 className="flex items-baseline gap-2 text-[26px] font-semibold tracking-tight">Bancada de montagem <span className="text-sm font-medium text-[var(--muted)]">{orders.length} OS</span></h1>
+        <h1 className="text-[26px] font-bold leading-tight tracking-tight md:text-[30px]">Bancada de montagem</h1>
+        <p className="text-sm text-[var(--muted)]">{orders.length} OS{runningCount ? ` · ${runningCount} com etapa em execução` : ""}{lateCount ? ` · ${lateCount} com atenção ao prazo` : ""}</p>
       </div>
       <div className="bk-segment" role="group" aria-label="Modo de visualização">
-        <button type="button" aria-pressed={view === "coluna"} className={cn(view === "coluna" && "is-on")} onClick={() => updatePrefs((current) => ({ ...current, view: "coluna" }))}><Rows3 size={16} />Por coluna</button>
+        <button type="button" aria-pressed={view === "coluna"} className={cn(view === "coluna" && "is-on")} onClick={() => updatePrefs((current) => ({ ...current, view: "coluna" }))}><Rows3 size={16} />Bancada</button>
         <button type="button" aria-pressed={view === "kanban"} className={cn(view === "kanban" && "is-on")} onClick={() => updatePrefs((current) => ({ ...current, view: "kanban" }))}><Kanban size={16} />Kanban</button>
         <Link href="/montagem?view=lista"><LayoutList size={16} />Lista</Link>
       </div>
     </header>
 
-    {!simple && view !== "kanban" ? <div className="bk-stats" aria-label="Resumo da bancada">
-      {([["Na bancada", orders.length, ""], ["Atenção aos prazos", lateCount, lateCount ? "warn" : ""], ["Etapa em execução", runningCount, ""], ["Em correção", orders.filter((order) => order.status === "em_correcao").length, orders.some((order) => order.status === "em_correcao") ? "late" : ""]] as const).map(([label, value, tone]) => <div key={label} className="bk-stat" data-tone={tone || undefined}><span>{label}</span><strong>{value}</strong></div>)}
-    </div> : null}
-
     {view === "coluna" ? <>
       <Feedback error={moveError || error} />
-      {notice ? <div role="status" className="rounded-xl border border-[var(--line)] bg-[var(--accent-soft)] p-4 text-sm text-[var(--link)]">{notice}<Link href="/entrega" className="mt-2 block min-h-11 py-2 font-semibold underline">Ver serviços para retirada</Link></div> : null}
       <BenchColumns
         lanes={BENCH_LANES}
         orders={orders}
@@ -265,7 +251,6 @@ export function BenchBoard({ sellers = [], orders, role, error, nowIso, userId =
         role={role}
         now={now}
         boardPending={pending}
-        onProgress={followStatus}
       />
     </> : <>
     <div className="bk-toolbar">
@@ -561,119 +546,5 @@ function BenchCard({ order, expanded, onToggle, role, now, boardPending, onMove,
       </div>
       {quick.element}
     </article>
-  );
-}
-
-/* ===== Bancada "por coluna" (versão limpa): colunas à esquerda e a lista da coluna à direita ===== */
-const FOCUS_OPTIONS: [BenchFocus, string][] = [["all", "Todas"], ["risk", "Em risco"], ["mine", "Minhas"], ["unassigned", "Sem responsável"], ["critical", "Críticas"]];
-const SHORT_SORT: Record<BenchSort, string> = { risk: "Risco", deadline: "Prazo", oldest: "Mais antigas" };
-
-function BenchColumns({ lanes, orders, visible, lane, onLane, query, onQuery, sort, onSort, focus, onFocus, simple, role, now, boardPending, onProgress }: {
-  lanes: typeof BENCH_LANES; orders: BenchOrder[]; visible: BenchOrder[]; lane: LaneStatus; onLane: (status: LaneStatus) => void;
-  query: string; onQuery: (value: string) => void; sort: BenchSort; onSort: (value: BenchSort) => void; focus: BenchFocus; onFocus: (value: BenchFocus) => void;
-  simple: boolean; role: AppRole; now: Date; boardPending: boolean; onProgress: (status: string) => void;
-}) {
-  const selected = lanes.find((item) => item.status === lane) ?? lanes[0];
-  const rows = visible.filter((order) => order.status === selected.status);
-  const focusOptions = FOCUS_OPTIONS.filter(([value]) => !simple || ["all", "risk", "mine"].includes(value));
-  return (
-    <div className="bc-wrap">
-      <nav className="bc-lanes" aria-label="Colunas da bancada">
-        {lanes.map((item) => {
-          const count = visible.filter((order) => order.status === item.status).length;
-          const late = orders.some((order) => order.status === item.status && ["late", "critical"].includes(benchDeadlineSignal(order, now).level));
-          return (
-            <button key={item.status} type="button" aria-pressed={item.status === selected.status} onClick={() => onLane(item.status)} className="bc-lane" style={stageStyle(item.status)}>
-              <StageIcon status={item.status} size={52} />
-              <span className="bc-lane-text"><span className="bc-lane-title">{item.title}</span><span className="bc-lane-hint">{item.hint}</span></span>
-              <span className="bc-count" data-alert={late || undefined} aria-label={`${count} OS${late ? ", com atraso" : ""}`}>{count}</span>
-            </button>
-          );
-        })}
-      </nav>
-      <section className="bc-main" aria-label={`OS em ${selected.title}`}>
-        <header className="bc-head">
-          <div className="mr-auto min-w-0">
-            <h2 className="text-[17px] font-semibold">{selected.title}</h2>
-            <p className="text-[12.5px] text-[var(--muted)]">{selected.hint}</p>
-          </div>
-          <label className="bc-search"><Search size={16} aria-hidden /><span className="sr-only">Buscar na bancada</span><input value={query} onChange={(event) => onQuery(event.target.value)} placeholder="Bipe ou busque OS, cliente, vendedora" />{query ? <button type="button" aria-label="Limpar busca" onClick={() => onQuery("")} className="bk-icon-btn is-small"><X size={14} /></button> : null}</label><HistoryQuickHint query={query} />
-          {!simple ? <label className="bc-sort">Ordenar<select value={sort} onChange={(event) => onSort(event.target.value as BenchSort)}>{(Object.keys(SHORT_SORT) as BenchSort[]).map((value) => <option key={value} value={value}>{SHORT_SORT[value]}</option>)}</select></label> : null}
-        </header>
-        <div className="bc-focus" role="group" aria-label="Filtros rápidos">
-          {focusOptions.map(([value, label]) => <button key={value} type="button" aria-pressed={focus === value} onClick={() => onFocus(value)} className={cn("bk-chip", focus === value && "is-on")}>{label}</button>)}
-          <span role="status" className="ml-auto self-center text-xs text-[var(--muted)]">{rows.length} OS{boardPending ? " · Salvando…" : ""}</span>
-        </div>
-        <ul className="bc-list">
-          {rows.length ? rows.map((order) => <BenchRow key={order.id} order={order} role={role} now={now} boardPending={boardPending} onProgress={onProgress} />) : <li className="bc-empty">{orders.some((order) => order.status === selected.status) ? "Nenhuma OS nesta coluna com esse filtro." : "Nenhuma OS nesta coluna."}</li>}
-        </ul>
-      </section>
-    </div>
-  );
-}
-
-function BenchRow({ order, role, now, boardPending, onProgress }: { order: BenchOrder; role: AppRole; now: Date; boardPending: boolean; onProgress: (status: string) => void }) {
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
-  const [error, setError] = useState<string | null>(null);
-  const action = nextBenchAction(order, role);
-  const deadline = benchDeadlineSignal(order, now);
-  const running = order.steps.find((step) => step.status === "em_andamento");
-  const number = visibleOrderNumber(order);
-  const age = stageAge(order.stageSince, now);
-  const tone = deadline.level === "late" || deadline.level === "critical" ? "late" : deadline.level === "soon" || deadline.level === "attention" ? "soon" : "ok";
-  const quick = useOrderMenu({ id: order.id, number, status: order.status, clientName: order.clientName, detailsHref: `/montagem?os=${order.id}`, medicalRequired: order.medical_review_required, medicalApproved: order.medical_review_approved_at, updatedAt: order.updated_at }, role);
-  const who = running ? `${STEP_LABEL[running.key]}${running.assignee ? ` com ${running.assignee.split(" ")[0]}` : ""}` : order.status === "aguardando_montagem" ? "aguardando" : age ? `nesta coluna há ${age.label}` : "";
-
-  function run() {
-    if (action.kind === "none" || pending || boardPending) return;
-    setError(null);
-    startTransition(async () => {
-      try {
-        let result;
-        if (action.kind === "status") result = await changeOrderStatus(order.id, action.to, action.note);
-        else {
-          const data = new FormData();
-          data.set("orderId", order.id);
-          data.set("stepKey", action.step);
-          data.set("action", action.action);
-          result = await advanceStep(data);
-        }
-        if (!result.ok) setError(result.message ?? "Não foi possível registrar.");
-        else {
-          toast.success(action.kind === "status" ? `OS ${number}: ${STATUS_LABEL[action.to]}` : "Etapa registrada com sucesso.");
-          if (action.kind === "status") onProgress(action.to);
-          router.refresh();
-        }
-      } catch { setError("Não foi possível registrar. Confira a conexão e tente novamente."); }
-    });
-  }
-
-  return (
-    <li className="bc-row" {...quick.handlers}>
-      <span className="bc-avatar" data-tone={tone} aria-hidden>{initials(order.clientName)}</span>
-      <div className="bc-row-body">
-        <div className="min-w-0 flex-1">
-          <p className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-            <span className="text-[15px] font-semibold">{order.clientName}</span>
-            <span className="bc-signal" data-tone={tone}>{deadline.label}{order.dueAt && order.status !== "pronto" && !orderAtDoctor(order) ? ` · ${dueDeltaLabel(order.dueAt, now, order.status)}` : ""}</span>
-            {order.urgent ? <span className="lg-badge">urgente</span> : null}
-            {order.medical_review_required ? <span className="bk-tag" data-tone="warn">Conferência médica</span> : null}
-            {(order.openOccurrences ?? 0) > 0 ? <span className="bk-tag" data-tone="late">{order.openOccurrences} ocorrência(s)</span> : null}
-          </p>
-          <p className="mt-0.5 truncate text-[13px] text-[var(--muted)]"><span className="font-mono text-xs">{number}</span>{order.sellerName ? ` · ${order.sellerName}` : ""}{who ? ` · ${who}` : ""}</p>
-        <OrderReminder orderId={order.id} number={number} clientName={order.clientName} reason={order.followup_reason} note={order.followup_note} editable={can(role,"orders.write")} />
-          <MedicalReturnChip order={order} />
-          <ExpressCountdown operations={order} nowIso={now.toISOString()} />
-          {error ? <Feedback error={error} /> : null}
-        </div>
-        <Link href={`/montagem?os=${order.id}`} scroll={false} className="bc-details">Detalhes</Link>
-        {awaitingDoctor({ status: order.status, medicalRequired: order.medical_review_required, medicalApproved: order.medical_review_approved_at }) && can(role, "orders.write") ? <DoctorReturnButton className="bc-action inline-flex items-center gap-2" order={{ id: order.id, number, status: order.status, clientName: order.clientName, detailsHref: `/montagem?os=${order.id}`, medicalRequired: order.medical_review_required, medicalApproved: order.medical_review_approved_at, updatedAt: order.updated_at }} />
-          : action.kind !== "none" ? <button type="button" onClick={run} disabled={pending || boardPending} className="bc-action">{pending ? "Registrando..." : action.label}</button> : <span className="bc-idle">{action.label}</span>}
-        <StageArrows waitingDoctor={awaitingDoctor({ status: order.status, medicalRequired: order.medical_review_required, medicalApproved: order.medical_review_approved_at })} status={order.status} role={role} orderId={order.id} number={number} disabled={pending || boardPending} />
-        <button type="button" aria-haspopup="menu" aria-label={`Ações da OS ${number}`} title="Ações rápidas (ou clique com o botão direito)" onClick={(event) => { const rect = event.currentTarget.getBoundingClientRect(); quick.open(rect.right - 260, rect.bottom + 6); }} className="ocm-trigger"><Zap size={15} /><span>Ações</span><ChevronDown size={14} /></button>
-      </div>
-      {quick.element}
-    </li>
   );
 }

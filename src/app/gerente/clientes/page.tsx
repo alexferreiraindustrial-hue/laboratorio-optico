@@ -10,7 +10,7 @@ export default async function ManagerCustomersPage({ searchParams }: { searchPar
   const tab = outreachTab(params.aba);
   // A aba Semana mostra sempre a semana atual.
   const period = outreachPeriodStart(tab === "semana" ? undefined : params.periodo);
-  const [{ data, error }, messages] = await Promise.all([loadManagerOutreach(period.from), tab === "mensagens" ? loadOutreachMessages(period.from) : null]);
+  const [{ data, error }, messages] = await Promise.all([loadManagerOutreach(period.from), tab === "detalhes" ? null : loadOutreachMessages(period.from)]);
   if (!data) return <PortalDenied message={error ?? "Acesso indisponível."} loginHref="/gerente/login" />;
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pb-16 pt-5 sm:px-6">

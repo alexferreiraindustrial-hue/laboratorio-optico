@@ -135,6 +135,13 @@ export function daysBetween(from: string, to: string) {
   return Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86400000);
 }
 
+/** "hoje", "ontem" ou "há 5 dias", contando em dias do calendário de São Paulo. */
+export function since(at: string | null, today: string) {
+  if (!at) return "nunca";
+  const diff = daysBetween(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(at)), today);
+  return diff <= 0 ? "hoje" : diff === 1 ? "ontem" : `há ${diff} dias`;
+}
+
 export function lastDays(today: string, count: number) {
   return Array.from({ length: count }, (_, index) => {
     const date = new Date(`${today}T12:00:00Z`);

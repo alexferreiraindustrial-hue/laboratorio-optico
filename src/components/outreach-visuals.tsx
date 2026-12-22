@@ -14,7 +14,7 @@ const RHYTHM_TONE: Record<Rhythm["key"], string> = {
 };
 
 export function RhythmBadge({ rhythm }: { rhythm: Rhythm }) {
-  return <span className={cn("inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold", RHYTHM_TONE[rhythm.key])}><i aria-hidden className="h-1.5 w-1.5 rounded-full bg-current" />{rhythm.label}</span>;
+  return <span className={cn("inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold", RHYTHM_TONE[rhythm.key])}><i aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" />{rhythm.label}</span>;
 }
 
 /** Foto da vendedora com o anel da meta de mensagens do dia. Sem foto, mostra as iniciais. */
@@ -68,6 +68,24 @@ export function GoalBars({ goal, week, today }: { goal: Goal; week: SalesSum; to
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/** Meta em uma linha: vendido, quanto da meta e a barra. "celular" mostra o nome só onde não há cabeçalho de coluna. */
+export function GoalLine({ kind, sold, goal, today, labeled, detailed }: { kind: SaleKind; sold: number; goal: number | null; today: string; labeled?: boolean | "celular"; detailed?: boolean }) {
+  const pace = weekPace(today);
+  const value = Number(sold);
+  const target = goal === null ? null : Number(goal);
+  const done = target ? percent(value, target) : 0;
+  return (
+    <div className="min-w-0">
+      {labeled ? <p className={cn("text-sm font-semibold", labeled === "celular" && "@5xl:sr-only")}>{SALE_LABEL[kind]}</p> : null}
+      <p className="tabular flex flex-wrap items-baseline justify-between gap-x-2 text-sm"><b>{money(value)}</b><span className="text-xs text-[var(--muted)]">{target ? `${done}% de ${money(target)}` : "sem meta"}</span></p>
+      <div className="relative mt-1.5 h-2 rounded-full bg-[var(--surface-secondary)]" title={target ? `${goalText(value, target, today)}. Para hoje, o esperado é ${pace.expected}%.` : undefined}>
+        {target ? <><i className="block h-full rounded-full" style={{ width: `${Math.min(100, done)}%`, background: SERIES[kind] }} /><span className="absolute -top-[3px] h-3.5 w-0.5 rounded bg-[var(--ink)]" style={{ left: `min(calc(100% - 2px), ${pace.expected}%)` }} /></> : null}
+      </div>
+      {detailed && target ? <p className="mt-1 text-xs text-[var(--muted)]">{goalText(value, target, today)}</p> : null}
     </div>
   );
 }

@@ -1,21 +1,26 @@
-import { AlertTriangle, Check, Clock3, MessageSquareText } from "lucide-react";
+import { AlertTriangle, Check, Clock3 } from "lucide-react";
 import Link from "next/link";
-import { SALE_LABEL, addSales, addTotals, boardInsights, lastDays, money, percent, plural, properName, rhythmOf, sellerStory, weekDays, type BoardSeller, type Goal, type Insight, type SalesSum } from "@/lib/domain/outreach-board";
+import { SALE_LABEL, addSales, addTotals, boardInsights, lastDays, money, percent, plural, properName, rhythmOf, since, weekDays, type BoardSeller, type Goal, type Insight, type SalesSum } from "@/lib/domain/outreach-board";
 import type { OutreachPeriodRow, OutreachSummary } from "@/server/outreach";
 import { cn } from "@/lib/utils";
 import { SellerEditor } from "./outreach-seller-editor";
 import { OutreachSimulator } from "./outreach-simulator";
-import { GoalBars, RhythmBadge, SERIES, SellerAvatar, UpliftText, YearBars } from "./outreach-visuals";
+import { GoalLine, RhythmBadge, SERIES, SellerAvatar, UpliftText, YearBars } from "./outreach-visuals";
 
 const panel = "rounded-[var(--radius-panel)] border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-5";
 const WEEK = ["D", "S", "T", "Q", "Q", "S", "S"];
 const ddmm = (day: string) => `${day.slice(8)}/${day.slice(5, 7)}`;
 const weekday = (day: string) => new Date(`${day}T12:00:00Z`).getUTCDay();
 
+const KINDS = ["otica", "joia"] as const;
+
 const sold = (sum: SalesSum) => Number(sum.otica) + Number(sum.joia);
 const teamGoal = (goals: Goal[], kind: "otica" | "joia") => goals.reduce((sum, goal) => sum + Number(goal[kind] ?? 0), 0) || null;
 
-/** Aba Semana: vendas contra a meta da semana, avisos e o cartão de cada vendedora. */
+// Colunas conforme a largura do quadro (o menu lateral tira espaço): bloco no celular, duas linhas no meio, tabela no largo.
+const COLUMNS = "@5xl:grid-cols-[minmax(10.5rem,1fr)_minmax(0,2.2fr)_14.5rem_7rem_7.25rem_2.75rem]";
+
+/** Aba Semana: vendas contra a meta da semana, avisos e todas as vendedoras lado a lado. */
 export function OutreachWeek({ data, messagesHref }: { data: OutreachSummary; messagesHref: (seller: string) => string }) {
   const { settings, today } = data;
   const periodRows = new Map(data.period.sellers.map((row) => [row.id, row]));
@@ -23,21 +28,28 @@ export function OutreachWeek({ data, messagesHref }: { data: OutreachSummary; me
   const sellers = [...data.board.sellers].sort((a, b) => Number(b.started) - Number(a.started) || sold(b.week) - sold(a.week) || a.name.localeCompare(b.name));
   return (
     <>
-      <div className="grid gap-4 lg:grid-cols-[1.25fr_1fr]">
+      <div className="grid gap-4 lg:grid-cols-[1.5fr_1fr]">
         <TeamWeek sellers={sellers} today={today} />
         <Attention insights={boardInsights(sellers, today, settings.daily_ideal)} />
       </div>
-      <section>
-        <h2 className="mb-3 text-lg font-semibold tracking-tight">Cada vendedora nesta semana</h2>
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {sellers.map((seller) => <SellerCard key={seller.id} seller={seller} row={periodRows.get(seller.id)} today={today} ideal={settings.daily_ideal} messagesHref={messagesHref(seller.id)} />)}
+      <section className="@container overflow-hidden rounded-[var(--radius-panel)] border border-[var(--line)] bg-[var(--surface)]">
+        <h2 className="px-4 pb-3 pt-4 text-lg font-semibold tracking-tight sm:px-5">Cada vendedora nesta semana</h2>
+        <div aria-hidden className={cn("hidden gap-4 px-5 pb-2 text-xs font-semibold text-[var(--muted)] @5xl:grid", COLUMNS)}>
+          <span>Vendedora</span>
+          <span className="grid grid-cols-2 gap-4"><span>Ótica</span><span>Joias</span></span>
+          <span>Mensagens por dia (meta {settings.daily_ideal})</span>
+          <span>Clientes</span>
         </div>
+        <ul>
+          {sellers.map((seller) => <SellerRow key={seller.id} seller={seller} row={periodRows.get(seller.id)} today={today} ideal={settings.daily_ideal} messagesHref={messagesHref(seller.id)} />)}
+        </ul>
+        <p className="border-t border-[var(--line)] px-4 py-3 text-xs text-[var(--muted)] sm:px-5">O traço na barra mostra onde a meta deveria estar hoje. Entram só as vendas que as vendedoras registraram.</p>
       </section>
     </>
   );
 }
 
-/** Aba Detalhes: funil do período, ritmo de 28 dias, compras por ano e projeção. */
+/** Aba Detalhes: funil do período, compras por ano, ritmo de 28 dias, desempenho e projeção. */
 export function OutreachDetails({ data, periodLabel }: { data: OutreachSummary; periodLabel: string }) {
   const { settings, today } = data;
   const periodRows = new Map(data.period.sellers.map((row) => [row.id, row]));
@@ -47,25 +59,63 @@ export function OutreachDetails({ data, periodLabel }: { data: OutreachSummary; 
   const missingSheet = active.filter((seller) => !seller.sheet).map((seller) => properName(seller.name));
   return (
     <>
-      <Funnel rows={data.period.sellers} label={periodLabel} sellers={sellers} />
-      {active.length ? <RhythmMap sellers={active} today={today} ideal={settings.daily_ideal} max={settings.daily_max} /> : null}
-
-      <div className="grid gap-4 lg:grid-cols-[1fr_1.25fr]">
-        <section className={panel}>
-          <h2 className="font-semibold tracking-tight">Compra recente é só a de {settings.recent_year}</h2>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Funnel rows={data.period.sellers} label={periodLabel} sellers={sellers} />
+        <section className={cn(panel, "flex flex-col")}>
+          <h2 className="font-semibold tracking-tight">Compras dos clientes por ano</h2>
           <p className="mb-4 mt-1 text-sm text-[var(--muted)]">
-            {totals ? <><b className="text-[var(--ink)]">{plural(totals.recent_customers, "cliente comprou", "clientes compraram")}</b> em {settings.recent_year}. Quem comprou em {settings.recent_year - 1} ou antes já não conta como recente.</> : "Soma das planilhas carregadas pelas vendedoras."}
+            {totals ? <>Compra recente é só a de {settings.recent_year}: <b className="text-[var(--ink)]">{plural(totals.recent_customers, "cliente comprou", "clientes compraram")}</b>.</> : "Soma das planilhas carregadas pelas vendedoras."}
           </p>
-          {totals ? <YearBars byYear={totals.by_year} recentYear={settings.recent_year} /> : null}
+          {totals ? <div className="mt-auto"><YearBars byYear={totals.by_year} recentYear={settings.recent_year} /></div> : null}
           {missingSheet.length ? <p className="mt-3 text-xs text-[var(--muted)]">Falta carregar a planilha de novo para entrar nesta conta: {missingSheet.join(", ")}.</p> : null}
         </section>
+      </div>
+      {active.length ? <RhythmMap sellers={active} today={today} ideal={settings.daily_ideal} max={settings.daily_max} /> : null}
+      <div className="@container"><div className="grid items-start gap-4 @5xl:grid-cols-[1.75fr_1fr]">
+        <Performance rows={data.period.sellers} label={periodLabel} today={today} ideal={settings.daily_ideal} />
         <section className={panel}>
           <h2 className="mb-3 font-semibold tracking-tight">Se os clientes voltarem, quanto sobe</h2>
           <OutreachSimulator teamLabel="Todas as vendedoras" recentYear={settings.recent_year}
             items={sellers.filter((seller) => seller.sheet).map((seller) => ({ id: seller.id, name: properName(seller.name), totals: seller.sheet, reached: periodRows.get(seller.id)?.reached ?? 0, bought: periodRows.get(seller.id)?.reached_bought ?? 0, open: seller.talking + seller.coming }))} />
         </section>
-      </div>
+      </div></div>
     </>
+  );
+}
+
+/** Números de cada vendedora no período. Quem mais vendeu aparece primeiro. */
+function Performance({ rows, label, today, ideal }: { rows: OutreachPeriodRow[]; label: string; today: string; ideal: number }) {
+  const sorted = [...rows].sort((a, b) => b.bought - a.bought || b.answered - a.answered || b.sent - a.sent);
+  const small = "block text-xs font-normal text-[var(--muted)]";
+  return (
+    <section className="min-w-0 overflow-hidden rounded-[var(--radius-panel)] border border-[var(--line)] bg-[var(--surface)]">
+      <h2 className="px-4 pb-2 pt-4 font-semibold tracking-tight sm:px-5">Desempenho de cada vendedora <span className="font-normal text-[var(--muted)]">· {label}</span></h2>
+      {sorted.length ? (
+        <div className="overflow-x-auto">
+          <table className="tabular w-full min-w-[640px] text-left text-sm [&_td]:px-2 [&_td]:py-2.5 [&_th]:px-2 [&_th]:py-2.5 [&_tr>*:first-child]:pl-4 sm:[&_tr>*:first-child]:pl-5">
+            <thead className="text-xs text-[var(--muted)]">
+              <tr>{["Vendedora", "Mensagens", "Dias na meta", "Responderam", "Vão vir", "Compraram", "Não querem"].map((title) => <th key={title} scope="col" className="whitespace-nowrap font-semibold" title={title === "Dias na meta" ? `Dias com ${ideal} mensagens ou mais` : undefined}>{title}</th>)}</tr>
+            </thead>
+            <tbody>
+              {sorted.map((row) => {
+                const idle = since(row.last_sent_at, today);
+                return (
+                  <tr key={row.id} className="border-t border-[var(--line)] align-top">
+                    <th scope="row" className="font-semibold">{properName(row.name)}<span className={small}>mensagem <span className={/há ([3-9]|\d\d)/.test(idle) || idle === "nunca" ? "font-semibold text-[var(--danger)]" : ""}>{idle}</span>{row.sheet_at ? ` · planilha ${since(row.sheet_at, today)}` : ""}</span></th>
+                    <td className="font-semibold">{row.sent}{row.active_days ? <span className={small}>{(row.sent / row.active_days).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} por dia</span> : null}</td>
+                    <td>{row.goal_days}<span className={small}>de {plural(row.active_days, "dia", "dias")}</span></td>
+                    <td>{row.answered}<span className={small}>{percent(row.answered, row.reached)}% de {row.reached}</span></td>
+                    <td>{row.coming}</td>
+                    <td className="font-semibold text-[var(--ok)]">{row.bought}<span className={small}>{percent(row.bought, row.reached)}% de {row.reached}</span></td>
+                    <td>{row.optout}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : <p className="px-5 pb-5 text-sm text-[var(--muted)]">Ninguém mandou mensagem neste período.</p>}
+    </section>
   );
 }
 
@@ -75,14 +125,15 @@ function TeamWeek({ sellers, today }: { sellers: BoardSeller[]; today: string })
   const goals = sellers.map((seller) => seller.goal);
   const days = weekDays(today);
   return (
-    <section className={panel}>
-      <h2 className="text-sm font-semibold text-[var(--muted)]">Vendas da equipe pelo WhatsApp · semana de {ddmm(days[0])} a {ddmm(days[6])}</h2>
-      <p className="mt-1 flex flex-wrap items-baseline gap-x-3">
-        <b className="tabular text-4xl font-semibold tracking-tight">{money(sold(week))}</b>
-        <span className="text-sm text-[var(--muted)]">{plural(week.count, "venda", "vendas")} · semana passada {money(sold(last))}</span>
-      </p>
-      <div className="mt-4"><GoalBars goal={{ otica: teamGoal(goals, "otica"), joia: teamGoal(goals, "joia") }} week={week} today={today} /></div>
-      <p className="mt-3 text-xs text-[var(--muted)]">O traço na barra mostra onde a meta deveria estar hoje. Entram só as vendas que as vendedoras registraram.</p>
+    <section className={cn(panel, "grid items-center gap-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] sm:gap-8")}>
+      <div>
+        <h2 className="text-sm font-medium text-[var(--muted)]">Vendas da equipe pelo WhatsApp, de {ddmm(days[0])} a {ddmm(days[6])}</h2>
+        <p className="tabular mt-1 text-4xl font-semibold tracking-tight">{money(sold(week))}</p>
+        <p className="mt-1 text-sm text-[var(--muted)]">{plural(week.count, "venda", "vendas")} · semana passada {money(sold(last))}</p>
+      </div>
+      <div className="flex flex-col gap-4">
+        {KINDS.map((kind) => <GoalLine key={kind} kind={kind} sold={week[kind]} goal={teamGoal(goals, kind)} today={today} labeled detailed />)}
+      </div>
     </section>
   );
 }
@@ -128,13 +179,12 @@ function Funnel({ rows, label, sellers }: { rows: OutreachPeriodRow[]; label: st
       <h2 className="font-semibold tracking-tight">Da mensagem até a venda <span className="font-normal text-[var(--muted)]">· {label}</span></h2>
       <div className="mt-4 flex flex-col gap-3">
         {steps.map((step) => (
-          <div key={step.label} className="grid grid-cols-[92px_1fr] items-center gap-3 sm:grid-cols-[110px_1fr_190px]" title={`${step.label}: ${step.value} (${step.hint})`}>
-            <span className="text-sm font-semibold">{step.label}</span>
-            <span className="flex items-center gap-2">
-              <i className="block h-6 rounded-r" style={{ background: "color-mix(in srgb, var(--ink) 62%, var(--surface))", width: `${Math.max(0.5, percent(step.value, Math.max(1, reached)) * 0.85)}%` }} />
+          <div key={step.label}>
+            <p className="flex justify-between gap-2 text-sm"><span className="font-semibold">{step.label}</span><span className="text-[var(--muted)]">{step.hint}</span></p>
+            <p className="mt-1 flex items-center gap-2.5">
+              <i aria-hidden className="block h-6 rounded-r-md" style={{ background: "color-mix(in srgb, var(--ink) 62%, var(--surface))", width: `${Math.max(0.5, percent(step.value, Math.max(1, reached)) * 0.85)}%` }} />
               <b className="tabular text-lg leading-none">{step.value}</b>
-            </span>
-            <span className="col-start-2 text-xs text-[var(--muted)] sm:col-start-3">{step.hint}</span>
+            </p>
           </div>
         ))}
       </div>
@@ -147,64 +197,56 @@ function Funnel({ rows, label, sellers }: { rows: OutreachPeriodRow[]; label: st
   );
 }
 
-function SellerCard({ seller, row, today, ideal, messagesHref }: { seller: BoardSeller; row?: OutreachPeriodRow; today: string; ideal: number; messagesHref: string }) {
-  const numbers = [
-    { label: "Mensagens", value: row?.sent ?? 0 },
-    { label: "Respostas", value: row?.reached_answered ?? 0 },
-    { label: "Vão vir", value: seller.coming },
-    { label: "Compraram", value: row?.reached_bought ?? 0 },
-  ];
+function SellerRow({ seller, row, today, ideal, messagesHref }: { seller: BoardSeller; row?: OutreachPeriodRow; today: string; ideal: number; messagesHref: string }) {
+  const name = properName(seller.name);
   const lastGoal = Number(seller.last_goal.otica ?? 0) + Number(seller.last_goal.joia ?? 0);
+  const results = [
+    [row?.reached_answered ?? 0, "respondeu", "responderam"],
+    [seller.coming, "vai vir", "vão vir"],
+    [row?.reached_bought ?? 0, "comprou", "compraram"],
+  ] as const;
   return (
-    <article className={cn(panel, "flex flex-col gap-4")}>
-      <div className="flex items-center gap-3">
-        <SellerAvatar name={seller.name} photo={seller.photo} size={72} sent={seller.daily[today]?.sent ?? 0} ideal={ideal} />
-        <div className="min-w-0 flex-1">
-          <h3 className="truncate text-lg font-semibold tracking-tight">{properName(seller.name)}</h3>
+    <li className={cn("grid grid-cols-2 items-center gap-x-4 gap-y-3 border-t border-[var(--line)] px-4 py-4 sm:px-5 @2xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_7.25rem_2.75rem] @5xl:py-3", COLUMNS)}>
+      <div className="col-span-2 flex items-center gap-3 @2xl:col-span-1">
+        <SellerAvatar name={seller.name} photo={seller.photo} size={56} sent={seller.daily[today]?.sent ?? 0} ideal={ideal} />
+        <div className="min-w-0">
+          <h3 className="break-words font-semibold leading-tight">{name}</h3>
           <div className="mt-1"><RhythmBadge rhythm={rhythmOf(seller, today, ideal)} /></div>
         </div>
       </div>
-
-      <div>
-        <p className="mb-2 text-xs font-medium text-[var(--muted)]">Meta da semana</p>
-        <GoalBars goal={seller.goal} week={seller.week} today={today} />
+      <div className="col-span-2 min-w-0 @2xl:col-span-3 @5xl:col-span-1">
+        <div className="grid grid-cols-2 gap-x-4">
+          {KINDS.map((kind) => <GoalLine key={kind} kind={kind} sold={seller.week[kind]} goal={seller.goal[kind]} today={today} labeled="celular" />)}
+        </div>
+        <p className="mt-2 text-xs text-[var(--muted)]">Semana passada {money(sold(seller.last_week))}{lastGoal ? ` (${percent(sold(seller.last_week), lastGoal)}%)` : ""} · mês {money(sold(seller.month))}</p>
       </div>
-
       {seller.started ? (
         <>
-          <WeekStrip seller={seller} today={today} ideal={ideal} />
-          <dl className="grid grid-cols-4 divide-x divide-[var(--line)] rounded-lg bg-[var(--background)] py-2.5 text-center">
-            {numbers.map((item) => (
-              <div key={item.label} className="flex min-w-0 flex-col px-1">
-                <dt className="order-2 mt-1 truncate text-[11px] text-[var(--muted)]" title={item.label}>{item.label}</dt>
-                <dd className="tabular order-1 text-lg font-semibold leading-none">{item.value}</dd>
-              </div>
-            ))}
-          </dl>
+          <div className="col-span-2 @2xl:col-span-1"><WeekStrip seller={seller} today={today} ideal={ideal} /></div>
+          <ul className="tabular col-span-2 flex flex-wrap gap-x-4 text-sm leading-snug @2xl:col-span-1 @5xl:block @5xl:text-[13px]">
+            {results.map(([value, one, many]) => <li key={one}><b>{value}</b> {value === 1 ? one : many}</li>)}
+          </ul>
+          <Link href={messagesHref} aria-label={`Ver mensagens de ${name}`} className="inline-flex min-h-11 items-center justify-center rounded-full border border-[var(--line)] px-3 text-sm font-semibold hover:bg-[var(--background)]">Mensagens</Link>
         </>
-      ) : null}
-      <p className="text-sm leading-relaxed">{sellerStory(seller, today, ideal)}</p>
-      <p className="text-xs text-[var(--muted)]">Semana passada {money(sold(seller.last_week))}{lastGoal ? ` (${percent(sold(seller.last_week), lastGoal)}% da meta)` : ""} · no mês {money(sold(seller.month))}</p>
-      <div className="mt-auto flex flex-col gap-2">
-        {seller.started ? <Link href={messagesHref} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[var(--accent-soft)] text-sm font-semibold text-[var(--accent-strong)]"><MessageSquareText size={16} aria-hidden /> Ver mensagens enviadas</Link> : null}
-        <SellerEditor id={seller.id} name={seller.name} goal={seller.goal} hasPhoto={Boolean(seller.photo)} />
-      </div>
-    </article>
+      ) : <p className="col-span-2 text-sm text-[var(--muted)] @2xl:col-span-3">Ainda não carregou a planilha nem mandou mensagem.</p>}
+      <SellerEditor id={seller.id} name={name} goal={seller.goal} hasPhoto={Boolean(seller.photo)} />
+    </li>
   );
 }
 
-/** Mensagens de cada dia da semana. Verde: meta do dia batida. */
+/** Mensagens de cada dia da semana. Verde: meta do dia batida. Vermelho: dia útil que passou sem mensagem. */
 function WeekStrip({ seller, today, ideal }: { seller: BoardSeller; today: string; ideal: number }) {
   return (
     <div>
-      <p className="mb-2 text-xs font-medium text-[var(--muted)]">Mensagens por dia · meta {ideal}</p>
-      <ol className="grid grid-cols-7 gap-1 text-center">
+      <p className="mb-1.5 text-xs font-medium text-[var(--muted)] @5xl:hidden">Mensagens por dia (meta {ideal})</p>
+      <ol className="grid grid-cols-7 gap-[3px] text-center">
         {weekDays(today).map((day, index) => {
           const sent = Number(seller.daily[day]?.sent ?? 0);
+          const missed = !sent && day < today && index < 6;
           return (
-            <li key={day} title={`${ddmm(day)}: ${plural(sent, "mensagem", "mensagens")}`} className={cn("rounded-lg py-1.5", sent >= ideal ? "bg-[var(--ok-soft)] text-[var(--ok)]" : sent ? "bg-[var(--warning-soft)] text-[var(--warning)]" : "bg-[var(--background)] text-[var(--muted)]", day === today && "ring-2 ring-[var(--ink)]")}>
-              <span className="block text-[10px] font-medium">{["seg", "ter", "qua", "qui", "sex", "sáb", "dom"][index]}</span>
-              <b className="tabular block text-base leading-tight">{day > today ? "–" : sent}</b>
+            <li key={day} title={`${ddmm(day)}: ${plural(sent, "mensagem", "mensagens")}`} className={cn("rounded-lg py-1", sent >= ideal ? "bg-[var(--ok-soft)] text-[var(--ok)]" : sent ? "bg-[var(--warning-soft)] text-[var(--warning)]" : missed ? "bg-[var(--danger-soft)] text-[var(--danger)]" : "bg-[var(--background)] text-[var(--muted)]", day === today && "ring-2 ring-inset ring-[var(--ink)]")}>
+              <span className="block text-[11px] font-medium leading-tight">{["seg", "ter", "qua", "qui", "sex", "sáb", "dom"][index]}</span>
+              <b className="tabular block text-sm leading-tight">{day > today ? "–" : sent}</b>
             </li>
           );
         })}

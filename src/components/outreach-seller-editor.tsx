@@ -1,6 +1,6 @@
 "use client";
 
-import { Camera, Pencil, Trash2 } from "lucide-react";
+import { Camera, Pencil, Trash2, X } from "lucide-react";
 import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { parseMoney, type Goal } from "@/lib/domain/outreach-board";
@@ -24,7 +24,7 @@ async function squarePhoto(file: File) {
 
 const text = (value: number | null) => (value ? Number(value).toLocaleString("pt-BR") : "");
 
-/** Meta da semana (ótica e joias, as duas opcionais) e foto da vendedora. */
+/** Botão e formulário ficam soltos para o formulário ocupar a linha inteira da lista. Meta da semana (ótica e joias, as duas opcionais) e foto da vendedora. */
 export function SellerEditor({ id, name, goal, hasPhoto }: { id: string; name: string; goal: Goal; hasPhoto: boolean }) {
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
@@ -52,13 +52,13 @@ export function SellerEditor({ id, name, goal, hasPhoto }: { id: string; name: s
   }
 
   return (
-    <div>
-      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--line)] text-sm font-semibold text-[var(--link)] hover:bg-[var(--background)]">
-        <Pencil size={14} /> {open ? "Fechar" : "Meta e foto"}
+    <>
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={`Meta e foto de ${name}`} title="Meta e foto" className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-[var(--line)] px-3 text-sm font-semibold hover:bg-[var(--background)] @2xl:w-11 @2xl:px-0">
+        {open ? <X size={16} aria-hidden /> : <Pencil size={15} aria-hidden />}<span className="@2xl:hidden">{open ? "Fechar" : "Meta e foto"}</span>
       </button>
       {open ? (
-        <form onSubmit={(event) => { event.preventDefault(); save(new FormData(event.currentTarget)); }} className="mt-3 flex flex-col gap-3 rounded-lg bg-[var(--background)] p-3">
-          <div className="grid grid-cols-2 gap-2">
+        <form onSubmit={(event) => { event.preventDefault(); save(new FormData(event.currentTarget)); }} className="col-span-full flex flex-col gap-3 rounded-xl bg-[var(--background)] p-4">
+          <div className="grid max-w-xl grid-cols-2 gap-3">
             <label className="flex flex-col gap-1 text-xs font-medium text-[var(--muted)]">Ótica por semana (R$)
               <input name="otica" inputMode="decimal" defaultValue={text(goal.otica)} placeholder="sem meta" className={field} />
             </label>
@@ -75,6 +75,6 @@ export function SellerEditor({ id, name, goal, hasPhoto }: { id: string; name: s
           <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) photo(file); event.target.value = ""; }} />
         </form>
       ) : null}
-    </div>
+    </>
   );
 }

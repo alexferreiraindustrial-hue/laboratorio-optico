@@ -1,9 +1,9 @@
 import { AlertTriangle, Check, Clock3 } from "lucide-react";
-import Link from "next/link";
 import { SALE_LABEL, addSales, addTotals, boardInsights, lastDays, money, percent, plural, properName, rhythmOf, since, weekDays, type BoardSeller, type Goal, type Insight, type SalesSum } from "@/lib/domain/outreach-board";
-import type { OutreachPeriodRow, OutreachSummary } from "@/server/outreach";
+import type { OutreachMessage, OutreachPeriodRow, OutreachSummary } from "@/server/outreach";
 import { cn } from "@/lib/utils";
 import { SellerEditor } from "./outreach-seller-editor";
+import { SellerRowShell } from "./outreach-seller-row";
 import { OutreachSimulator } from "./outreach-simulator";
 import { GoalLine, RhythmBadge, SERIES, SellerAvatar, UpliftText, YearBars } from "./outreach-visuals";
 
@@ -21,7 +21,7 @@ const teamGoal = (goals: Goal[], kind: "otica" | "joia") => goals.reduce((sum, g
 const COLUMNS = "@5xl:grid-cols-[minmax(10.5rem,1fr)_minmax(0,2.2fr)_14.5rem_7rem_7.25rem_2.75rem]";
 
 /** Aba Semana: vendas contra a meta da semana, avisos e todas as vendedoras lado a lado. */
-export function OutreachWeek({ data, messagesHref }: { data: OutreachSummary; messagesHref: (seller: string) => string }) {
+export function OutreachWeek({ data, messages, messagesHref }: { data: OutreachSummary; messages: OutreachMessage[] | null; messagesHref: (seller: string) => string }) {
   const { settings, today } = data;
   const periodRows = new Map(data.period.sellers.map((row) => [row.id, row]));
   // Quem já começou aparece primeiro; depois, quem vendeu mais na semana.
@@ -33,7 +33,7 @@ export function OutreachWeek({ data, messagesHref }: { data: OutreachSummary; me
         <Attention insights={boardInsights(sellers, today, settings.daily_ideal)} />
       </div>
       <section className="@container overflow-hidden rounded-[var(--radius-panel)] border border-[var(--line)] bg-[var(--surface)]">
-        <h2 className="px-4 pb-3 pt-4 text-lg font-semibold tracking-tight sm:px-5">Cada vendedora nesta semana</h2>
+        <h2 className="px-4 pb-3 pt-4 text-lg font-semibold tracking-tight sm:px-5">Cada vendedora nesta semana <span className="block text-sm font-normal tracking-normal text-[var(--muted)]">Toque em uma vendedora para ver para quem ela mandou mensagem.</span></h2>
         <div aria-hidden className={cn("hidden gap-4 px-5 pb-2 text-xs font-semibold text-[var(--muted)] @5xl:grid", COLUMNS)}>
           <span>Vendedora</span>
           <span className="grid grid-cols-2 gap-4"><span>Ótica</span><span>Joias</span></span>
@@ -41,7 +41,7 @@ export function OutreachWeek({ data, messagesHref }: { data: OutreachSummary; me
           <span>Clientes</span>
         </div>
         <ul>
-          {sellers.map((seller) => <SellerRow key={seller.id} seller={seller} row={periodRows.get(seller.id)} today={today} ideal={settings.daily_ideal} messagesHref={messagesHref(seller.id)} />)}
+          {sellers.map((seller) => <SellerRow key={seller.id} seller={seller} row={periodRows.get(seller.id)} today={today} ideal={settings.daily_ideal} messages={messages?.filter((item) => item.seller_id === seller.id) ?? null} messagesHref={messagesHref(seller.id)} />)}
         </ul>
         <p className="border-t border-[var(--line)] px-4 py-3 text-xs text-[var(--muted)] sm:px-5">O traço na barra mostra onde a meta deveria estar hoje. Entram só as vendas que as vendedoras registraram.</p>
       </section>
@@ -197,7 +197,7 @@ function Funnel({ rows, label, sellers }: { rows: OutreachPeriodRow[]; label: st
   );
 }
 
-function SellerRow({ seller, row, today, ideal, messagesHref }: { seller: BoardSeller; row?: OutreachPeriodRow; today: string; ideal: number; messagesHref: string }) {
+function SellerRow({ seller, row, today, ideal, messages, messagesHref }: { seller: BoardSeller; row?: OutreachPeriodRow; today: string; ideal: number; messages: OutreachMessage[] | null; messagesHref: string }) {
   const name = properName(seller.name);
   const lastGoal = Number(seller.last_goal.otica ?? 0) + Number(seller.last_goal.joia ?? 0);
   const results = [
@@ -206,14 +206,16 @@ function SellerRow({ seller, row, today, ideal, messagesHref }: { seller: BoardS
     [row?.reached_bought ?? 0, "comprou", "compraram"],
   ] as const;
   return (
-    <li className={cn("grid grid-cols-2 items-center gap-x-4 gap-y-3 border-t border-[var(--line)] px-4 py-4 sm:px-5 @2xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_7.25rem_2.75rem] @5xl:py-3", COLUMNS)}>
-      <div className="col-span-2 flex items-center gap-3 @2xl:col-span-1">
+    <SellerRowShell name={name} started={seller.started} sent={Number(row?.sent ?? 0)} messages={messages} allHref={messagesHref} today={today}
+      className={cn("grid grid-cols-2 items-center gap-x-4 gap-y-3 border-t border-[var(--line)] px-4 py-4 sm:px-5 @2xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_7.25rem_2.75rem] @5xl:py-3", COLUMNS)}
+      editor={<SellerEditor id={seller.id} name={name} goal={seller.goal} hasPhoto={Boolean(seller.photo)} />}
+      head={<>
         <SellerAvatar name={seller.name} photo={seller.photo} size={56} sent={seller.daily[today]?.sent ?? 0} ideal={ideal} />
         <div className="min-w-0">
           <h3 className="break-words font-semibold leading-tight">{name}</h3>
           <div className="mt-1"><RhythmBadge rhythm={rhythmOf(seller, today, ideal)} /></div>
         </div>
-      </div>
+      </>}>
       <div className="col-span-2 min-w-0 @2xl:col-span-3 @5xl:col-span-1">
         <div className="grid grid-cols-2 gap-x-4">
           {KINDS.map((kind) => <GoalLine key={kind} kind={kind} sold={seller.week[kind]} goal={seller.goal[kind]} today={today} labeled="celular" />)}
@@ -226,11 +228,9 @@ function SellerRow({ seller, row, today, ideal, messagesHref }: { seller: BoardS
           <ul className="tabular col-span-2 flex flex-wrap gap-x-4 text-sm leading-snug @2xl:col-span-1 @5xl:block @5xl:text-[13px]">
             {results.map(([value, one, many]) => <li key={one}><b>{value}</b> {value === 1 ? one : many}</li>)}
           </ul>
-          <Link href={messagesHref} aria-label={`Ver mensagens de ${name}`} className="inline-flex min-h-11 items-center justify-center rounded-full border border-[var(--line)] px-3 text-sm font-semibold hover:bg-[var(--background)]">Mensagens</Link>
         </>
       ) : <p className="col-span-2 text-sm text-[var(--muted)] @2xl:col-span-3">Ainda não carregou a planilha nem mandou mensagem.</p>}
-      <SellerEditor id={seller.id} name={name} goal={seller.goal} hasPhoto={Boolean(seller.photo)} />
-    </li>
+    </SellerRowShell>
   );
 }
 

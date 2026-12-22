@@ -50,6 +50,39 @@ function Conversation({ item }: { item: OutreachMessage }) {
   );
 }
 
+/** Lista curta de uma vendedora: cliente, hora e situação. Tocar no cliente abre o texto. */
+export function MessageList({ messages, today }: { messages: OutreachMessage[]; today: string }) {
+  const [picked, setPicked] = useState<string | null>(null);
+  return (
+    <div className="max-h-[60vh] overflow-y-auto">
+      {[...new Set(messages.map((item) => dayOf(item.at)))].map((day) => {
+        const rows = messages.filter((item) => dayOf(item.at) === day);
+        return (
+          <section key={day}>
+            <h5 className="sticky top-0 z-[1] flex flex-wrap items-baseline justify-between gap-2 bg-[var(--surface-secondary)] px-4 py-2 text-sm font-semibold">{dayTitle(day, today)}<span className="text-xs font-normal text-[var(--muted)]">{plural(rows.length, "mensagem", "mensagens")}</span></h5>
+            <ul className="divide-y divide-[var(--line)]">
+              {rows.map((item) => {
+                const isOpen = picked === item.id;
+                return (
+                  <li key={item.id}>
+                    <button type="button" aria-expanded={isOpen} onClick={() => setPicked(isOpen ? null : item.id)} className="grid min-h-12 w-full grid-cols-[2.75rem_minmax(0,1fr)_auto_1rem] items-center gap-3 px-4 py-2 text-left text-sm hover:bg-[var(--background)]">
+                      <span className="tabular text-[var(--muted)]">{hourOf(item.at)}</span>
+                      <b className="break-words font-semibold">{properName(item.customer)}</b>
+                      <StatusChip status={item.status} />
+                      <ChevronDown size={16} aria-hidden className={cn("text-[var(--muted)] transition", isOpen && "rotate-180")} />
+                    </button>
+                    {isOpen ? <div className="px-4 pb-4"><Conversation item={item} /></div> : null}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
 /** Para quem cada vendedora mandou, a que horas, o texto e no que deu. Só consulta. */
 export function OutreachMessages({ messages, sellers, initialSeller, today }: { messages: OutreachMessage[]; sellers: { id: string; name: string }[]; initialSeller: string; today: string }) {
   const [seller, setSeller] = useState(sellers.some((item) => item.id === initialSeller) ? initialSeller : "");

@@ -14,7 +14,7 @@ export default async function SellerCustomersOverviewPage({ searchParams }: { se
   const tab = outreachTab(params.aba);
   // A aba Semana mostra sempre a semana atual.
   const period = outreachPeriodStart(tab === "semana" ? undefined : params.periodo);
-  const [{ data, error }, messages] = await Promise.all([loadOutreachOverview(period.from), tab === "mensagens" ? loadOutreachMessages(period.from) : null]);
+  const [{ data, error }, messages] = await Promise.all([loadOutreachOverview(period.from), tab === "detalhes" ? null : loadOutreachMessages(period.from)]);
   return (
     <div className="flex flex-col gap-4">
       <PageHeading title="Acompanhamento das vendedoras" description="Meta da semana, mensagens enviadas e resultado de cada uma." />

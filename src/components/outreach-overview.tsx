@@ -36,7 +36,7 @@ export function OutreachOverview({ data, period, basePath, tab, seller, messages
         )}
       </div>
 
-      {tab === "semana" ? <OutreachWeek data={data} messagesHref={(id) => `${basePath}?aba=mensagens&v=${id}`} /> : null}
+      {tab === "semana" ? <OutreachWeek data={data} messages={messages?.data ?? null} messagesHref={(id) => `${basePath}?aba=mensagens&v=${id}`} /> : null}
 
       {tab === "mensagens" ? (
         messages?.data ? <OutreachMessages key={`${period}-${seller}`} messages={messages.data} sellers={data.board.sellers.filter((item) => item.started)} initialSeller={seller} today={data.today} />

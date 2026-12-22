@@ -1,4 +1,4 @@
-import { SALE_LABEL, goalText, initials, money, monthPace, percent, type Goal, type Rhythm, type SaleKind, type SalesSum, type YearSum } from "@/lib/domain/outreach-board";
+import { SALE_LABEL, goalText, initials, money,  percent, type Goal, type Rhythm, type SaleKind, type SalesSum, type YearSum, weekPace } from "@/lib/domain/outreach-board";
 import { cn } from "@/lib/utils";
 
 // Peças visuais do acompanhamento, usadas na tela da vendedora e na da gestão.
@@ -43,13 +43,13 @@ export function SellerAvatar({ name, photo, size = 72, sent, ideal }: { name: st
   );
 }
 
-/** Vendido no mês contra a meta. O traço mostra onde deveria estar hoje. */
-export function GoalBars({ goal, month, today }: { goal: Goal; month: SalesSum; today: string }) {
-  const pace = monthPace(today);
+/** Vendido na semana contra a meta da semana. O traço mostra onde deveria estar hoje. */
+export function GoalBars({ goal, week, today }: { goal: Goal; week: SalesSum; today: string }) {
+  const pace = weekPace(today);
   return (
     <div className="flex flex-col gap-3">
       {(["otica", "joia"] as const).map((kind) => {
-        const sold = Number(month[kind]);
+        const sold = Number(week[kind]);
         const target = goal[kind] === null ? null : Number(goal[kind]);
         const done = target ? percent(sold, target) : 0;
         return (

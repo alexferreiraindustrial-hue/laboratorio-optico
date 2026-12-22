@@ -1,13 +1,15 @@
 import Link from "next/link";
 import { CAMPAIGNS } from "@/lib/domain/outreach";
-import { OUTREACH_PERIODS, type OutreachPeriodKey, type OutreachSummary } from "@/server/outreach";
+import { OUTREACH_PERIODS, type OutreachMessage, type OutreachPeriodKey, type OutreachSummary } from "@/server/outreach";
 import { cn } from "@/lib/utils";
-import { OutreachBoard } from "./outreach-board";
+import type { OutreachTab } from "@/lib/domain/outreach-board";
+import type { ReactNode } from "react";
+import { OutreachDetails, OutreachWeek } from "./outreach-board";
 import { OutreachIcon } from "./outreach-icons";
+import { OutreachMessages } from "./outreach-messages";
 
 const brl = (value: number) => `R$ ${Math.round(Number(value)).toLocaleString("pt-BR")}`;
 const pct = (part: number, whole: number) => (whole ? Math.round((part / whole) * 100) : 0);
-const ddmm = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}`;
 
 /** "hoje", "ontem" ou "há 5 dias", contando em dias do calendário de São Paulo. */
 function since(at: string | null, today: string) {
@@ -17,33 +19,55 @@ function since(at: string | null, today: string) {
   return diff <= 0 ? "hoje" : diff === 1 ? "ontem" : `há ${diff} dias`;
 }
 
-/** Resultado de todas as vendedoras. Usado pelo dono (painel) e pela gerente (define metas e fotos). */
-export function OutreachOverview({ data, period, basePath }: { data: OutreachSummary; period: OutreachPeriodKey; basePath: string }) {
+const TABS: [OutreachTab, string][] = [["semana", "Semana"], ["mensagens", "Mensagens"], ["detalhes", "Detalhes"]];
+
+type Props = { data: OutreachSummary; period: OutreachPeriodKey; basePath: string; tab: OutreachTab; seller: string; messages: { data: OutreachMessage[] | null; error: string | null } | null; settingsForm?: ReactNode };
+
+/** Acompanhamento das vendedoras, para o dono e para a gerente: semana, mensagens enviadas e detalhes. */
+export function OutreachOverview({ data, period, basePath, tab, seller, messages, settingsForm }: Props) {
+  const { settings } = data;
+  const pill = (active: boolean) => cn("inline-flex min-h-10 items-center rounded-full border px-3.5 text-sm font-semibold", active ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--surface)]" : "border-[var(--line)] bg-[var(--surface)] text-[var(--link)]");
+  const periods = (Object.keys(OUTREACH_PERIODS) as OutreachPeriodKey[]).filter((key) => tab === "detalhes" || ["hoje", "semana", "30d"].includes(key));
+  return (
+    <div className="flex flex-col gap-4">
+      <nav aria-label="Acompanhamento" className="grid grid-cols-3 gap-1 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-1 sm:max-w-lg">
+        {TABS.map(([key, label]) => (
+          <Link key={key} href={`${basePath}?aba=${key}`} aria-current={tab === key ? "page" : undefined}
+            className={cn("inline-flex min-h-11 items-center justify-center rounded-lg text-sm font-semibold", tab === key ? "bg-[var(--accent-soft)] text-[var(--accent-strong)]" : "text-[var(--muted)] hover:bg-[var(--background)]")}>{label}</Link>
+        ))}
+      </nav>
+
+      {tab === "semana" ? (
+        <OutreachWeek data={data} messagesHref={(id) => `${basePath}?aba=mensagens&v=${id}`} />
+      ) : (
+        <nav className="flex flex-wrap gap-1.5" aria-label="Período">
+          {periods.map((key) => <Link key={key} href={`${basePath}?aba=${tab}&periodo=${key}${seller ? `&v=${seller}` : ""}`} scroll={false} aria-current={key === period ? "true" : undefined} className={pill(key === period)}>{OUTREACH_PERIODS[key]}</Link>)}
+        </nav>
+      )}
+
+      {tab === "mensagens" ? (
+        messages?.data ? <OutreachMessages key={`${period}-${seller}`} messages={messages.data} sellers={data.board.sellers.filter((item) => item.started)} initialSeller={seller} today={data.today} />
+          : <p className="rounded-[var(--radius-panel)] border border-[var(--line)] bg-[var(--surface)] p-6 text-center text-sm">{messages?.error ?? "Não foi possível carregar as mensagens."}</p>
+      ) : null}
+
+      {tab === "detalhes" ? (
+        <>
+          {settingsForm ?? <p className="text-sm text-[var(--muted)]">Campanha do mês: <b className="text-[var(--ink)]">{CAMPAIGNS[settings.campaign]?.label ?? "Promoção"}</b>{settings.promo ? <> · {settings.promo}</> : null} · ideal de {settings.daily_ideal} mensagens por dia, máximo {settings.daily_max}</p>}
+          <OutreachDetails data={data} periodLabel={OUTREACH_PERIODS[period]} />
+          <OutreachTables data={data} />
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+function OutreachTables({ data }: { data: OutreachSummary }) {
   const { settings, sellers, today } = data;
   const rows = [...(data.period?.sellers ?? [])].sort((a, b) => b.bought - a.bought || b.answered - a.answered || b.sent - a.sent);
   const sum = (key: "customers" | "whatsapp" | "total" | "stopped" | "contacted" | "answered" | "coming" | "bought") => sellers.reduce((acc, row) => acc + Number(row[key]), 0);
   const sentToday = (id: string) => sellers.find((row) => row.id === id)?.days?.[today] ?? 0;
-  const range = data.period ? (data.period.from === data.period.to ? `hoje, ${ddmm(data.period.to)}` : `${ddmm(data.period.from)} a ${ddmm(data.period.to)}`) : "";
-
   return (
-    <div className="flex flex-col gap-4">
-      <p className="text-sm text-[var(--muted)]">
-        Campanha do mês: <b className="text-[var(--ink)]">{CAMPAIGNS[settings.campaign]?.label ?? "Promoção"}</b>
-        {settings.promo ? <> · {settings.promo}</> : null} · limite por vendedora: ideal {settings.daily_ideal}, máximo {settings.daily_max} mensagens por dia
-      </p>
-
-      <nav className="flex flex-wrap gap-1.5" aria-label="Período">
-        {(Object.keys(OUTREACH_PERIODS) as OutreachPeriodKey[]).map((key) => (
-          <Link key={key} href={`${basePath}?periodo=${key}`} scroll={false}
-            className={cn("inline-flex min-h-10 items-center rounded-full border px-3.5 text-sm font-semibold",
-              key === period ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--surface)]" : "border-[var(--line)] bg-[var(--surface)] text-[var(--link)]")}>
-            {OUTREACH_PERIODS[key]}
-          </Link>
-        ))}
-        <span className="self-center text-xs text-[var(--muted)]">{range}</span>
-      </nav>
-
-      <OutreachBoard data={data} periodLabel={OUTREACH_PERIODS[period]} />
+    <>
 
       {rows.length ? (
         <div className="overflow-x-auto rounded-[var(--radius-panel)] border border-[var(--line)] bg-[var(--surface)]">
@@ -135,6 +159,6 @@ export function OutreachOverview({ data, period, basePath }: { data: OutreachSum
           <span className="max-w-md text-sm text-[var(--muted)]">Cada vendedora entra na área dela (lab.oticahub.com/vendedor), toca em &quot;Meus clientes&quot; e carrega a planilha de compradores.</span>
         </div>
       )}
-    </div>
+    </>
   );
 }

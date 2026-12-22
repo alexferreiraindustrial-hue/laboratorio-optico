@@ -41,7 +41,7 @@ export function portalForecast(order: { status: string; due_at: string | null; f
   return result;
 }
 
-function forecastLine(order: { status: string; due_at: string | null; entered_at: string; assistance_kind?: string | null }, forecast: Forecast) {
+export function forecastLine(order: { status: string; due_at: string | null; entered_at: string; assistance_kind?: string | null }, forecast: Forecast) {
   switch (forecast.risk) {
     case "pronta":
       return { text: "Pronta para retirada", tone: "text-[var(--ok)]", icon: CheckCircle2 };

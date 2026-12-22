@@ -24,7 +24,7 @@ async function squarePhoto(file: File) {
 
 const text = (value: number | null) => (value ? Number(value).toLocaleString("pt-BR") : "");
 
-/** Meta do mês (ótica e joias, as duas opcionais) e foto da vendedora. */
+/** Meta da semana (ótica e joias, as duas opcionais) e foto da vendedora. */
 export function SellerEditor({ id, name, goal, hasPhoto }: { id: string; name: string; goal: Goal; hasPhoto: boolean }) {
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
@@ -47,7 +47,7 @@ export function SellerEditor({ id, name, goal, hasPhoto }: { id: string; name: s
     if (Number.isNaN(otica) || Number.isNaN(joia)) { toast.error("Digite a meta só com números. Exemplo: 20.000"); return; }
     start(async () => {
       const result = await saveSellerGoal(id, otica, joia);
-      if (result.ok) { toast.success(`Meta de ${name} salva.`); setOpen(false); } else toast.error(result.message);
+      if (result.ok) { toast.success(`Meta da semana de ${name} salva.`); setOpen(false); } else toast.error(result.message);
     });
   }
 
@@ -59,14 +59,14 @@ export function SellerEditor({ id, name, goal, hasPhoto }: { id: string; name: s
       {open ? (
         <form onSubmit={(event) => { event.preventDefault(); save(new FormData(event.currentTarget)); }} className="mt-3 flex flex-col gap-3 rounded-lg bg-[var(--background)] p-3">
           <div className="grid grid-cols-2 gap-2">
-            <label className="flex flex-col gap-1 text-xs font-medium text-[var(--muted)]">Meta de ótica no mês (R$)
+            <label className="flex flex-col gap-1 text-xs font-medium text-[var(--muted)]">Ótica por semana (R$)
               <input name="otica" inputMode="decimal" defaultValue={text(goal.otica)} placeholder="sem meta" className={field} />
             </label>
-            <label className="flex flex-col gap-1 text-xs font-medium text-[var(--muted)]">Meta de joias no mês (R$)
+            <label className="flex flex-col gap-1 text-xs font-medium text-[var(--muted)]">Joias por semana (R$)
               <input name="joia" inputMode="decimal" defaultValue={text(goal.joia)} placeholder="sem meta" className={field} />
             </label>
           </div>
-          <p className="text-xs text-[var(--muted)]">Deixe em branco para não ter meta. Vale para os próximos meses até você trocar.</p>
+          <p className="text-xs text-[var(--muted)]">Deixe em branco para não ter meta. Vale de segunda a domingo e se repete nas próximas semanas até você trocar.</p>
           <div className="flex flex-wrap gap-2">
             <Button type="submit" disabled={pending}>{pending ? "Salvando..." : "Salvar meta"}</Button>
             <Button type="button" variant="secondary" disabled={pending} onClick={() => fileRef.current?.click()}><Camera size={15} /> {hasPhoto ? "Trocar foto" : "Colocar foto"}</Button>

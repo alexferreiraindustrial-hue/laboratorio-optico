@@ -1,12 +1,13 @@
 "use client";
 
-import { ArrowLeft, ChevronRight, Search, TriangleAlert } from "lucide-react";
+import { ArrowLeft, ChevronRight, LayoutGrid, List, Search, TriangleAlert } from "lucide-react";
 import Link from "next/link";
-import { DUE_GROUPS, MANAGER_STAGES, MANAGER_VIEWS, countStages, dueGroup, filterManagerOrders, groupBySeller, isOpen, isReady, managerQuery, managerStage, type ManagerFilters, type StageCounts } from "@/lib/domain/manager";
+import { DUE_GROUPS, MANAGER_STAGES, MANAGER_VIEWS, NO_SELLER, countStages, dueGroup, filterManagerOrders, groupBySeller, isOpen, isReady, managerLate, managerQuery, managerStage, type ManagerFilters, type StageCounts } from "@/lib/domain/manager";
 import { SELLER_STAGES } from "@/lib/domain/portal-stages";
 import { cn } from "@/lib/utils";
 import type { ManagerOrder, ManagerOverview } from "@/server/manager";
 import { managerSignOut } from "@/server/manager-actions";
+import { OrderList } from "./order-list";
 import { Brand, OrderSection, Picture, RefreshSoon, Summary, portalForecast } from "./portal-view";
 import { Button } from "./ui";
 
@@ -19,12 +20,16 @@ const stageLabel = (key: string) => LABEL[key] ?? SELLER_STAGES.find((stage) => 
 
 const EMPTY = "rounded-2xl border border-dashed border-[var(--line)] bg-[var(--surface)] px-4 py-10 text-center text-sm text-[var(--muted)]";
 
-const link = (filters: ManagerFilters) => `/gerente${managerQuery(filters)}`;
-
 function resultText(total: number, filters: ManagerFilters) {
   const many = total === 1 ? "" : "s";
   const stage = filters.etapa === "atrasadas" ? ` atrasado${many}` : filters.etapa === "producao" ? " em produção" : filters.etapa === "prontas" ? ` pronto${many} na gaveta` : "";
   return `${total} serviço${many}${stage}${filters.q?.trim() ? ` para “${filters.q.trim()}”` : ""}`;
+}
+
+/** Na lista: atrasados primeiro, depois pelo prazo mais próximo; prontos no fim. */
+function sortForList(rows: ManagerOrder[]) {
+  const rank = (row: ManagerOrder) => (managerLate(row) ? 0 : isReady(row) ? 2 : 1);
+  return [...rows].sort((a, b) => rank(a) - rank(b) || (a.due_at ?? "9").localeCompare(b.due_at ?? "9"));
 }
 
 type Section = { key: string; title: string; picture?: string; rows: ManagerOrder[] };
@@ -51,6 +56,9 @@ export function ManagerHome({ data, filters, history }: { data: ManagerOverview;
   const seller = groups.find((group) => group.id === filters.v) ?? null;
   const v = seller?.id;
   const etapa = filters.etapa;
+  const modo = filters.modo === "lista" ? "lista" : undefined;
+  // O modo escolhido (lista ou cartões) acompanha todos os botões.
+  const link = (next: ManagerFilters) => `/gerente${managerQuery({ modo, ...next })}`;
   const searching = Boolean(filters.q?.trim());
   const counts = seller?.counts ?? countStages(data.orders);
   const chosen = MANAGER_VIEWS.find((item) => item.key === filters.ver)?.key ?? "vendedoras";
@@ -59,6 +67,7 @@ export function ManagerHome({ data, filters, history }: { data: ManagerOverview;
   const found = listing ? filterManagerOrders(data.orders, { v, etapa, q: filters.q }) : [];
   // Entregues só aparecem quando são pedidas ou encontradas na busca.
   // Escolher uma etapa ou buscar mostra por etapa, salvo quando a visualização é de prazo ou assistência.
+  const query = managerQuery({ ver, modo, v, etapa, q: filters.q });
   const sections = sectionsFor(chosen, found, etapa === "entregue" || searching).filter((section) => section.rows.length);
 
   return (
@@ -122,6 +131,7 @@ export function ManagerHome({ data, filters, history }: { data: ManagerOverview;
 
       <form action="/gerente" className="flex gap-2.5">
         {ver ? <input type="hidden" name="ver" value={ver} /> : null}
+        {modo ? <input type="hidden" name="modo" value={modo} /> : null}
         {v ? <input type="hidden" name="v" value={v} /> : null}
         <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 text-[var(--muted)] focus-within:border-[var(--focus)]">
           <Search size={17} aria-hidden className="shrink-0" />
@@ -130,6 +140,16 @@ export function ManagerHome({ data, filters, history }: { data: ManagerOverview;
         </label>
         <Button type="submit" className="h-11 px-5">Buscar</Button>
       </form>
+
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm font-semibold">{listing ? "Serviços" : "Por vendedora"}</p>
+        <div role="group" aria-label="Modo de exibição" className="flex rounded-xl border border-[var(--line)] bg-[var(--surface)] p-0.5">
+          {([[undefined, "Cartões", LayoutGrid], ["lista", "Lista", List]] as const).map(([key, label, Icon]) => (
+            <Link key={label} href={link({ ver, modo: key, v, etapa, q: filters.q })} scroll={false} aria-current={modo === key ? "true" : undefined}
+              className={cn("inline-flex min-h-10 items-center gap-1.5 rounded-[10px] px-3 text-sm font-semibold", modo === key ? "bg-[var(--accent-soft)] text-[var(--link)]" : "text-[var(--muted)]")}><Icon size={16} aria-hidden />{label}</Link>
+          ))}
+        </div>
+      </div>
 
       {history}
 
@@ -141,14 +161,22 @@ export function ManagerHome({ data, filters, history }: { data: ManagerOverview;
               <Link href={link({ ver, v })} className="flex min-h-11 items-center font-semibold text-[var(--link)]">Limpar filtro</Link>
             </p>
           ) : null}
-          {sections.map(({ key, title, picture, rows }) => (
-            <OrderSection key={key} title={title} picture={picture ? <Picture name={picture} size={26} /> : undefined} items={rows.map((order) => ({ order, forecast: portalForecast(order) }))} base="/gerente" query={managerQuery({ ver, v, etapa, q: filters.q })} muted={key === "entregue"} />
+          {sections.map(({ key, title, picture, rows }) => modo ? (
+            <OrderList key={key} title={title} picture={picture ? <Picture name={picture} size={26} /> : undefined} rows={rows} base="/gerente" query={query} stageLabel={stageLabel} showSeller={!v} />
+          ) : (
+            <OrderSection key={key} title={title} picture={picture ? <Picture name={picture} size={26} /> : undefined} items={rows.map((order) => ({ order, forecast: portalForecast(order) }))} base="/gerente" query={query} muted={key === "entregue"} />
           ))}
           {sections.length ? null : <p className={EMPTY}>Nenhum serviço aqui.</p>}
         </>
+      ) : modo ? (
+        <>
+          {groups.map((group) => ({ group, rows: data.orders.filter((order) => (order.seller_id ?? NO_SELLER) === group.id && order.status !== "entregue" && order.status !== "cancelado") })).filter(({ rows }) => rows.length).map(({ group, rows }) => (
+            <OrderList key={group.id} title={group.name} rows={sortForList(rows)} base="/gerente" query={query} stageLabel={stageLabel} showSeller={false} />
+          ))}
+          {counts.total ? null : <p className={EMPTY}>Nenhum serviço aqui.</p>}
+        </>
       ) : (
         <section className="flex flex-col gap-2.5">
-          <h2 className="text-sm font-semibold">Por vendedora</h2>
           <div className="grid gap-2.5 md:grid-cols-2">
             {groups.map((group) => <SellerCard key={group.id} href={link({ v: group.id })} name={group.name} counts={group.counts} />)}
           </div>

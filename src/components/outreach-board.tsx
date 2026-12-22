@@ -1,5 +1,6 @@
-import { AlertTriangle, Check, Clock3 } from "lucide-react";
-import { SALE_LABEL, addSales, addTotals, boardInsights, lastDays, money, monthPace, percent, plural, properName, rhythmOf, sellerStory, type BoardSeller, type Insight } from "@/lib/domain/outreach-board";
+import { AlertTriangle, Check, Clock3, MessageSquareText } from "lucide-react";
+import Link from "next/link";
+import { SALE_LABEL, addSales, addTotals, boardInsights, lastDays, money, percent, plural, properName, rhythmOf, sellerStory, weekDays, type BoardSeller, type Goal, type Insight, type SalesSum } from "@/lib/domain/outreach-board";
 import type { OutreachPeriodRow, OutreachSummary } from "@/server/outreach";
 import { cn } from "@/lib/utils";
 import { SellerEditor } from "./outreach-seller-editor";
@@ -8,38 +9,46 @@ import { GoalBars, RhythmBadge, SERIES, SellerAvatar, UpliftText, YearBars } fro
 
 const panel = "rounded-[var(--radius-panel)] border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-5";
 const WEEK = ["D", "S", "T", "Q", "Q", "S", "S"];
+const ddmm = (day: string) => `${day.slice(8)}/${day.slice(5, 7)}`;
 const weekday = (day: string) => new Date(`${day}T12:00:00Z`).getUTCDay();
 
-/** Acompanhamento da equipe: vendas e metas, avisos, cartão de cada vendedora, ritmo e projeção. */
-export function OutreachBoard({ data, periodLabel }: { data: OutreachSummary; periodLabel: string }) {
-  const { settings, today } = data;
-  const ideal = settings.daily_ideal;
-  const periodRows = new Map(data.period.sellers.map((row) => [row.id, row]));
-  // Quem já começou aparece primeiro; depois, quem vendeu mais no mês.
-  const sold = (seller: BoardSeller) => Number(seller.month.otica) + Number(seller.month.joia);
-  const sellers = [...data.board.sellers].sort((a, b) => Number(b.started) - Number(a.started) || sold(b) - sold(a) || a.name.localeCompare(b.name));
-  const active = sellers.filter((seller) => seller.started);
-  const insights = boardInsights(sellers, today, ideal);
-  const totals = addTotals(sellers.map((seller) => seller.sheet));
-  const missingSheet = active.filter((seller) => !seller.sheet).map((seller) => properName(seller.name));
+const sold = (sum: SalesSum) => Number(sum.otica) + Number(sum.joia);
+const teamGoal = (goals: Goal[], kind: "otica" | "joia") => goals.reduce((sum, goal) => sum + Number(goal[kind] ?? 0), 0) || null;
 
+/** Aba Semana: vendas contra a meta da semana, avisos e o cartão de cada vendedora. */
+export function OutreachWeek({ data, messagesHref }: { data: OutreachSummary; messagesHref: (seller: string) => string }) {
+  const { settings, today } = data;
+  const periodRows = new Map(data.period.sellers.map((row) => [row.id, row]));
+  // Quem já começou aparece primeiro; depois, quem vendeu mais na semana.
+  const sellers = [...data.board.sellers].sort((a, b) => Number(b.started) - Number(a.started) || sold(b.week) - sold(a.week) || a.name.localeCompare(b.name));
   return (
     <>
       <div className="grid gap-4 lg:grid-cols-[1.25fr_1fr]">
-        <TeamMonth sellers={sellers} today={today} />
-        <Attention insights={insights} />
+        <TeamWeek sellers={sellers} today={today} />
+        <Attention insights={boardInsights(sellers, today, settings.daily_ideal)} />
       </div>
-
-      <Funnel rows={data.period.sellers} label={periodLabel} sellers={sellers} />
-
       <section>
-        <h2 className="mb-3 text-lg font-semibold tracking-tight">Cada vendedora</h2>
+        <h2 className="mb-3 text-lg font-semibold tracking-tight">Cada vendedora nesta semana</h2>
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {sellers.map((seller) => <SellerCard key={seller.id} seller={seller} row={periodRows.get(seller.id)} today={today} ideal={ideal} periodLabel={periodLabel} />)}
+          {sellers.map((seller) => <SellerCard key={seller.id} seller={seller} row={periodRows.get(seller.id)} today={today} ideal={settings.daily_ideal} messagesHref={messagesHref(seller.id)} />)}
         </div>
       </section>
+    </>
+  );
+}
 
-      {active.length ? <RhythmMap sellers={active} today={today} ideal={ideal} max={settings.daily_max} /> : null}
+/** Aba Detalhes: funil do período, ritmo de 28 dias, compras por ano e projeção. */
+export function OutreachDetails({ data, periodLabel }: { data: OutreachSummary; periodLabel: string }) {
+  const { settings, today } = data;
+  const periodRows = new Map(data.period.sellers.map((row) => [row.id, row]));
+  const sellers = data.board.sellers;
+  const active = sellers.filter((seller) => seller.started);
+  const totals = addTotals(sellers.map((seller) => seller.sheet));
+  const missingSheet = active.filter((seller) => !seller.sheet).map((seller) => properName(seller.name));
+  return (
+    <>
+      <Funnel rows={data.period.sellers} label={periodLabel} sellers={sellers} />
+      {active.length ? <RhythmMap sellers={active} today={today} ideal={settings.daily_ideal} max={settings.daily_max} /> : null}
 
       <div className="grid gap-4 lg:grid-cols-[1fr_1.25fr]">
         <section className={panel}>
@@ -60,21 +69,20 @@ export function OutreachBoard({ data, periodLabel }: { data: OutreachSummary; pe
   );
 }
 
-function TeamMonth({ sellers, today }: { sellers: BoardSeller[]; today: string }) {
-  const month = addSales(sellers.map((seller) => seller.month));
-  const goalOf = (kind: "otica" | "joia") => sellers.reduce((sum, seller) => sum + Number(seller.goal[kind] ?? 0), 0) || null;
-  const total = month.otica + month.joia;
-  const pace = monthPace(today);
+function TeamWeek({ sellers, today }: { sellers: BoardSeller[]; today: string }) {
+  const week = addSales(sellers.map((seller) => seller.week));
+  const last = addSales(sellers.map((seller) => seller.last_week));
+  const goals = sellers.map((seller) => seller.goal);
+  const days = weekDays(today);
   return (
     <section className={panel}>
-      <h2 className="text-sm font-semibold text-[var(--muted)]">Vendas da equipe pelo WhatsApp neste mês</h2>
+      <h2 className="text-sm font-semibold text-[var(--muted)]">Vendas da equipe pelo WhatsApp · semana de {ddmm(days[0])} a {ddmm(days[6])}</h2>
       <p className="mt-1 flex flex-wrap items-baseline gap-x-3">
-        <b className="tabular text-4xl font-semibold tracking-tight">{money(total)}</b>
-        <span className="text-sm text-[var(--muted)]">{plural(month.count, "venda", "vendas")}{month.count ? ` · média de ${money(total / month.count)}` : ""}</span>
+        <b className="tabular text-4xl font-semibold tracking-tight">{money(sold(week))}</b>
+        <span className="text-sm text-[var(--muted)]">{plural(week.count, "venda", "vendas")} · semana passada {money(sold(last))}</span>
       </p>
-      <div className="mt-4"><GoalBars goal={{ otica: goalOf("otica"), joia: goalOf("joia") }} month={month} today={today} /></div>
-      <p className="mt-4 border-t border-[var(--line)] pt-3 text-sm"><UpliftText sales={month} /></p>
-      <p className="mt-1 text-xs text-[var(--muted)]">Dia {pace.day} de {pace.length}. O traço nas barras mostra onde a meta deveria estar hoje. Entram só as vendas que as vendedoras registraram.</p>
+      <div className="mt-4"><GoalBars goal={{ otica: teamGoal(goals, "otica"), joia: teamGoal(goals, "joia") }} week={week} today={today} /></div>
+      <p className="mt-3 text-xs text-[var(--muted)]">O traço na barra mostra onde a meta deveria estar hoje. Entram só as vendas que as vendedoras registraram.</p>
     </section>
   );
 }
@@ -130,7 +138,8 @@ function Funnel({ rows, label, sellers }: { rows: OutreachPeriodRow[]; label: st
           </div>
         ))}
       </div>
-      <p className="mt-4 flex flex-wrap gap-x-5 gap-y-1 border-t border-[var(--line)] pt-3 text-sm">
+      <p className="mt-4 text-sm"><UpliftText sales={sales} /></p>
+      <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 border-t border-[var(--line)] pt-3 text-sm">
         <span>Vendido no período: <b>{money(sales.otica + sales.joia)}</b></span>
         {(["otica", "joia"] as const).map((kind) => <span key={kind} className="inline-flex items-center gap-1.5 text-[var(--muted)]"><i aria-hidden className="h-2.5 w-2.5 rounded-sm" style={{ background: SERIES[kind] }} />{SALE_LABEL[kind]} {money(sales[kind])}</span>)}
       </p>
@@ -138,45 +147,69 @@ function Funnel({ rows, label, sellers }: { rows: OutreachPeriodRow[]; label: st
   );
 }
 
-function SellerCard({ seller, row, today, ideal, periodLabel }: { seller: BoardSeller; row?: OutreachPeriodRow; today: string; ideal: number; periodLabel: string }) {
-  const rhythm = rhythmOf(seller, today, ideal);
+function SellerCard({ seller, row, today, ideal, messagesHref }: { seller: BoardSeller; row?: OutreachPeriodRow; today: string; ideal: number; messagesHref: string }) {
   const numbers = [
-    { label: "Mensagens", value: row?.sent ?? 0, hint: `${row?.active_days ?? 0} dias` },
-    { label: "Respostas", value: row?.reached_answered ?? 0, hint: `${percent(row?.reached_answered ?? 0, row?.reached ?? 0)}%` },
-    { label: "Vão vir", value: seller.coming, hint: "agora" },
-    { label: "Compraram", value: row?.reached_bought ?? 0, hint: `${percent(row?.reached_bought ?? 0, row?.reached ?? 0)}%` },
+    { label: "Mensagens", value: row?.sent ?? 0 },
+    { label: "Respostas", value: row?.reached_answered ?? 0 },
+    { label: "Vão vir", value: seller.coming },
+    { label: "Compraram", value: row?.reached_bought ?? 0 },
   ];
+  const lastGoal = Number(seller.last_goal.otica ?? 0) + Number(seller.last_goal.joia ?? 0);
   return (
     <article className={cn(panel, "flex flex-col gap-4")}>
       <div className="flex items-center gap-3">
-        <SellerAvatar name={seller.name} photo={seller.photo} size={76} sent={seller.daily[today]?.sent ?? 0} ideal={ideal} />
+        <SellerAvatar name={seller.name} photo={seller.photo} size={72} sent={seller.daily[today]?.sent ?? 0} ideal={ideal} />
         <div className="min-w-0 flex-1">
           <h3 className="truncate text-lg font-semibold tracking-tight">{properName(seller.name)}</h3>
-          <div className="mt-1"><RhythmBadge rhythm={rhythm} /></div>
+          <div className="mt-1"><RhythmBadge rhythm={rhythmOf(seller, today, ideal)} /></div>
         </div>
       </div>
-      <p className="text-sm leading-relaxed">{sellerStory(seller, today, ideal)}</p>
+
+      <div>
+        <p className="mb-2 text-xs font-medium text-[var(--muted)]">Meta da semana</p>
+        <GoalBars goal={seller.goal} week={seller.week} today={today} />
+      </div>
+
       {seller.started ? (
-        <div>
-          <p className="mb-1.5 text-xs text-[var(--muted)]">{periodLabel}</p>
+        <>
+          <WeekStrip seller={seller} today={today} ideal={ideal} />
           <dl className="grid grid-cols-4 divide-x divide-[var(--line)] rounded-lg bg-[var(--background)] py-2.5 text-center">
             {numbers.map((item) => (
               <div key={item.label} className="flex min-w-0 flex-col px-1">
                 <dt className="order-2 mt-1 truncate text-[11px] text-[var(--muted)]" title={item.label}>{item.label}</dt>
                 <dd className="tabular order-1 text-lg font-semibold leading-none">{item.value}</dd>
-                <dd className="order-3 text-[11px] text-[var(--muted)]">{item.hint}</dd>
               </div>
             ))}
           </dl>
-        </div>
+        </>
       ) : null}
-      <div>
-        <p className="mb-2 text-xs text-[var(--muted)]">Vendas do mês</p>
-        <GoalBars goal={seller.goal} month={seller.month} today={today} />
-        {seller.month.previous > 0 ? <p className="mt-2 text-xs"><UpliftText sales={seller.month} /></p> : null}
+      <p className="text-sm leading-relaxed">{sellerStory(seller, today, ideal)}</p>
+      <p className="text-xs text-[var(--muted)]">Semana passada {money(sold(seller.last_week))}{lastGoal ? ` (${percent(sold(seller.last_week), lastGoal)}% da meta)` : ""} · no mês {money(sold(seller.month))}</p>
+      <div className="mt-auto flex flex-col gap-2">
+        {seller.started ? <Link href={messagesHref} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[var(--accent-soft)] text-sm font-semibold text-[var(--accent-strong)]"><MessageSquareText size={16} aria-hidden /> Ver mensagens enviadas</Link> : null}
+        <SellerEditor id={seller.id} name={seller.name} goal={seller.goal} hasPhoto={Boolean(seller.photo)} />
       </div>
-      <div className="mt-auto"><SellerEditor id={seller.id} name={seller.name} goal={seller.goal} hasPhoto={Boolean(seller.photo)} /></div>
     </article>
+  );
+}
+
+/** Mensagens de cada dia da semana. Verde: meta do dia batida. */
+function WeekStrip({ seller, today, ideal }: { seller: BoardSeller; today: string; ideal: number }) {
+  return (
+    <div>
+      <p className="mb-2 text-xs font-medium text-[var(--muted)]">Mensagens por dia · meta {ideal}</p>
+      <ol className="grid grid-cols-7 gap-1 text-center">
+        {weekDays(today).map((day, index) => {
+          const sent = Number(seller.daily[day]?.sent ?? 0);
+          return (
+            <li key={day} title={`${ddmm(day)}: ${plural(sent, "mensagem", "mensagens")}`} className={cn("rounded-lg py-1.5", sent >= ideal ? "bg-[var(--ok-soft)] text-[var(--ok)]" : sent ? "bg-[var(--warning-soft)] text-[var(--warning)]" : "bg-[var(--background)] text-[var(--muted)]", day === today && "ring-2 ring-[var(--ink)]")}>
+              <span className="block text-[10px] font-medium">{["seg", "ter", "qua", "qui", "sex", "sáb", "dom"][index]}</span>
+              <b className="tabular block text-base leading-tight">{day > today ? "–" : sent}</b>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
   );
 }
 

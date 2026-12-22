@@ -3,8 +3,12 @@ import type { SheetCustomer } from "./customer-sheet";
 import { segmentOf, ticket } from "./outreach";
 
 export type SaleKind = "otica" | "joia";
+/** Meta da semana (segunda a domingo). */
 export type Goal = { otica: number | null; joia: number | null };
 export type SalesSum = { count: number; otica: number; joia: number; compared: number; previous: number };
+/** Abas do acompanhamento da gestão. */
+export type OutreachTab = "semana" | "mensagens" | "detalhes";
+export const outreachTab = (value: string | undefined): OutreachTab => (value === "mensagens" || value === "detalhes" ? value : "semana");
 export type YearSum = { customers: number; total: number };
 export type SheetTotals = {
   recent_customers: number;
@@ -19,6 +23,9 @@ export type BoardSeller = {
   started: boolean;
   photo: string | null;
   goal: Goal;
+  last_goal: Goal;
+  week: SalesSum;
+  last_week: SalesSum;
   month: SalesSum;
   period: SalesSum;
   daily: Record<string, { sent: number; answered: number }>;
@@ -93,9 +100,26 @@ export function upliftOf(sales: Pick<SalesSum, "compared" | "previous">) {
   return Number(sales.previous) > 0 ? Math.round((Number(sales.compared) / Number(sales.previous) - 1) * 100) : null;
 }
 
-export function monthPace(today: string) {
-  const [year, month, day] = today.split("-").map(Number);
-  const length = new Date(Date.UTC(year, month, 0)).getUTCDate();
+/** Segunda-feira da semana de "today". */
+export function weekStart(today: string) {
+  const date = new Date(`${today}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7));
+  return date.toISOString().slice(0, 10);
+}
+
+export function weekDays(today: string) {
+  const start = weekStart(today);
+  return Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(`${start}T12:00:00Z`);
+    date.setUTCDate(date.getUTCDate() + index);
+    return date.toISOString().slice(0, 10);
+  });
+}
+
+/** Andamento da semana de trabalho, de segunda a sábado. Domingo conta como fim da semana. */
+export function weekPace(today: string) {
+  const length = 6;
+  const day = Math.min(length, daysBetween(weekStart(today), today) + 1);
   return { day, length, left: length - day, expected: Math.round((day / length) * 100) };
 }
 
@@ -103,8 +127,8 @@ export function monthPace(today: string) {
 export function goalText(sold: number, goal: number | null, today: string) {
   if (!goal) return "Sem meta definida";
   if (sold >= goal) return "Meta batida";
-  const pace = monthPace(today);
-  return `Faltam ${money(goal - sold)} ${pace.left ? `em ${plural(pace.left, "dia", "dias")}` : "hoje, último dia"}`;
+  const left = weekPace(today).left;
+  return `Faltam ${money(goal - sold)}${left ? " até sábado" : " · último dia da semana"}`;
 }
 
 export function daysBetween(from: string, to: string) {
@@ -151,7 +175,7 @@ export type Insight = { tone: "danger" | "warning" | "ok"; seller: string; text:
 /** Avisos para a gestão, do mais urgente para o mais leve. */
 export function boardInsights(sellers: BoardSeller[], today: string, ideal: number): Insight[] {
   const list: Insight[] = [];
-  const pace = monthPace(today);
+  const pace = weekPace(today);
   for (const seller of sellers) {
     const rhythm = rhythmOf(seller, today, ideal);
     if (rhythm.key === "parada") list.push({ tone: "danger", seller: properName(seller.name), text: rhythm.idle === null ? "não mandou mensagem nos últimos 28 dias." : `está há ${rhythm.idle} dias úteis sem mandar mensagem.` });
@@ -159,9 +183,9 @@ export function boardInsights(sellers: BoardSeller[], today: string, ideal: numb
     for (const kind of ["otica", "joia"] as const) {
       const goal = seller.goal[kind];
       if (!goal) continue;
-      const done = percent(seller.month[kind], goal);
-      if (done >= 100) list.push({ tone: "ok", seller: properName(seller.name), text: `bateu a meta de ${SALE_LABEL[kind].toLowerCase()} do mês (${done}%).` });
-      else if (pace.day >= 5 && done < pace.expected - 25) list.push({ tone: "warning", seller: properName(seller.name), text: `está com ${done}% da meta de ${SALE_LABEL[kind].toLowerCase()}, e o mês já passou de ${pace.expected}%.` });
+      const done = percent(seller.week[kind], goal);
+      if (done >= 100) list.push({ tone: "ok", seller: properName(seller.name), text: `bateu a meta de ${SALE_LABEL[kind].toLowerCase()} da semana (${done}%).` });
+      else if (pace.day >= 3 && done < pace.expected - 25) list.push({ tone: "warning", seller: properName(seller.name), text: `está com ${done}% da meta de ${SALE_LABEL[kind].toLowerCase()}; para hoje, o esperado era ${pace.expected}%.` });
     }
     if (!seller.started) list.push({ tone: "warning", seller: properName(seller.name), text: "ainda não começou a usar." });
   }
@@ -178,9 +202,9 @@ export function parseMoney(text: string) {
   return Number.isFinite(value) ? Math.round(value * 100) / 100 : null;
 }
 
-/** "GIL SOUZA" vira "Gil Souza". */
+/** "ANA DE SOUZA" vira "Ana de Souza". */
 export function properName(name: string) {
-  return name.trim().toLowerCase().replace(/(^|\s)\S/g, (letter) => letter.toUpperCase());
+  return name.trim().toLowerCase().replace(/(^|\s)\S/g, (letter) => letter.toUpperCase()).replace(/ (D[aeo]s?|E)(?= )/g, (word) => word.toLowerCase());
 }
 
 export function initials(name: string) {

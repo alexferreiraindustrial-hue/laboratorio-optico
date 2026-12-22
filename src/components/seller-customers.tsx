@@ -44,7 +44,7 @@ const SEGMENT_TONE: Record<OutreachSegment, string> = {
 };
 
 // A planilha fica só neste navegador e só no dia em que foi carregada.
-// Nome, telefone e valores de cliente nunca vão para o servidor.
+// Telefone e valores nunca são gravados no servidor. Ao mandar mensagem, a gestão vê nome, hora e texto por 30 dias.
 const STORE_KEY = "oticahub-clientes-do-dia";
 type DayStore = { day: string; seller: string; rows: SheetCustomer[]; notes: Record<string, string>; sold?: string[] };
 
@@ -72,7 +72,7 @@ export function SellerCustomers(props: { sellerName: string; initial: SellerOutr
 }
 
 function CustomersOfTheDay({ sellerName, initial, initialMe }: { sellerName: string; initial: SellerOutreachState; initialMe: SellerMe | null }) {
-  const [me, setMe] = useState<SellerMe>(initialMe ?? { photo: null, goal: { otica: null, joia: null }, month: EMPTY_SALES, sales: [] });
+  const [me, setMe] = useState<SellerMe>(initialMe ?? { photo: null, goal: { otica: null, joia: null }, week: EMPTY_SALES, month: EMPTY_SALES, sales: [] });
   const [selling, setSelling] = useState<string | null>(null);
   const [store, setStore] = useState<DayStore | null>(() => readStore(initial.today, sellerName));
   const [contacts, setContacts] = useState(initial.contacts);
@@ -160,7 +160,7 @@ function CustomersOfTheDay({ sellerName, initial, initialMe }: { sellerName: str
   const visiting = enriched.filter((item) => item.status === "vaivir").length;
   const totals = useMemo(() => (store ? sheetTotals(store.rows, year) : null), [store, year]);
   const story = sellerStory({
-    id: "", name: sellerName, started: true, photo: null, goal: me.goal, month: me.month, period: me.month, sheet: null,
+    id: "", name: sellerName, started: true, photo: null, goal: me.goal, last_goal: me.goal, week: me.week, last_week: EMPTY_SALES, month: me.month, period: me.month, sheet: null,
     daily: Object.fromEntries(Object.entries(days).map(([day, sent]) => [day, { sent, answered: 0 }])),
     waiting: enriched.filter((item) => item.status === "avisado").length, talking, coming: visiting,
   }, initial.today, settings.daily_ideal);
@@ -194,7 +194,7 @@ function CustomersOfTheDay({ sellerName, initial, initialMe }: { sellerName: str
     window.open(whatsappLink(phone, text, mode), "oticahub_whatsapp");
     // Espera um pouco diferente a cada envio, para não ficar com cara de robô.
     setNextAllowed(clock() + settings.gap_seconds * (1 + jitter() * 0.6) * 1000);
-    const result = await markCustomerSent(phone);
+    const result = await markCustomerSent(phone, customer.name, text);
     if (!result.ok) { showError(result.message); return; }
     setContact(phone, { status: ["pendente", "avisado"].includes(customer.status) ? "avisado" : customer.status, last_sent: initial.today, sent_days: [...customer.sent_days.filter((day) => day !== initial.today), initial.today] });
     setDays((current) => ({ ...current, [initial.today]: result.data?.sent_today ?? sentToday + 1 }));
@@ -331,8 +331,9 @@ function CustomersOfTheDay({ sellerName, initial, initialMe }: { sellerName: str
           </div>
         </div>
         <div>
-          <h2 className="mb-3 text-sm font-semibold">Suas vendas pelo WhatsApp neste mês</h2>
-          <GoalBars goal={me.goal} month={me.month} today={initial.today} />
+          <h2 className="mb-3 text-sm font-semibold">Sua meta da semana</h2>
+          <GoalBars goal={me.goal} week={me.week} today={initial.today} />
+          <p className="mt-3 text-xs text-[var(--muted)]">No mês você já vendeu <b className="text-[var(--ink)]">{money(me.month.otica + me.month.joia)}</b> pelo WhatsApp.</p>
           {me.sales.length ? (
             <details className="mt-3 text-sm">
               <summary className="cursor-pointer font-semibold text-[var(--link)]">Ver {plural(me.sales.length, "venda registrada", "vendas registradas")}</summary>
@@ -356,7 +357,7 @@ function CustomersOfTheDay({ sellerName, initial, initialMe }: { sellerName: str
           className="flex flex-col items-center gap-3 rounded-[var(--radius-panel)] border-2 border-dashed border-[var(--line)] bg-[var(--surface)] px-6 py-12 text-center hover:border-[var(--accent)]">
           <OutreachIcon name="planilha" size={64} />
           <b className="text-lg">Arraste aqui a sua planilha de compradores</b>
-          <span className="max-w-md text-sm text-[var(--muted)]">Arraste ou escolha a planilha do Excel (colunas Cliente, Ddd, Celular e os anos de compra). Os clientes aparecem só neste navegador e somem no fim do dia: o sistema não guarda nomes nem telefones. Amanhã é só carregar a planilha de novo.</span>
+          <span className="max-w-md text-sm text-[var(--muted)]">Arraste ou escolha a planilha do Excel (colunas Cliente, Ddd, Celular e os anos de compra). A planilha fica só neste navegador e some no fim do dia. Amanhã é só carregar de novo.</span>
         </button>
       ) : (
         <>
@@ -536,7 +537,7 @@ function CustomersOfTheDay({ sellerName, initial, initialMe }: { sellerName: str
             {list.length > 200 ? <p className="text-center text-xs text-[var(--muted)]">Mostrando os 200 primeiros. Use a busca ou os filtros para ver os outros.</p> : null}
             {!list.length ? <p className="rounded-[var(--radius-panel)] border border-[var(--line)] bg-[var(--surface)] p-6 text-center text-sm text-[var(--muted)]">Nenhum cliente com esses filtros.</p> : null}
           </section>
-          <p className="text-center text-xs text-[var(--muted)]">As mensagens saem do seu WhatsApp, uma por vez, quando você aperta enviar. A planilha fica só neste navegador e é apagada no fim do dia.</p>
+          <p className="text-center text-xs text-[var(--muted)]">As mensagens saem do seu WhatsApp, uma por vez, quando você aperta enviar. A planilha fica só neste navegador e é apagada no fim do dia. De cada mensagem enviada, a gestão vê o nome do cliente, a hora e o texto por 30 dias.</p>
         </>
       )}
     </div>

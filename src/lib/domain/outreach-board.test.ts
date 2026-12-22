@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY_SALES, boardInsights, goalText, parseMoney, projection, rhythmOf, sellerStory, sheetTotals, upliftOf, type BoardSeller } from "./outreach-board";
+import { EMPTY_SALES, boardInsights, goalText, properName, weekDays, weekPace, parseMoney, projection, rhythmOf, sellerStory, sheetTotals, upliftOf, type BoardSeller } from "./outreach-board";
 
 const seller = (change: Partial<BoardSeller>): BoardSeller => ({
-  id: "1", name: "Gil", started: true, photo: null, goal: { otica: null, joia: null }, month: EMPTY_SALES, period: EMPTY_SALES,
+  id: "1", name: "Gil", started: true, photo: null, goal: { otica: null, joia: null }, last_goal: { otica: null, joia: null }, week: EMPTY_SALES, last_week: EMPTY_SALES, month: EMPTY_SALES, period: EMPTY_SALES,
   daily: {}, waiting: 0, talking: 0, coming: 0, sheet: null, ...change,
 });
 
@@ -35,11 +35,22 @@ describe("acompanhamento das vendedoras", () => {
   });
 
   it("escreve o que se passa e avisa a gestão", () => {
-    const gil = seller({ daily: { "2026-12-21": { sent: 5, answered: 1 } }, talking: 1, goal: { otica: 1000, joia: 2000 }, month: { ...EMPTY_SALES, otica: 1100, joia: 100 } });
+    const gil = seller({ daily: { "2026-12-21": { sent: 5, answered: 1 } }, talking: 1, goal: { otica: 1000, joia: 2000 }, week: { ...EMPTY_SALES, otica: 1100, joia: 100 } });
     expect(sellerStory(gil, "2026-12-21", 9)).toBe("Mandou 5 mensagens hoje, faltam 4 para a meta do dia. 1 cliente respondeu e espera atendimento.");
-    expect(boardInsights([gil], "2026-12-21", 9).map((item) => item.tone)).toEqual(["warning", "warning", "ok"]);
-    expect(goalText(400, 1000, "2026-12-21")).toBe("Faltam R$\u00a0600 em 10 dias");
+    expect(boardInsights([gil], "2026-12-21", 9).map((item) => item.tone)).toEqual(["warning", "ok"]);
+    expect(boardInsights([gil], "2026-12-23", 9).map((item) => item.tone)).toEqual(["warning", "warning", "ok"]);
+    expect(goalText(400, 1000, "2026-12-21")).toBe("Faltam R$\u00a0600 até sábado");
     expect(goalText(400, null, "2026-12-21")).toBe("Sem meta definida");
+  });
+
+  it("a semana vai de segunda a domingo e o ritmo conta até sábado", () => {
+    expect(weekDays("2026-12-27")).toEqual(["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25", "2026-12-26", "2026-12-27"]);
+    expect(weekPace("2026-12-21")).toEqual({ day: 1, length: 6, left: 5, expected: 17 });
+    expect(weekPace("2026-12-27")).toEqual({ day: 6, length: 6, left: 0, expected: 100 });
+  });
+
+  it("escreve o nome do cliente com maiúsculas certas", () => {
+    expect(["MARIA DE SOUZA E SILVA", "ANA DOS REIS", "DENISE"].map(properName)).toEqual(["Maria de Souza e Silva", "Ana dos Reis", "Denise"]);
   });
 
   it("entende o valor digitado", () => {

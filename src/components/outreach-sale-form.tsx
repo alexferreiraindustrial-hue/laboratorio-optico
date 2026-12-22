@@ -30,7 +30,7 @@ export function SaleForm({ name, usual, onSave, onSkip, onCancel }: {
       </div>
       <p className="text-xs text-[var(--muted)]">
         {usual ? <>Costumava gastar {money(usual)}.{rise !== null ? <b className="text-[var(--ink)]"> {rise >= 0 ? `Agora foi ${rise}% a mais.` : `Agora foi ${Math.abs(rise)}% a menos.`}</b> : null} </> : null}
-        O sistema guarda o valor, o tipo e o dia. Não guarda de qual cliente foi.
+        O sistema guarda o valor, o tipo e o dia, sem ligar ao nome do cliente.
       </p>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={!amount || pending}>{pending ? "Salvando..." : "Registrar venda"}</Button>

@@ -114,7 +114,23 @@ export function LensBoard({lane="laboratorio",sellers = [],rows,canEdit,canRelea
  const selectedIds=visible.filter(({row})=>selected.has(row.id)).map(({row})=>row.id).slice(0,100);
  function changeFilter(next:LensRisk|"todas"){setFilter(next);setSelected(new Set());}
  function release(){if(pending||!selectedIds.length)return;start(async()=>{try{const result=await quickMoveOrders(selectedIds,"aguardando_montagem","Lentes recebidas e encaminhadas à bancada");setSelected(new Set(result.results.filter(item=>!item.ok).map(item=>item.id)));if(result.ok)toast.success(result.message);if(result.results.some(item=>!item.ok)||!result.ok)toast.error(result.results.find(item=>!item.ok)?.message||result.message);router.refresh();}catch{toast.error("Falha na conexão. Confira o resultado antes de tentar novamente.");}});}
- const allChecked=visible.length>0&&visible.slice(0,100).every(({row})=>selected.has(row.id));
+ const review: typeof visible = [];
+ const regular: typeof visible = [];
+ for (const item of visible) {
+   const needsReview = lane === "laboratorio" && !item.row.lens_expected_at &&
+     !/\b(?:roya|hoya)\b/i.test(labOf(item.row));
+   (needsReview ? review : regular).push(item);
+ }
+ function group(items: typeof visible, title: string, warning = false) {
+   if (!items.length) return null;
+   return <section aria-label={title}>
+     {review.length > 0 && <div className={cn("border-t border-[var(--line)] px-4 py-3 @4xl:px-5", warning && "bg-amber-500/10")}>
+       <h3 className={cn("text-sm font-semibold", warning && "text-[var(--warning)]")}>{title} · {items.length} OS</h3>
+       {warning && <p className="mt-1 text-sm">Confirme se o pedido foi feito e em qual laboratório. O fornecedor também pode ainda não ter informado a previsão.</p>}
+     </div>}
+     <div className={cn(GRID,"grid-cols-[28px_1fr] border-t border-[var(--line)] py-1 text-xs font-semibold text-[var(--muted)]")}><label className="flex min-h-11 items-center"><input type="checkbox" aria-label={`Selecionar todas · ${title}`} disabled={pending} checked={items.slice(0,100).every(({row})=>selected.has(row.id))} onChange={event=>setSelected(event.target.checked?new Set(items.slice(0,100).map(({row})=>row.id)):new Set(selectedIds.filter(id=>!items.some(({row})=>row.id===id))))} className="h-5 !min-h-0 w-5 accent-[var(--accent)]"/></label><span><span className="hidden @4xl:inline">Cliente</span><span className="@4xl:hidden">Selecionar todas · {items.length} OS</span></span><span className="hidden @4xl:block">Laboratório</span><span className="hidden @4xl:block">Prazo do cliente</span><span className="hidden @4xl:block">Andamento da lente</span><span className="hidden text-right @4xl:block">{items.length} OS</span></div><ol>{items.map(({row})=><LensLine key={row.id} row={row} now={now} canEdit={canEdit} canRelease={canRelease} disabled={pending} selected={selected.has(row.id)} onToggle={()=>{if(!selected.has(row.id)&&selectedIds.length>=100){toast.error("Selecione até 100 OS por lote.");return;}setSelected(current=>{const next=new Set(current);if(next.has(row.id))next.delete(row.id);else next.add(row.id);return next;});}}/>)}</ol>
+   </section>;
+ }
  const moreActive=Boolean(query||seller||(filter!=="todas"&&filter!=="vai_atrasar"));
  const tiles=[tile("laboratorio","No laboratório","lentes"),tile("percurso","Em percurso","multifocal"),tile("armacao","Esperando armação","gaveta")];
  const chipClass=(active:boolean)=>cn("min-h-11 shrink-0 rounded-full border px-4 !text-sm font-semibold",active?"border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-strong)]":"border-[var(--line)] bg-[var(--surface)]");
@@ -141,7 +157,7 @@ export function LensBoard({lane="laboratorio",sellers = [],rows,canEdit,canRelea
   {lane!=="armacao"&&<LensArrivalWeek rows={queueRows} now={now}/>}</div>
   {selectedIds.length>0 && <div role="status" className="sticky top-[68px] z-10 flex flex-wrap items-center gap-2 border-t border-[var(--line)] bg-[var(--accent-soft)] px-4 py-2 text-[var(--accent-strong)] @4xl:px-5"><span className="mr-auto text-sm font-bold">{selectedIds.length} {selectedIds.length===1?"selecionada":"selecionadas"}</span><Button size="sm" variant="ghost" disabled={pending} onClick={()=>setSelected(new Set())}>Limpar seleção</Button><Button size="sm" variant="secondary" asChild><Link href={`/laboratorio/etiquetas?ids=${selectedIds.join(",")}`}><Printer size={16}/>Imprimir etiquetas</Link></Button>{canRelease&&lane!=="armacao"&&<Button size="sm" disabled={pending} onClick={release}><PackageOpen size={16}/>{pending?"Enviando…":"Marcar que chegaram"}</Button>}</div>}
   {rows.length>=500&&<p className="px-4 pb-2 text-xs text-[var(--warning)] @4xl:px-5">Exibindo até 500 OS carregadas. Use os filtros para localizar o serviço desejado.</p>}
-  {visible.length?<><div className={cn(GRID,"grid-cols-[28px_1fr] border-t border-[var(--line)] py-1 text-xs font-semibold text-[var(--muted)]")}><label className="flex min-h-11 items-center"><input type="checkbox" aria-label="Selecionar todas" disabled={pending} checked={allChecked} onChange={event=>setSelected(event.target.checked?new Set(visible.slice(0,100).map(({row})=>row.id)):new Set())} className="h-5 !min-h-0 w-5 accent-[var(--accent)]"/></label><span><span className="hidden @4xl:inline">Cliente</span><span className="@4xl:hidden">Selecionar todas · {visible.length} OS</span></span><span className="hidden @4xl:block">Laboratório</span><span className="hidden @4xl:block">Prazo do cliente</span><span className="hidden @4xl:block">Andamento da lente</span><span className="hidden text-right @4xl:block">{visible.length} OS</span></div><ol>{visible.map(({row})=><LensLine key={row.id} row={row} now={now} canEdit={canEdit} canRelease={canRelease} disabled={pending} selected={selected.has(row.id)} onToggle={()=>{if(!selected.has(row.id)&&selectedIds.length>=100){toast.error("Selecione até 100 OS por lote.");return;}setSelected(current=>{const next=new Set(current);if(next.has(row.id))next.delete(row.id);else next.add(row.id);return next;});}}/>)}</ol></>:<p className="border-t border-[var(--line)] p-8 text-center text-sm text-[var(--muted)]">{queueRows.length?"Nenhuma OS com esse filtro.":EMPTY[lane]}</p>}
+  {visible.length?<>{group(review,"Sem previsão · Conferir pedidos",true)}{group(regular,"Acompanhamento normal")}</>:<p className="border-t border-[var(--line)] p-8 text-center text-sm text-[var(--muted)]">{queueRows.length?"Nenhuma OS com esse filtro.":EMPTY[lane]}</p>}
   </div>
  </section>;
 }

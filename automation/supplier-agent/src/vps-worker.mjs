@@ -1,3 +1,4 @@
+import {scanDispatch} from './grown-dispatch.mjs';
 import {readFile,writeFile,rename,unlink,mkdir} from 'node:fs/promises';
 import path from 'node:path';
 import {providerFor,recordingGate} from './config.mjs';
@@ -18,7 +19,7 @@ export async function runWorker({context,provider=providerFor('essilor-grown'),u
  if(!/^[a-f0-9]{64}$/.test(token))throw new Error('Chave local inválida.');
  const origin=workerOrigin(process.env.LABGOLD_AGENT_ORIGIN??'https://lab.oticahub.com');
  if(provider.automationPermission!=='confirmed_by_account_owner')throw new Error('Permissão de automação não confirmada.');
- let stopped=false;context.once('close',()=>{stopped=true;});let backoff=30000;let lastLookupEnded=0;let wasPaused=true;
+ let nextScan=0;let stopped=false;context.once('close',()=>{stopped=true;});let backoff=30000;let lastLookupEnded=0;let wasPaused=true;
  async function control(payload){
   const response=await fetch(`${origin}/api/supplier-agent/control`,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},body:JSON.stringify(payload),redirect:'error',signal:AbortSignal.timeout(20000)});
   if(!response.ok){const error=new Error('Control rejected');error.status=response.status;throw error;}
@@ -48,6 +49,17 @@ export async function runWorker({context,provider=providerFor('essilor-grown'),u
    // Avisa que há uma sessão aberta: no modo automático, é o que retoma o robô depois do login.
    if(wasPaused)await heartbeat('browser_open');
    const claimed=await control({action:'claim'});backoff=30000;wasPaused=Boolean(claimed.paused);
+   if(provider.id==='essilor-grown'&&!claimed.job&&claimed.paused===false&&claimed.wait_seconds===30&&Date.now()>=nextScan){
+    nextScan=Date.now()+2*3600000;
+    try{
+     const permit=await control({action:'dispatch',rows:[]});
+     if(permit.enabled){
+      update({phase:'working'});
+      await scanDispatch(page,provider,control,isManualOpen);
+     }
+    }catch{console.log('DISPATCH_NOT_CONFIRMED');nextScan=Date.now()+1800000;}
+    finally{lastLookupEnded=Date.now();}
+   }
    if(!claimed.job){update({phase:claimed.paused?'paused':'waiting_jobs'});await sleep(Math.max(5000,Math.min(60000,(claimed.wait_seconds??30)*1000)));continue;}
    const job=claimed.job;update({phase:'working'});
    let rateLimited=null;let responseWatch;let zeissStage='navigation';

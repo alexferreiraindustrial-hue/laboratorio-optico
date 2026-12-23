@@ -4,6 +4,7 @@ import {supabaseUrl,supabaseAnonKey} from "@/lib/env";
 import {normalizeSupplierReport} from "@/lib/domain/supplier-orders";
 const phase=z.enum(["browser_open","needs_auth","needs_review","rate_limited","paused","working"]);
 const payload=z.discriminatedUnion("action",[
+ z.object({action:z.literal("dispatch"),rows:z.array(z.object({ship_day:z.iso.date(),manifest:z.string().regex(/^\d{1,25}$/),supplier_id:z.string().regex(/^\d{1,25}$/),reference:z.string().max(80)})).max(100)}),
  z.object({action:z.literal("claim")}),
  z.object({action:z.literal("heartbeat"),phase,job_id:z.uuid().optional(),lease_id:z.uuid().optional()}),
  z.object({action:z.literal("result"),job_id:z.uuid(),lease_id:z.uuid(),outcome:z.enum(["found","inconclusive","needs_auth","rate_limited"]),report:z.unknown().optional(),retry_after:z.number().int().min(0).max(2147483647).optional(),error_code:z.enum(["unsafe_payload","order_changed","account_mismatch","navigation_unconfirmed","rate_limited","needs_auth"]).optional()}),
@@ -26,6 +27,7 @@ export async function supplierAgentResponse(request:Request,client?:SupabaseClie
  try{
   let data;let error;
   if(input.action==="claim")({data,error}=await db.rpc("claim_supplier_job",{p_token:token}));
+  else if(input.action==="dispatch")({data,error}=await db.rpc("grown_dispatch_import",{p_token:token,p_rows:input.rows}));
   else if(input.action==="heartbeat"){
    if(Boolean(input.job_id)!==Boolean(input.lease_id))return response({ok:false,code:"invalid_lease"},400);
    ({data,error}=await db.rpc("supplier_agent_heartbeat",{p_token:token,p_phase:input.phase,p_job_id:input.job_id??null,p_lease_id:input.lease_id??null}));

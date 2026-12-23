@@ -74,6 +74,7 @@ export function SellerCustomers(props: { sellerName: string; initial: SellerOutr
 function CustomersOfTheDay({ sellerName, initial, initialMe }: { sellerName: string; initial: SellerOutreachState; initialMe: SellerMe | null }) {
   const [me, setMe] = useState<SellerMe>(initialMe ?? { photo: null, goal: { otica: null, joia: null }, week: EMPTY_SALES, month: EMPTY_SALES, sales: [] });
   const [selling, setSelling] = useState<string | null>(null);
+  const [milestone, setMilestone] = useState<number | null>(null);
   const [store, setStore] = useState<DayStore | null>(() => readStore(initial.today, sellerName));
   const [contacts, setContacts] = useState(initial.contacts);
   const [days, setDays] = useState(initial.days);
@@ -199,7 +200,7 @@ function CustomersOfTheDay({ sellerName, initial, initialMe }: { sellerName: str
     setContact(phone, { status: ["pendente", "avisado"].includes(customer.status) ? "avisado" : customer.status, last_sent: initial.today, sent_days: [...customer.sent_days.filter((day) => day !== initial.today), initial.today] });
     setDays((current) => ({ ...current, [initial.today]: result.data?.sent_today ?? sentToday + 1 }));
     const total = result.data?.sent_today ?? 0;
-    if (total === settings.daily_ideal) toast.success(`Meta ideal de ${settings.daily_ideal} mensagens batida hoje.`);
+    if (total === settings.daily_ideal || total === settings.daily_max) setMilestone(total);
     else toast.success(`WhatsApp de ${firstName(customer.name)} aberto. Confira a mensagem e aperte enviar.`);
   }
 
@@ -296,6 +297,7 @@ function CustomersOfTheDay({ sellerName, initial, initialMe }: { sellerName: str
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 pb-16 pt-5 sm:px-6"
       onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
       onDrop={(event) => { const file = event.dataTransfer.files?.[0]; if (file) { event.preventDefault(); upload(file); } }}>
+      {milestone !== null && <DailyCelebration total={milestone} max={settings.daily_max} name={firstName(sellerName)} day={initial.today} dismiss={() => setMilestone(null)} />}
       <header className="flex flex-wrap items-center justify-between gap-3">
         <Brand subtitle="Área do vendedor · meus clientes" />
         <Link href="/vendedor" className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[var(--line)] px-3 text-sm font-semibold text-[var(--link)]">
@@ -388,16 +390,16 @@ function CustomersOfTheDay({ sellerName, initial, initialMe }: { sellerName: str
             <div className="rounded-[var(--radius-panel)] border border-[var(--line)] bg-[var(--surface)] p-4">
               <p className="text-xs font-medium text-[var(--muted)]">Mensagens de hoje</p>
               <p className="mt-1 flex items-baseline gap-2">
-                <b className={cn("tabular text-3xl font-semibold", sentToday >= settings.daily_max ? "text-[var(--danger)]" : sentToday >= settings.daily_ideal ? "text-[var(--warning)]" : "text-[var(--ok)]")}>{sentToday}</b>
+                <b className={cn("tabular text-3xl font-semibold", sentToday >= settings.daily_max ? "text-[var(--ok)]" : sentToday >= settings.daily_ideal ? "text-[var(--warning)]" : "text-[var(--ok)]")}>{sentToday}</b>
                 <span className="text-sm text-[var(--muted)]">ideal {settings.daily_ideal} · máximo {settings.daily_max}</span>
               </p>
               <div className="relative mt-3 h-2 rounded-full bg-[var(--surface-secondary)]">
-                <i className={cn("block h-full rounded-full", sentToday >= settings.daily_max ? "bg-[var(--danger)]" : sentToday >= settings.daily_ideal ? "bg-[var(--warning)]" : "bg-[var(--ok)]")} style={{ width: `${Math.min(100, (sentToday / settings.daily_max) * 100)}%` }} />
+                <i className={cn("block h-full rounded-full", sentToday >= settings.daily_max ? "bg-[var(--ok)]" : sentToday >= settings.daily_ideal ? "bg-[var(--warning)]" : "bg-[var(--ok)]")} style={{ width: `${Math.min(100, (sentToday / settings.daily_max) * 100)}%` }} />
                 <span className="absolute -top-1 h-4 w-0.5 bg-[var(--warning)]" style={{ left: `${(settings.daily_ideal / settings.daily_max) * 100}%` }} title="Ideal do dia" />
               </div>
               <p className="mt-3 text-sm text-[var(--muted)]">
                 {sentToday >= settings.daily_max ? "Limite do dia atingido. Para proteger o número, continue amanhã."
-                  : sentToday >= settings.daily_ideal ? "Meta ideal batida. O mais seguro para o número é parar por hoje."
+                  : sentToday >= settings.daily_ideal ? `Meta cumprida! Próximo patamar: ${settings.daily_max} contatos. Respeite o intervalo entre mensagens.`
                   : wait > 0 ? `Próxima mensagem liberada em ${fmtWait(wait)}. Enquanto isso, responda quem já falou com você.`
                   : `Faltam ${settings.daily_ideal - sentToday} para a meta ideal de hoje.`}
               </p>
@@ -554,5 +556,69 @@ function Tile({ icon, label, value, hint, tone }: { icon: OutreachIconName; labe
         {hint ? <span className="block text-[11px] leading-tight text-[var(--muted)]">{hint}</span> : null}
       </div>
     </div>
+  );
+}
+
+function DailyCelebration({ total, max, name, day, dismiss }: {
+  total: number; max: number; name: string; day: string; dismiss: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const sky = useRef<HTMLDivElement>(null);
+  const final = total >= max;
+  const thanks = [
+    "Agradecemos por dedicar um tempo a cada cliente. Um simples “como você está?” pode mudar o dia de alguém.",
+    "Obrigada por ouvir com atenção e lembrar de quem já passou por aqui. É assim que a confiança cresce.",
+    "Nossa gratidão pelo seu cuidado de hoje. Cada cliente merece se sentir lembrado, e você fez a sua parte.",
+    "Que você termine o dia com orgulho do que fez. Agradecemos por cada conversa e por toda a dedicação.",
+  ];
+  useEffect(() => {
+    const box = dialog.current;
+    const field = sky.current;
+    if (!box || !field) return;
+    function reveal() {
+      if (!box || !field || box.open || document.hidden || !document.hasFocus()) return;
+      box.showModal();
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      const colors = ["#ffdd89", "#69edda", "#ff96bb", "#a3baff"];
+      const bursts = [[18, 25], [81, 30], [54, 13], [24, 76], [79, 78], [39, 20], [68, 22]];
+      bursts.slice(0, final ? 7 : 4).forEach(([x, y], n) => {
+        for (let i = 0; i < 32; i++) {
+          const spark = document.createElement("i");
+          const angle = i * Math.PI / 16 + n;
+          const radius = 9 + (i * 7 % 11);
+          const color = colors[(n + (i % 3 === 0 ? 1 : 0)) % colors.length];
+          spark.style.cssText = `position:absolute;left:${x}%;top:${y}%;width:4px;height:4px;border-radius:50%;background:${color};box-shadow:0 0 8px ${color};opacity:0`;
+          field.appendChild(spark);
+          const dx = radius * Math.cos(angle), dy = radius * Math.sin(angle);
+          spark.animate([
+            { transform: "translate(0,0)", opacity: 1 },
+            { transform: `translate(${dx * .85}vmin,${dy * .85}vmin)`, opacity: .95, offset: .48 },
+            { transform: `translate(${dx}vmin,${dy + 7}vmin) scale(.3)`, opacity: 0 },
+          ], { duration: 1450, delay: n * 390 });
+        }
+      });
+    }
+    window.addEventListener("focus", reveal);
+    document.addEventListener("visibilitychange", reveal);
+    reveal();
+    return () => {
+      window.removeEventListener("focus", reveal);
+      document.removeEventListener("visibilitychange", reveal);
+      field.replaceChildren();
+      box.close();
+    };
+  }, [final]);
+  return (
+    <dialog ref={dialog} aria-labelledby="daily-win" onCancel={dismiss}
+      className="fixed inset-0 m-auto w-[min(90vw,26rem)] overflow-visible rounded-3xl border border-amber-200/40 bg-[#102338] p-0 text-center text-white shadow-2xl backdrop:bg-[#061124]/85">
+      <div ref={sky} aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden" />
+      <div className="relative max-h-[90dvh] overflow-auto rounded-3xl bg-[#102338] px-6 py-8">
+        <p className="text-xs font-bold uppercase tracking-widest text-amber-200">{final ? "Patamar máximo" : "Meta cumprida"}</p>
+        <h2 id="daily-win" className="mt-4 text-2xl font-bold">Parabéns, {name}!</h2>
+        <p className="my-3 text-xl font-semibold text-teal-200">{total} contatos hoje</p>
+        <p className="leading-relaxed text-slate-100">{final ? thanks[Number(day.slice(-2)) % thanks.length] : `Você atingiu a meta do dia! Com mais ${max - total} contatos, você chega ao próximo patamar de ${max}. Uma conversa de cada vez!`}</p>
+        <button type="button" onClick={dismiss} className="mt-6 min-h-11 rounded-full bg-amber-200 px-7 font-bold text-slate-950">Voltar aos clientes</button>
+      </div>
+    </dialog>
   );
 }

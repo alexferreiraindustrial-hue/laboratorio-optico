@@ -22,13 +22,18 @@ function weeksFor(month:number,year:number){
  }
  return ranges;
 }
-function birthdayVersion(key:string,name:string,signature:string,late:boolean,offer:string,version:number,early=false){
+function birthdayVersion(key:string,name:string,signature:string,date:string,today:string,version:number){
  const seed=Array.from(key).reduce((n,c)=>(n*31+c.charCodeAt(0))>>>0,0);
+ const early=date>today, late=date<today;
+ const month=monthName(Number(date.slice(5,7)));
+ const label=month.charAt(0).toUpperCase()+month.slice(1);
+ const upcoming=date.slice(0,7)>today.slice(0,7);
+ const past=date.slice(0,7)<today.slice(0,7);
  const greetings=early?[
   "Oi, "+name+"! Seu aniversário está chegando e já quero te desejar muitas felicidades! 🎉",
   name+", vim deixar um abraço antecipado pelo seu aniversário! 💛",
   "Já está em contagem regressiva, "+name+"? Parabéns adiantado! 🎂",
-  "Olá, "+name+"! A equipe Gold Finger se adiantou para te desejar um lindo aniversário.",
+  "Olá, "+name+"! A equipe Goldfinger se adiantou para te desejar um lindo aniversário.",
   "Seu dia está quase aí, "+name+"! Que a comemoração seja do seu jeito.",
   "Oi, "+name+"! Antes de chegar o seu dia, quero te desejar um novo ciclo muito feliz.",
   name+", os parabéns chegaram um pouquinho mais cedo por aqui! 🥳",
@@ -45,7 +50,7 @@ function birthdayVersion(key:string,name:string,signature:string,late:boolean,of
  ]:[
   "Feliz aniversário, "+name+"! 🎉",
   "Parabéns, "+name+"! Como está sendo o seu dia?",
-  "Oi, "+name+"! A equipe Gold Finger veio te desejar um lindo aniversário. 💛",
+  "Oi, "+name+"! A equipe Goldfinger veio te desejar um lindo aniversário. 💛",
   name+", hoje é dia de celebrar você! 🎂",
   "Que alegria poder te dar os parabéns, "+name+"!",
   "Olá, "+name+"! Passando para deixar um abraço especial de aniversário.",
@@ -59,13 +64,27 @@ function birthdayVersion(key:string,name:string,signature:string,late:boolean,of
   "Que os seus planos ganhem vida neste novo ano. Estamos na torcida!",
   "Que não faltem carinho, boas risadas e momentos para guardar na memória."
  ];
- const intros=["Veja os descontos de aniversário da Gold Finger.","Para comemorar, a Gold Finger preparou estes descontos para você.","Você também pode aproveitar os descontos de aniversariante da Gold Finger."];
- const close=["Quer que eu te mostre algumas opções?","Se quiser, posso te ajudar a escolher.","Me chama por aqui se tiver alguma dúvida."];
  const n=(seed%40+version)%40;
- const parts=[greetings[n%8],wishes[n%5]];
- if(offer)parts.push(intros[n%3]+"\n"+offer,close[Math.floor(n/3)%3]);
- parts.push(signature);
- if(offer)parts.push("Se preferir não receber ofertas, é só nos avisar.");
+ const heading=upcoming?label+" está chegando! A Goldfinger preparou descontos para você aproveitar em "+month+". 🥳✨"
+  :past?"Seu aniversário foi em "+month+" e a gente não queria deixar de mandar um abraço! 💚"
+  :label+" é o seu mês e a Goldfinger preparou vantagens especiais para comemorar com você! 🥳✨";
+ const invites=[
+  "Que tal se presentear com aquela peça que chamou sua atenção? ❤️",
+  "Tem algum modelo que combina com você? Posso te mandar algumas opções por aqui. 🎁",
+  "Se pudesse escolher um presente de aniversário, o que escolheria? Me conta! 💚",
+  "Um relógio novo ou uma joia para marcar esse momento? Vou adorar te ajudar a escolher! ✨",
+  "Que tal experimentar uma armação diferente ou os óculos de sol que você tanto queria? 🕶️"
+ ];
+ const parts=["🎉💚 "+greetings[n%8]+" "+wishes[n%5],heading,
+  "🎁 *SEU MÊS, SEUS DESCONTOS!*",
+  "💍 *40% OFF* em joias de ouro e prata!\n🕶️ *30% OFF* em óculos de sol e armações!\n⌚ *30% OFF* em relógios!\n👓 *20% OFF* em lentes!",
+  "Descontos válidos no mês do aniversário. Produtos com preço promocional não participam."];
+ if(past)parts.push("O mês da promoção já passou, mas o carinho continua. Esperamos te ver em breve! 💚");
+ else {
+  parts.push(month==="dezembro"&&n%5===0?"Com o fim do ano chegando, que tal se presentear ou surpreender alguém especial? ❤️🎁":invites[n%5]);
+  parts.push("*Venha comemorar com a gente!* Esperamos por você na Goldfinger"+(upcoming?" em "+month:"")+"! 💚");
+ }
+ parts.push(signature+"\nGoldfinger – presentes para sempre!","Se preferir não receber ofertas, é só nos avisar.");
  return parts.join("\n\n");
 }
 
@@ -98,7 +117,6 @@ export function BirthdayList({mode,initial}:{mode:BirthdayMode;initial:BirthdayB
  const [file,preview]=useState<BirthdayInput[]>([]);
  const [busy,lock]=useState(false);
  const [notice,notify]=useState("");
- const [choice,pick]=useState<Record<string,number>>({});
  const [copyNote,setCopyNote]=useState<{draft:string,msg:string,text:string}|null>(null);
  const [versions,rotate]=useState<Record<string,number>>({});
  const [edit,setEdit]=useState<Record<string,string>>({});
@@ -227,13 +245,10 @@ export function BirthdayList({mode,initial}:{mode:BirthdayMode;initial:BirthdayB
  {!visible.length&&<p className="rounded-xl border p-5">{query?"Nenhum nome encontrado.":"Nenhum aniversariante neste período. Confira os meses disponíveis acima."}</p>}
  {visible.map(row=>{
   const key=row.date+row.code;
-  const offersForRow=["• 40% de desconto em ouro e prata\n• 30% em relógios e óculos\n• 20% em lentes\n\nOs descontos não se aplicam a produtos com preço promocional."];
-  const index=(choice[key]??0)<=offersForRow.length?(choice[key]??0):0;
-  const offer=offersForRow[index-1]??"";
-  const draft=JSON.stringify([key,offer,board.today]);
+  const draft=JSON.stringify([key,board.today]);
   const version=versions[draft]??0;
-  const sign=firstName(board.seller??"")+" · Gold Finger";
-  const original=birthdayVersion(key,firstName(row.name),sign,row.date<board.today,offer,version,row.date>board.today);
+  const sign=firstName(board.seller??"");
+  const original=birthdayVersion(key,firstName(row.name),sign,row.date,board.today,version);
   const msg=edit[draft]??original;
   return <article key={key} className="grid gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4">
    <div className="flex flex-wrap items-center justify-between gap-3">
@@ -245,10 +260,7 @@ export function BirthdayList({mode,initial}:{mode:BirthdayMode;initial:BirthdayB
    {!row.sent&&handler(row)&&<p className="text-xs">Em atendimento por {handler(row)}</p>}
    {row.mine&&!row.sent&&row.date>board.today&&<p className="text-sm">Parabéns antecipados · confira a data antes de enviar.</p>}
    {row.phone&&row.mine&&!row.sent&&<><div className="mt-3 border-t border-dashed border-[var(--line)] pt-3"><div className="flex flex-wrap items-center gap-2">
-   <select className="min-h-11 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 text-sm" aria-label="Tipo de mensagem" value={index} onChange={e=>pick({...choice,[key]:Number(e.target.value)})}>
-    <option value={0}>Só parabéns</option>
-    {offersForRow.map((_,i)=><option key={i} value={i+1}>{offersForRow.length===1?"Com promoção":"Promoção "+(i+1)}</option>)}
-   </select>
+   <strong className="text-sm">🎁 Promoção de {monthName(Number(row.date.slice(5,7)))}</strong>
    </div>
       <textarea rows={11} aria-label="Mensagem de aniversário" className="mt-2 w-full rounded-lg border border-[var(--line)] bg-[var(--background)] p-3 text-sm leading-relaxed" value={msg} onChange={e=>setEdit({...edit,[draft]:e.target.value})}/>
    <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -264,7 +276,7 @@ export function BirthdayList({mode,initial}:{mode:BirthdayMode;initial:BirthdayB
     window.setTimeout(()=>setCopyNote(null),3000);
    }}><Copy size={14}/>Copiar</button>
    {copyNote?.draft===draft&&copyNote.msg===msg&&<span role="status" className="self-center text-sm">{copyNote.text}</span>}
-   </div><div className="mt-2 flex flex-wrap gap-2"><a className={primary} target="_blank" rel="noreferrer" onClick={e=>{if(!msg.trim()||!window.confirm(offer?"O cliente autorizou receber promoções por WhatsApp?":"O cliente autorizou o contato por WhatsApp?"))e.preventDefault();}} href={whatsappLink(row.phone,msg,"app")}><MessageCircle size={17}/>Abrir WhatsApp</a>
+   </div><div className="mt-2 flex flex-wrap gap-2"><a className={primary} target="_blank" rel="noreferrer" onClick={e=>{if(!msg.trim()||!window.confirm("O cliente autorizou receber promoções por WhatsApp?"))e.preventDefault();}} href={whatsappLink(row.phone,msg,"app")}><MessageCircle size={17}/>Abrir WhatsApp</a>
    <button className={button} disabled={busy} onClick={()=>{if(window.confirm("Você já enviou a mensagem para "+row.name+" pelo WhatsApp?"))void run("sent",row);}}><Check size={16}/>Confirmar envio</button></div></div>
    <p className="text-xs text-[var(--muted)]">Envie no WhatsApp e volte para confirmar. A equipe verá seu nome e horário.</p></>}
   </article>;

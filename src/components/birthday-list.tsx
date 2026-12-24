@@ -48,7 +48,7 @@ function birthdayVersion(key:string,name:string,signature:string,date:string,tod
   name+", espero que você tenha comemorado do seu jeito! 🎉",
   "Oi, "+name+"! Ainda dá tempo de comemorar seu novo ciclo? 🥳"
  ]:[
-  "Feliz aniversário, "+name+"! 🎉",
+  "Oii, "+name+"! Tudo bem? Feliz aniversário! 🎉",
   "Parabéns, "+name+"! Como está sendo o seu dia?",
   "Oi, "+name+"! A equipe Goldfinger veio te desejar um lindo aniversário. 💛",
   name+", hoje é dia de celebrar você! 🎂",
@@ -65,7 +65,7 @@ function birthdayVersion(key:string,name:string,signature:string,date:string,tod
   "Que não faltem carinho, boas risadas e momentos para guardar na memória."
  ];
  const n=(seed%40+version)%40;
- const heading=upcoming?label+" está chegando! A Goldfinger preparou descontos para você aproveitar em "+month+". 🥳✨"
+ const heading=upcoming?label+" está chegando! A Goldfinger preparou vantagens especiais para comemorar seu mês com você! 🥳✨"
   :past?"Seu aniversário foi em "+month+" e a gente não queria deixar de mandar um abraço! 💚"
   :label+" é o seu mês e a Goldfinger preparou vantagens especiais para comemorar com você! 🥳✨";
  const invites=[
@@ -77,7 +77,7 @@ function birthdayVersion(key:string,name:string,signature:string,date:string,tod
  ];
  const parts=["🎉💚 "+greetings[n%8]+" "+wishes[n%5],heading,
   "🎁 *SEU MÊS, SEUS DESCONTOS!*",
-  "💍 *40% OFF* em joias de ouro e prata!\n🕶️ *30% OFF* em óculos de sol e armações!\n⌚ *30% OFF* em relógios!\n👓 *20% OFF* em lentes!",
+  "Olha só as condições exclusivas de aniversariante!\n\n💍 *40% OFF* em joias de ouro e prata!\n🕶️ *30% OFF* em óculos de sol e armações!\n⌚ *30% OFF* em relógios!",
   "Descontos válidos no mês do aniversário. Produtos com preço promocional não participam."];
  if(past)parts.push("O mês da promoção já passou, mas o carinho continua. Esperamos te ver em breve! 💚");
  else {

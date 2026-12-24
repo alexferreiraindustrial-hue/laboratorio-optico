@@ -1,6 +1,6 @@
 "use client";
 import {useState,useEffect,useRef} from "react";
-import { Cake, Upload, Users, MessageCircle, Check, RefreshCw } from "lucide-react";
+import { Copy, Cake, Upload, Users, MessageCircle, Check, RefreshCw } from "lucide-react";
 import {birthdayAction,type BirthdayBoard,type BirthdayMode} from "@/server/birthday-actions";
 import {birthdays,type BirthdayInput} from "@/lib/domain/birthdays";
 import {firstName,whatsappLink} from "@/lib/domain/outreach";
@@ -93,7 +93,7 @@ export function BirthdayList({mode,initial}:{mode:BirthdayMode;initial:BirthdayB
  const weeks=weeksFor(month,year);
  const inRange=(d:{day:number},w:{start:number;end:number})=>d.day>=w.start&&d.day<=w.end;
  const matches=monthly.filter(d=>!day||day===d.day).map(d=>({...d,people:d.people?.filter(person=>person.name.toLowerCase().includes(query.trim().toLowerCase()))})).filter(d=>!d.people||d.people.length);
- function choose(value:typeof period){selectPeriod(value);selectDay(0);setRange(0);search("");notify("");}
+ function choose(value:typeof period){selectPeriod(value);changeFilter("all");selectDay(0);setRange(0);search("");notify("");}
 
  const [file,preview]=useState<BirthdayInput[]>([]);
  const [busy,lock]=useState(false);
@@ -127,7 +127,7 @@ export function BirthdayList({mode,initial}:{mode:BirthdayMode;initial:BirthdayB
     setBoard(data);
     if(action==="import"){choose(file[0].month);notify("Lista publicada para a equipe.");preview([]);}
     if(action==="sent")notify("Envio confirmado e registrado em seu nome."); 
-    if(action==="pause"||action==="resume"){setSelected("");setResume("");notify(action==="pause"?"Participação pausada. Contatos pendentes liberados.":"Vendedora reativada.");}
+    if(action==="pause"||action==="resume"){setSelected("");setResume("");notify(action==="pause"?"Participação pausada. Pendências redistribuídas entre as ativas.":"Vendedora reativada.");}
    }else{
     notify(action==="import"?"Não foi possível publicar. Confira os dados e a permissão.":"Ação não registrada. Confira a responsável e atualize a lista.");
     const latest=await birthdayAction(mode);
@@ -152,7 +152,11 @@ export function BirthdayList({mode,initial}:{mode:BirthdayMode;initial:BirthdayB
  const currentWeek=board.rows.filter(r=>r.date<boundary);
  const upcoming=board.rows.filter(r=>r.date>=boundary);
  const shown=week?currentWeek:period==="next"?upcoming:today;
- const visible=shown.filter(r=>r.name.toLowerCase().includes(query.trim().toLowerCase()));
+ const [filter,changeFilter]=useState("all");
+ const handler=(r:Row)=>(r as Row & {handler?:string|null}).handler;
+ const assigned=shown.filter(r=>r.available||r.sent);
+ const done=assigned.filter(r=>r.sent).length;
+ const visible=shown.filter(r=>filter==="all"||(filter==="sent"?!!r.sent:!r.sent&&r.available)).filter(r=>r.name.toLowerCase().includes(query.trim().toLowerCase()));
  if(board.paused)return <section className="rounded-xl border p-5"><h1 className="text-xl font-semibold">Aniversariantes</h1><p>Sua participação está pausada. Fale com Vanessa para voltar à lista.</p><button className={button} onClick={()=>run("read")}>Atualizar</button></section>;
  return <div className="grid gap-4">
  <header className="flex flex-wrap items-center justify-between gap-3">
@@ -189,7 +193,7 @@ export function BirthdayList({mode,initial}:{mode:BirthdayMode;initial:BirthdayB
  {(typeof period!=="number"||mode!=="seller")&&<input className="min-w-0 flex-1 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2" placeholder="Buscar cliente" aria-label="Buscar cliente" value={query} onChange={e=>search(e.target.value)}/>}</div>
  {typeof period==="number"?<>
  <div className="flex flex-wrap items-center justify-between gap-3">
- <p role="status" className="text-sm">{notice||(mode==="seller"?"Selecione Esta semana ou Próxima semana e toque em Assumir contato para adiantar os parabéns.":"Consulta mensal · Para ver responsáveis e envios, selecione Hoje, Esta semana ou Próxima semana.")}</p>
+ <p role="status" className="text-sm">{notice||(mode==="seller"?"Sua lista é automática. Toque em Mensagem para reservar o contato por 30 minutos.":"Consulta mensal · Para ver responsáveis e envios, selecione Hoje, Esta semana ou Próxima semana.")}</p>
  <select aria-label="Filtrar por dia" className="rounded-xl border bg-[var(--surface)] p-2" value={day} onChange={e=>{selectDay(Number(e.target.value));setRange(0);}}><option value={0}>Todos os dias</option>{monthly.map(d=><option key={d.day} value={d.day}>Dia {d.day} · {d.total}</option>)}</select></div>
  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
  {weeks.map((w,i)=>{const total=monthly.filter(d=>inRange(d,w)).reduce((sum,d)=>sum+d.total,0);
@@ -210,7 +214,16 @@ export function BirthdayList({mode,initial}:{mode:BirthdayMode;initial:BirthdayB
  {d.people?<ul>{d.people.map(person=><li key={person.code} className="flex flex-wrap justify-between gap-2 border-t border-[var(--line)] px-4 py-3 text-sm"><span>{person.name}</span><span className="text-[var(--muted)]">{person.code} · {person.mobile?"Celular cadastrado":"Conferir celular"}</span></li>)}</ul>:<p className="px-4 pb-4 text-sm">Veja os nomes na semana do aniversário.</p>}
  </details>)}</div></section>;})}
  </>:<>
- <p role="status" className="text-sm font-medium">{notice||shown.filter(r=>r.sent).length+" de "+shown.length+" com envio confirmado"}</p>
+ <p role="status" className="text-sm font-medium">{notice}</p>
+ <div className="grid grid-cols-3 gap-2">{[["all","Contatos",assigned.length],["pending","Pendentes",assigned.length-done],["sent","Enviados",done]].map(([id,label,n])=><button key={id} aria-pressed={filter===id} className={"rounded-xl border p-3 text-left text-xs "+(filter===id?"border-[var(--link)] text-[var(--link)]":"border-[var(--line)]")} onClick={()=>changeFilter(String(id))}>{label}<strong className="block text-xl">{n}</strong></button>)}</div>
+ <progress aria-label="Envios confirmados" className="w-full" max={assigned.length||1} value={done}/>
+ {mode!=="seller"&&<section className="rounded-xl border border-[var(--line)] p-3">
+ <h2 className="font-semibold">Desempenho da equipe · {assigned.length?Math.round(done*100/assigned.length):0}% concluído</h2>
+ <p className="my-2 text-xs">{shown.length-assigned.length} sem contato disponível. A coluna Envios conta quem confirmou a mensagem.</p>
+ <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr>{["Equipe","Atribuídos","Pendentes","Envios"].map(t=><th className="p-2" key={t}>{t}</th>)}</tr></thead><tbody>{team.map(s=>{
+ const own=assigned.filter(r=>r.owner===s.name);
+ return <tr key={s.id} className="border-t border-[var(--line)]"><td className="p-2 capitalize">{s.name}</td><td className="p-2">{own.length}</td><td className="p-2">{own.filter(r=>!r.sent).length}</td><td className="p-2">{assigned.filter(r=>r.sent&&(handler(r)??r.owner)===s.name).length}</td></tr>;
+ })}</tbody></table></div></section>}
  {!visible.length&&<p className="rounded-xl border p-5">{query?"Nenhum nome encontrado.":"Nenhum aniversariante neste período. Confira os meses disponíveis acima."}</p>}
  {visible.map(row=>{
   const key=row.date+row.code;
@@ -226,32 +239,33 @@ export function BirthdayList({mode,initial}:{mode:BirthdayMode;initial:BirthdayB
    <div className="flex flex-wrap items-center justify-between gap-3">
     <div><span className="text-sm font-bold text-[var(--link)]">{row.date.slice(5).split("-").reverse().join("/")}</span>
     <h2 className="font-semibold">{row.name}</h2>
-    {row.sent?<p className="text-sm font-medium text-[var(--ok)]">Enviado por {row.owner} · {time(row.sent)}</p>:<p className="text-sm">{row.owner?"Responsável · "+row.owner:"Disponível"}{!row.available?" · Sem celular válido ou contato bloqueado":""}</p>}</div>
-    {mode==="seller"&&!row.sent&&row.available&&(!row.owner||row.mine)&&<button disabled={busy} className={row.mine?button:primary} onClick={()=>run(row.mine?"release":"take",row)}>{row.mine?"Liberar":"Assumir contato"}</button>}
+    {row.sent?<p className="text-sm font-medium text-[var(--ok)]">Enviado por {handler(row)??row.owner} · {time(row.sent)}</p>:<p className="text-sm">{row.owner?"Responsável · "+row.owner:"Disponível"}{!row.available?" · Sem celular válido ou contato bloqueado":""}</p>}</div>
+    {mode==="seller"&&!row.sent&&row.available&&row.owner&&(!handler(row)||row.mine)&&<button disabled={busy} className={row.mine?button:primary} onClick={()=>run(row.mine?"release":"take",row)}>{row.mine?"Fechar e liberar":"Mensagem"}</button>}
    </div>
+   {!row.sent&&handler(row)&&<p className="text-xs">Em atendimento por {handler(row)}</p>}
    {row.mine&&!row.sent&&row.date>board.today&&<p className="text-sm">Parabéns antecipados · confira a data antes de enviar.</p>}
-   {row.phone&&row.mine&&!row.sent&&<><div className="flex flex-wrap items-center gap-2">
+   {row.phone&&row.mine&&!row.sent&&<><div className="mt-3 border-t border-dashed border-[var(--line)] pt-3"><div className="flex flex-wrap items-center gap-2">
    <select className="min-h-11 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 text-sm" aria-label="Tipo de mensagem" value={index} onChange={e=>pick({...choice,[key]:Number(e.target.value)})}>
     <option value={0}>Só parabéns</option>
     {offersForRow.map((_,i)=><option key={i} value={i+1}>{offersForRow.length===1?"Com promoção":"Promoção "+(i+1)}</option>)}
    </select>
+   </div>
+      <textarea rows={11} aria-label="Mensagem de aniversário" className="mt-2 w-full rounded-lg border border-[var(--line)] bg-[var(--background)] p-3 text-sm leading-relaxed" value={msg} onChange={e=>setEdit({...edit,[draft]:e.target.value})}/>
+   <div className="mt-2 flex flex-wrap items-center gap-2">
    <button type="button" className={button} onClick={()=>{
     if(edit[draft]!==undefined&&edit[draft]!==original&&!window.confirm("Trocar o texto editado por outra versão?"))return;
     rotate(current=>({...current,[draft]:((current[draft]??0)+1)%40}));
     setEdit(current=>{const copy={...current};delete copy[draft];return copy;});
    }}><RefreshCw size={15}/>Outra versão</button>
    <span className="text-xs text-[var(--muted)]">{version+1} de 40</span>
-   </div>
-   <textarea rows={9} aria-label="Mensagem de aniversário" className="min-h-28 w-full rounded-xl border bg-[var(--background)] p-3" value={msg} onChange={e=>setEdit({...edit,[draft]:e.target.value})}/>
-   <div className="flex flex-wrap gap-2">
    <button type="button" className={button} disabled={!msg.trim()} onClick={async()=>{
     try{await navigator.clipboard.writeText(msg);setCopyNote({draft,msg,text:"Mensagem copiada!"});}
     catch{setCopyNote({draft,msg,text:"Selecione o texto e copie manualmente."});}
     window.setTimeout(()=>setCopyNote(null),3000);
-   }}>Copiar</button>
+   }}><Copy size={14}/>Copiar</button>
    {copyNote?.draft===draft&&copyNote.msg===msg&&<span role="status" className="self-center text-sm">{copyNote.text}</span>}
-   <a className={primary} target="_blank" rel="noreferrer" onClick={e=>{if(!msg.trim()||!window.confirm(offer?"O cliente autorizou receber promoções por WhatsApp?":"O cliente autorizou o contato por WhatsApp?"))e.preventDefault();}} href={whatsappLink(row.phone,msg,"app")}><MessageCircle size={17}/>Abrir WhatsApp</a>
-   <button className={button} disabled={busy} onClick={()=>{if(window.confirm("Você já enviou a mensagem para "+row.name+" pelo WhatsApp?"))void run("sent",row);}}><Check size={16}/>Confirmar envio</button></div>
+   </div><div className="mt-2 flex flex-wrap gap-2"><a className={primary} target="_blank" rel="noreferrer" onClick={e=>{if(!msg.trim()||!window.confirm(offer?"O cliente autorizou receber promoções por WhatsApp?":"O cliente autorizou o contato por WhatsApp?"))e.preventDefault();}} href={whatsappLink(row.phone,msg,"app")}><MessageCircle size={17}/>Abrir WhatsApp</a>
+   <button className={button} disabled={busy} onClick={()=>{if(window.confirm("Você já enviou a mensagem para "+row.name+" pelo WhatsApp?"))void run("sent",row);}}><Check size={16}/>Confirmar envio</button></div></div>
    <p className="text-xs text-[var(--muted)]">Envie no WhatsApp e volte para confirmar. A equipe verá seu nome e horário.</p></>}
   </article>;
  })}

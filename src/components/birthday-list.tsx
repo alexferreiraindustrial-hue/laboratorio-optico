@@ -22,9 +22,18 @@ function weeksFor(month:number,year:number){
  }
  return ranges;
 }
-function birthdayVersion(key:string,name:string,signature:string,late:boolean,offer:string,version:number){
+function birthdayVersion(key:string,name:string,signature:string,late:boolean,offer:string,version:number,early=false){
  const seed=Array.from(key).reduce((n,c)=>(n*31+c.charCodeAt(0))>>>0,0);
- const greetings=late?[
+ const greetings=early?[
+  "Oi, "+name+"! Seu aniversário está chegando e já quero te desejar muitas felicidades! 🎉",
+  name+", vim deixar um abraço antecipado pelo seu aniversário! 💛",
+  "Já está em contagem regressiva, "+name+"? Parabéns adiantado! 🎂",
+  "Olá, "+name+"! A equipe Gold Finger se adiantou para te desejar um lindo aniversário.",
+  "Seu dia está quase aí, "+name+"! Que a comemoração seja do seu jeito.",
+  "Oi, "+name+"! Antes de chegar o seu dia, quero te desejar um novo ciclo muito feliz.",
+  name+", os parabéns chegaram um pouquinho mais cedo por aqui! 🥳",
+  "Falta pouco para o seu aniversário, "+name+"! Um brinde ao ano que vem pela frente. ✨"
+ ]:late?[
   "Parabéns com um pouquinho de atraso, "+name+"! 🎂",
   "Oi, "+name+"! Espero que seu aniversário tenha sido lindo.",
   "Mesmo depois da festa, ainda é tempo de te desejar felicidades, "+name+"!",
@@ -62,7 +71,12 @@ function birthdayVersion(key:string,name:string,signature:string,late:boolean,of
 
 export function BirthdayList({mode,initial}:{mode:BirthdayMode;initial:BirthdayBoard}){
  const [board,setBoard]=useState(initial);
- const [period,selectPeriod]=useState<"today"|"week"|number>(initial.rows.length ? (initial.rows.some(r=>r.date===initial.today)?"today":"week") : initial.months?.[0]?.month??"today");
+ function nextMonday(iso:string){
+  const d=new Date(iso+"T00:00:00Z");
+  d.setUTCDate(d.getUTCDate()+7-((d.getUTCDay()+6)%7));
+  return d.toISOString().slice(0,10);
+ }
+ const [period,selectPeriod]=useState<"today"|"week"|"next"|number>(initial.rows.length ? (initial.rows.some(r=>r.date===initial.today)?"today":initial.rows.some(r=>r.date<nextMonday(initial.today))?"week":"next") : initial.months?.[0]?.month??"today");
  const [query,search]=useState("");
  const [day,selectDay]=useState(0); 
  const [range,setRange]=useState(0);
@@ -134,7 +148,10 @@ export function BirthdayList({mode,initial}:{mode:BirthdayMode;initial:BirthdayB
   }catch(e){notify(e instanceof Error?e.message:"Confira o arquivo Excel.");}finally{lock(false);}
  }
  const today=board.rows.filter(r=>r.date===board.today);
- const shown=week?board.rows:today;
+ const boundary=nextMonday(board.today);
+ const currentWeek=board.rows.filter(r=>r.date<boundary);
+ const upcoming=board.rows.filter(r=>r.date>=boundary);
+ const shown=week?currentWeek:period==="next"?upcoming:today;
  const visible=shown.filter(r=>r.name.toLowerCase().includes(query.trim().toLowerCase()));
  if(board.paused)return <section className="rounded-xl border p-5"><h1 className="text-xl font-semibold">Aniversariantes</h1><p>Sua participação está pausada. Fale com Vanessa para voltar à lista.</p><button className={button} onClick={()=>run("read")}>Atualizar</button></section>;
  return <div className="grid gap-4">
@@ -166,12 +183,13 @@ export function BirthdayList({mode,initial}:{mode:BirthdayMode;initial:BirthdayB
  </div>}</div>)}</details>}
  <div className="flex flex-wrap gap-2">
  <button className={period==="today"?primary:button} aria-pressed={period==="today"} onClick={()=>choose("today")}>Hoje · {today.length}</button>
- <button className={week?primary:button} aria-pressed={week} onClick={()=>choose("week")}>Esta semana · {board.rows.length}</button>
+ <button className={week?primary:button} aria-pressed={week} onClick={()=>choose("week")}>Esta semana · {currentWeek.length}</button>
+ <button className={period==="next"?primary:button} aria-pressed={period==="next"} onClick={()=>choose("next")}>Próxima semana · {upcoming.length}</button>
  {board.months?.map(m=><button key={m.month} className={(period===m.month?primary:button)+" capitalize"} aria-pressed={period===m.month} onClick={()=>choose(m.month)}>{monthName(m.month)} · {m.total}</button>)}
  {(typeof period!=="number"||mode!=="seller")&&<input className="min-w-0 flex-1 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2" placeholder="Buscar cliente" aria-label="Buscar cliente" value={query} onChange={e=>search(e.target.value)}/>}</div>
  {typeof period==="number"?<>
  <div className="flex flex-wrap items-center justify-between gap-3">
- <p role="status" className="text-sm">{notice||(mode==="seller"?"Os nomes e a opção de assumir aparecem na semana do aniversário.":"Consulta mensal · Para ver responsáveis e envios, selecione Hoje ou Esta semana.")}</p>
+ <p role="status" className="text-sm">{notice||(mode==="seller"?"Selecione Esta semana ou Próxima semana e toque em Assumir contato para adiantar os parabéns.":"Consulta mensal · Para ver responsáveis e envios, selecione Hoje, Esta semana ou Próxima semana.")}</p>
  <select aria-label="Filtrar por dia" className="rounded-xl border bg-[var(--surface)] p-2" value={day} onChange={e=>{selectDay(Number(e.target.value));setRange(0);}}><option value={0}>Todos os dias</option>{monthly.map(d=><option key={d.day} value={d.day}>Dia {d.day} · {d.total}</option>)}</select></div>
  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
  {weeks.map((w,i)=>{const total=monthly.filter(d=>inRange(d,w)).reduce((sum,d)=>sum+d.total,0);
@@ -202,7 +220,7 @@ export function BirthdayList({mode,initial}:{mode:BirthdayMode;initial:BirthdayB
   const draft=JSON.stringify([key,offer,board.today]);
   const version=versions[draft]??0;
   const sign=firstName(board.seller??"")+" · Gold Finger";
-  const original=birthdayVersion(key,firstName(row.name),sign,row.date<board.today,offer,version);
+  const original=birthdayVersion(key,firstName(row.name),sign,row.date<board.today,offer,version,row.date>board.today);
   const msg=edit[draft]??original;
   return <article key={key} className="grid gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4">
    <div className="flex flex-wrap items-center justify-between gap-3">
@@ -211,7 +229,7 @@ export function BirthdayList({mode,initial}:{mode:BirthdayMode;initial:BirthdayB
     {row.sent?<p className="text-sm font-medium text-[var(--ok)]">Enviado por {row.owner} · {time(row.sent)}</p>:<p className="text-sm">{row.owner?"Responsável · "+row.owner:"Disponível"}{!row.available?" · Sem celular válido ou contato bloqueado":""}</p>}</div>
     {mode==="seller"&&!row.sent&&row.available&&(!row.owner||row.mine)&&<button disabled={busy} className={row.mine?button:primary} onClick={()=>run(row.mine?"release":"take",row)}>{row.mine?"Liberar":"Assumir contato"}</button>}
    </div>
-   {row.mine&&!row.sent&&row.date>board.today&&<p className="text-sm">WhatsApp disponível no dia do aniversário.</p>}
+   {row.mine&&!row.sent&&row.date>board.today&&<p className="text-sm">Parabéns antecipados · confira a data antes de enviar.</p>}
    {row.phone&&row.mine&&!row.sent&&<><div className="flex flex-wrap items-center gap-2">
    <select className="min-h-11 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 text-sm" aria-label="Tipo de mensagem" value={index} onChange={e=>pick({...choice,[key]:Number(e.target.value)})}>
     <option value={0}>Só parabéns</option>

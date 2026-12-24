@@ -9,11 +9,19 @@ const button="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl 
 const primary=button+" bg-[var(--accent)] text-[var(--on-accent)]";
 const time=(s:string)=>new Date(s).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
 const monthName=(m:number)=>new Date(2000,m-1,1).toLocaleString("pt-BR",{month:"long"});
+type CalendarDay={month:number;day:number;total:number;people:{name:string;code:string;mobile:boolean}[]|null};
 type Row=BirthdayBoard["rows"][number];
 export function BirthdayList({mode,initial}:{mode:BirthdayMode;initial:BirthdayBoard}){
  const [board,setBoard]=useState(initial);
- const [week,setWeek]=useState(false);
+ const [period,selectPeriod]=useState<"today"|"week"|number>(initial.rows.length ? (initial.rows.some(r=>r.date===initial.today)?"today":"week") : initial.months?.[0]?.month??"today");
  const [query,search]=useState("");
+ const [day,selectDay]=useState(0);
+ const week=period==="week";
+ const calendar=(board as BirthdayBoard & {calendar?:CalendarDay[]}).calendar??[];
+ const monthly=calendar.filter(d=>d.month===period);
+ const matches=monthly.filter(d=>!day||day===d.day).map(d=>({...d,people:d.people?.filter(person=>person.name.toLowerCase().includes(query.trim().toLowerCase()))})).filter(d=>!d.people||d.people.length);
+ function choose(value:typeof period){selectPeriod(value);selectDay(0);search("");notify("");}
+
  const [file,preview]=useState<BirthdayInput[]>([]);
  const [busy,lock]=useState(false);
  const [notice,notify]=useState("");
@@ -41,7 +49,7 @@ export function BirthdayList({mode,initial}:{mode:BirthdayMode;initial:BirthdayB
    const data=await birthdayAction(mode,action,row?.code,row?.date,action==="import"?file:null);
    if(data){
     setBoard(data);
-    if(action==="import"){notify("Lista publicada para a equipe.");preview([]);}
+    if(action==="import"){choose(file[0].month);notify("Lista publicada para a equipe.");preview([]);}
     if(action==="sent")notify("Envio confirmado e registrado em seu nome.");
    }else{
     notify(action==="import"?"Não foi possível publicar. Confira os dados e a permissão.":"Ação não registrada. Confira a responsável e atualize a lista.");
@@ -78,11 +86,23 @@ export function BirthdayList({mode,initial}:{mode:BirthdayMode;initial:BirthdayB
  <div className="flex gap-2"><button className={primary} disabled={busy} onClick={()=>run("import")}>Publicar para a equipe</button><button disabled={busy} className={button} onClick={()=>preview([])}>Cancelar</button></div></>}
  </section>}
  <div className="flex flex-wrap gap-2">
- <button className={!week?primary:button} aria-pressed={!week} onClick={()=>setWeek(false)}>Hoje · {today.length}</button>
- <button className={week?primary:button} aria-pressed={week} onClick={()=>setWeek(true)}>Esta semana · {board.rows.length}</button>
- <input className="min-w-0 flex-1 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2" placeholder="Buscar cliente" aria-label="Buscar cliente" value={query} onChange={e=>search(e.target.value)}/></div>
+ <button className={period==="today"?primary:button} aria-pressed={period==="today"} onClick={()=>choose("today")}>Hoje · {today.length}</button>
+ <button className={week?primary:button} aria-pressed={week} onClick={()=>choose("week")}>Esta semana · {board.rows.length}</button>
+ {board.months?.map(m=><button key={m.month} className={(period===m.month?primary:button)+" capitalize"} aria-pressed={period===m.month} onClick={()=>choose(m.month)}>{monthName(m.month)} · {m.total}</button>)}
+ {(typeof period!=="number"||mode!=="seller")&&<input className="min-w-0 flex-1 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2" placeholder="Buscar cliente" aria-label="Buscar cliente" value={query} onChange={e=>search(e.target.value)}/>}</div>
+ {typeof period==="number"?<>
+ <div className="flex flex-wrap items-center justify-between gap-3">
+ <p role="status" className="text-sm">{notice||(mode==="seller"?"Os nomes e a opção de assumir aparecem na semana do aniversário.":"Consulta mensal · Para ver responsáveis e envios, selecione Hoje ou Esta semana.")}</p>
+ <select aria-label="Filtrar por dia" className="rounded-xl border bg-[var(--surface)] p-2" value={day} onChange={e=>selectDay(Number(e.target.value))}><option value={0}>Todos os dias</option>{monthly.map(d=><option key={d.day} value={d.day}>Dia {d.day} · {d.total}</option>)}</select></div>
+ {!matches.length&&<p>Nenhum resultado para este filtro.</p>}
+ <div className={mode==="seller"?"grid grid-cols-2 gap-3 sm:grid-cols-4":"grid gap-3"}>
+ {matches.map(d=><details key={d.month+"-"+d.day} open={!!query||!!day||monthly[0]?.day===d.day} className="rounded-xl border border-[var(--line)] bg-[var(--surface)]">
+ <summary className="cursor-pointer p-4 font-semibold">{String(d.day).padStart(2,"0")}/{String(d.month).padStart(2,"0")} · {d.people?.length??d.total}</summary>
+ {d.people?<ul>{d.people.map(person=><li key={person.code} className="flex flex-wrap justify-between gap-2 border-t border-[var(--line)] px-4 py-3 text-sm"><span>{person.name}</span><span className="text-[var(--muted)]">{person.code} · {person.mobile?"Celular cadastrado":"Conferir celular"}</span></li>)}</ul>:<p className="px-4 pb-4 text-sm">Veja os nomes na semana do aniversário.</p>}
+ </details>)}</div>
+ </>:<>
  <p role="status" className="text-sm font-medium">{notice||shown.filter(r=>r.sent).length+" de "+shown.length+" com envio confirmado"}</p>
- {!visible.length&&<p className="rounded-xl border p-5">{query?"Nenhum nome encontrado.":"Nenhum aniversariante cadastrado neste período."}</p>}
+ {!visible.length&&<p className="rounded-xl border p-5">{query?"Nenhum nome encontrado.":"Nenhum aniversariante neste período. Confira os meses disponíveis acima."}</p>}
  {visible.map(row=>{
   const key=row.date+row.code;
   const msg=edit[key]??("Olá, "+firstName(row.name)+"! "+(row.date===board.today?"Feliz aniversário! 🎉":"Mesmo com um pouquinho de atraso, feliz aniversário! 🎉")+" Que seu novo ciclo seja cheio de saúde, alegria e bons momentos. Um abraço de "+firstName(board.seller??"")+" e de toda a equipe Gold Finger!");
@@ -101,5 +121,6 @@ export function BirthdayList({mode,initial}:{mode:BirthdayMode;initial:BirthdayB
    <p className="text-xs text-[var(--muted)]">Envie no WhatsApp e volte para confirmar. A equipe verá seu nome e horário.</p></>}
   </article>;
  })}
+ </>}
  </div>;
 }

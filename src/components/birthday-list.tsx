@@ -1,6 +1,6 @@
 "use client";
 import {useState,useEffect,useRef} from "react";
-import { Cake, MessageCircle, Check, RefreshCw } from "lucide-react";
+import { Cake, Upload, Users, MessageCircle, Check, RefreshCw } from "lucide-react";
 import {birthdayAction,type BirthdayBoard,type BirthdayMode} from "@/server/birthday-actions";
 import {birthdays,type BirthdayInput} from "@/lib/domain/birthdays";
 import {firstName,whatsappLink} from "@/lib/domain/outreach";
@@ -11,16 +11,37 @@ const time=(s:string)=>new Date(s).toLocaleString("pt-BR",{timeZone:"America/Sao
 const monthName=(m:number)=>new Date(2000,m-1,1).toLocaleString("pt-BR",{month:"long"});
 type CalendarDay={month:number;day:number;total:number;people:{name:string;code:string;mobile:boolean}[]|null};
 type Row=BirthdayBoard["rows"][number];
+function weeksFor(month:number,year:number){
+ const offset=(new Date(Date.UTC(year,month-1,1)).getUTCDay()+6)%7;
+ const end=new Date(Date.UTC(year,month,0)).getUTCDate();
+ const ranges:{start:number;end:number}[]=[];
+ for(let start=1;start<=end;){
+  const last=Math.min(end,start===1?7-offset:start+6);
+  ranges.push({start,end:last});
+  start=last+1;
+ }
+ return ranges;
+}
 export function BirthdayList({mode,initial}:{mode:BirthdayMode;initial:BirthdayBoard}){
  const [board,setBoard]=useState(initial);
  const [period,selectPeriod]=useState<"today"|"week"|number>(initial.rows.length ? (initial.rows.some(r=>r.date===initial.today)?"today":"week") : initial.months?.[0]?.month??"today");
  const [query,search]=useState("");
- const [day,selectDay]=useState(0);
+ const [day,selectDay]=useState(0); 
+ const [range,setRange]=useState(0);
+ const [selected,setSelected]=useState("");
+ const [resume,setResume]=useState("");
+ const uploader=useRef<HTMLInputElement>(null);
+ const team=board.team??[];
+ const activeCount=team.filter(s=>!s.paused).length;
  const week=period==="week";
  const calendar=(board as BirthdayBoard & {calendar?:CalendarDay[]}).calendar??[];
- const monthly=calendar.filter(d=>d.month===period);
+ const monthly=calendar.filter(d=>d.month===period); 
+ const month=typeof period==="number"?period:1;
+ const year=Number(board.today.slice(0,4))+(month<Number(board.today.slice(5,7))?1:0);
+ const weeks=weeksFor(month,year);
+ const inRange=(d:{day:number},w:{start:number;end:number})=>d.day>=w.start&&d.day<=w.end;
  const matches=monthly.filter(d=>!day||day===d.day).map(d=>({...d,people:d.people?.filter(person=>person.name.toLowerCase().includes(query.trim().toLowerCase()))})).filter(d=>!d.people||d.people.length);
- function choose(value:typeof period){selectPeriod(value);selectDay(0);search("");notify("");}
+ function choose(value:typeof period){selectPeriod(value);selectDay(0);setRange(0);search("");notify("");}
 
  const [file,preview]=useState<BirthdayInput[]>([]);
  const [busy,lock]=useState(false);
@@ -42,15 +63,16 @@ export function BirthdayList({mode,initial}:{mode:BirthdayMode;initial:BirthdayB
   window.addEventListener("focus",refresh);
   return ()=>{clearInterval(timer);window.removeEventListener("focus",refresh);};
  },[mode]);
- async function run(action:string,row?:Row){
+ async function run(action:string,row?:Pick<Row,"code"|"date">){
   if(writing.current)return;
   writing.current=true;version.current++;lock(true);notify("");
   try{
-   const data=await birthdayAction(mode,action,row?.code,row?.date,action==="import"?file:null);
+   const data=await birthdayAction(mode,action,row?.code,row?.date||null,action==="import"?file:null);
    if(data){
     setBoard(data);
     if(action==="import"){choose(file[0].month);notify("Lista publicada para a equipe.");preview([]);}
-    if(action==="sent")notify("Envio confirmado e registrado em seu nome.");
+    if(action==="sent")notify("Envio confirmado e registrado em seu nome."); 
+    if(action==="pause"||action==="resume"){setSelected("");setResume("");notify(action==="pause"?"Participação pausada. Contatos pendentes liberados.":"Vendedora reativada.");}
    }else{
     notify(action==="import"?"Não foi possível publicar. Confira os dados e a permissão.":"Ação não registrada. Confira a responsável e atualize a lista.");
     const latest=await birthdayAction(mode);
@@ -73,18 +95,34 @@ export function BirthdayList({mode,initial}:{mode:BirthdayMode;initial:BirthdayB
  const today=board.rows.filter(r=>r.date===board.today);
  const shown=week?board.rows:today;
  const visible=shown.filter(r=>r.name.toLowerCase().includes(query.trim().toLowerCase()));
+ if(board.paused)return <section className="rounded-xl border p-5"><h1 className="text-xl font-semibold">Aniversariantes</h1><p>Sua participação está pausada. Fale com Vanessa para voltar à lista.</p><button className={button} onClick={()=>run("read")}>Atualizar</button></section>;
  return <div className="grid gap-4">
  <header className="flex flex-wrap items-center justify-between gap-3">
  <h1 className="flex items-center gap-2 text-2xl font-bold"><Cake aria-hidden/> Aniversariantes</h1>
  <button className={button} disabled={busy} onClick={()=>run("read")}><RefreshCw size={16}/> Atualizar</button></header>
  <p className="text-sm text-[var(--muted)]">Loja 5 · Lista compartilhada de segunda a domingo. Os envios ficam separados da meta de compradores.</p>
  {mode!=="seller"&&<section className="grid gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4">
- <b>Atualizar aniversariantes da loja</b>
+ <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-semibold">Planilha de aniversariantes</h2>
+ <p className="text-sm text-[var(--muted)]">Loja 5 · Excel (.xlsx) · Um mês por arquivo</p></div>
+ <button className={primary} disabled={busy} onClick={()=>uploader.current?.click()}><Upload size={16}/>Trocar planilha</button></div>
  {board.months?.map(m=><p key={m.month} className="text-sm capitalize">{monthName(m.month)} · {m.total} clientes · {time(m.stamp)}</p>)}
- <label className="grid gap-2 text-sm">Planilha mensal da Loja 5 (.xlsx)<input type="file" accept=".xlsx" disabled={busy} onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f)void load(f);}}/></label>
- {!!file.length&&<><p>Substituir a lista de {monthName(file[0].month)} por {file.length} clientes? {file.filter(x=>!x.phone).length} sem celular válido. As confirmações existentes serão mantidas por código e data.</p>
+ <input ref={uploader} className="hidden" type="file" accept=".xlsx" disabled={busy} onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f)void load(f);}}/>
+ {!!file.length&&<><p>Publicar a lista de {monthName(file[0].month)} por {file.length} clientes? {file.filter(x=>!x.phone).length} sem celular válido. A publicação substitui somente o mês informado. As confirmações existentes serão mantidas por código e data.</p>
  <div className="flex gap-2"><button className={primary} disabled={busy} onClick={()=>run("import")}>Publicar para a equipe</button><button disabled={busy} className={button} onClick={()=>preview([])}>Cancelar</button></div></>}
  </section>}
+ {mode!=="seller"&&<details className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4">
+ <summary className="cursor-pointer font-semibold"><Users size={18} className="mr-2 inline"/>Equipe de aniversariantes · {activeCount} de {team.length} ativas</summary>
+ <p className="my-3 text-sm text-[var(--muted)]">A pausa vale somente para aniversariantes. Envios confirmados ficam no histórico.</p>
+ {team.map(s=><div key={s.id} className="border-t border-[var(--line)] py-3">
+ <div className="flex flex-wrap items-center justify-between gap-3"><div><b>{s.name}</b>
+ <p className={s.paused?"text-sm text-[var(--warning)]":"text-sm text-[var(--ok)]"}>{s.paused?(s.resume?"Férias · volta em "+s.resume.split("-").reverse().join("/"):"Pausada até reativação"):"Ativa · "+s.pending+" pendentes"}</p></div>
+ <button disabled={busy} className={button} onClick={()=>{setResume("");if(s.paused)void run("resume",{code:s.id,date:""});else setSelected(selected===s.id?"":s.id);}}>{s.paused?"Reativar":selected===s.id?"Cancelar":"Pausar por férias"}</button></div>
+ {selected===s.id&&!s.paused&&<div className="mt-3 grid gap-3 rounded-xl bg-[var(--background)] p-3">
+ <label className="grid gap-1 text-sm">Primeiro dia de volta (opcional)<input className="rounded-lg border bg-[var(--surface)] p-2" type="date" value={resume} min={board.today} onChange={e=>setResume(e.target.value)}/></label>
+ <p className="text-sm">Sem data, a volta será manual. Ao pausar, os contatos pendentes de {s.name} ficarão livres para a equipe.</p>
+ {resume&&resume<=board.today&&<p>Escolha uma data após hoje.</p>}
+ <button className={primary} disabled={busy||!!resume&&resume<=board.today} onClick={()=>run("pause",{code:s.id,date:resume})}>Confirmar pausa</button>
+ </div>}</div>)}</details>}
  <div className="flex flex-wrap gap-2">
  <button className={period==="today"?primary:button} aria-pressed={period==="today"} onClick={()=>choose("today")}>Hoje · {today.length}</button>
  <button className={week?primary:button} aria-pressed={week} onClick={()=>choose("week")}>Esta semana · {board.rows.length}</button>
@@ -93,13 +131,25 @@ export function BirthdayList({mode,initial}:{mode:BirthdayMode;initial:BirthdayB
  {typeof period==="number"?<>
  <div className="flex flex-wrap items-center justify-between gap-3">
  <p role="status" className="text-sm">{notice||(mode==="seller"?"Os nomes e a opção de assumir aparecem na semana do aniversário.":"Consulta mensal · Para ver responsáveis e envios, selecione Hoje ou Esta semana.")}</p>
- <select aria-label="Filtrar por dia" className="rounded-xl border bg-[var(--surface)] p-2" value={day} onChange={e=>selectDay(Number(e.target.value))}><option value={0}>Todos os dias</option>{monthly.map(d=><option key={d.day} value={d.day}>Dia {d.day} · {d.total}</option>)}</select></div>
- {!matches.length&&<p>Nenhum resultado para este filtro.</p>}
+ <select aria-label="Filtrar por dia" className="rounded-xl border bg-[var(--surface)] p-2" value={day} onChange={e=>{selectDay(Number(e.target.value));setRange(0);}}><option value={0}>Todos os dias</option>{monthly.map(d=><option key={d.day} value={d.day}>Dia {d.day} · {d.total}</option>)}</select></div>
+ <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+ {weeks.map((w,i)=>{const total=monthly.filter(d=>inRange(d,w)).reduce((sum,d)=>sum+d.total,0);
+ return <button key={w.start} aria-pressed={range===w.start} onClick={()=>{selectDay(0);setRange(range===w.start?0:w.start);}} className={"rounded-xl border p-3 text-left "+(range===w.start?"border-[var(--accent)] bg-[var(--accent-soft)]":"border-[var(--line)] bg-[var(--surface)]")}>
+ <span className="block text-xs font-semibold text-[var(--muted)]">Semana {i+1}</span>
+ <b className="block text-lg">{total}</b><span className="text-xs">{w.start} a {w.end} de {monthName(month)}</span></button>})}</div>
+ <div className="flex items-center justify-between"><h2 className="font-semibold capitalize">{monthName(month)} de {year}</h2>
+ {(range!==0||!!day)&&<button className={button} onClick={()=>{selectDay(0);setRange(0);}}>Ver mês inteiro</button>}</div>
+ {!matches.some(d=>!range||weeks.some(w=>range===w.start&&inRange(d,w)))&&<p>Nenhum resultado para este filtro.</p>}
+ {weeks.map((w,i)=>{
+ const days=matches.filter(d=>inRange(d,w));
+ if(!days.length||range&&range!==w.start)return null;
+ return <section key={w.start} className="grid gap-2">
+ <h3 className="flex flex-wrap justify-between gap-2 border-b border-[var(--line)] py-2 font-semibold"><span>Semana {i+1} · {w.start} a {w.end} de {monthName(month)}</span><span>{days.reduce((n,d)=>n+(d.people?.length??d.total),0)} aniversariantes</span></h3>
  <div className={mode==="seller"?"grid grid-cols-2 gap-3 sm:grid-cols-4":"grid gap-3"}>
- {matches.map(d=><details key={d.month+"-"+d.day} open={!!query||!!day||monthly[0]?.day===d.day} className="rounded-xl border border-[var(--line)] bg-[var(--surface)]">
- <summary className="cursor-pointer p-4 font-semibold">{String(d.day).padStart(2,"0")}/{String(d.month).padStart(2,"0")} · {d.people?.length??d.total}</summary>
+ {days.map(d=><details key={d.month+"-"+d.day} open={!!query||!!day||!!range&&days[0]?.day===d.day} className="rounded-xl border border-[var(--line)] bg-[var(--surface)]">
+ <summary className="cursor-pointer p-4 font-semibold">{new Date(Date.UTC(year,month-1,d.day)).toLocaleDateString("pt-BR",{weekday:"short",timeZone:"UTC"})} {String(d.day).padStart(2,"0")}/{String(d.month).padStart(2,"0")} · {d.people?.length??d.total}</summary>
  {d.people?<ul>{d.people.map(person=><li key={person.code} className="flex flex-wrap justify-between gap-2 border-t border-[var(--line)] px-4 py-3 text-sm"><span>{person.name}</span><span className="text-[var(--muted)]">{person.code} · {person.mobile?"Celular cadastrado":"Conferir celular"}</span></li>)}</ul>:<p className="px-4 pb-4 text-sm">Veja os nomes na semana do aniversário.</p>}
- </details>)}</div>
+ </details>)}</div></section>;})}
  </>:<>
  <p role="status" className="text-sm font-medium">{notice||shown.filter(r=>r.sent).length+" de "+shown.length+" com envio confirmado"}</p>
  {!visible.length&&<p className="rounded-xl border p-5">{query?"Nenhum nome encontrado.":"Nenhum aniversariante neste período. Confira os meses disponíveis acima."}</p>}

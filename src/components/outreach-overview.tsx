@@ -18,6 +18,10 @@ type Props = { data: OutreachSummary; period: OutreachPeriodKey; basePath: strin
 /** Acompanhamento das vendedoras, para o dono e para a gerente: semana, mensagens enviadas e detalhes. */
 export function OutreachOverview({ data, period, basePath, tab, seller, messages, settingsForm }: Props) {
   const { settings } = data;
+  const birthdays = (data as OutreachSummary & { birthdays?: {id:string; name:string; sent:number; pending:number; last_sent:string|null}[] }).birthdays;
+  const post = data.period.sellers.reduce((sum, row) => sum + Number(row.sent), 0);
+  const birthdayCount = birthdays?.reduce((sum,row)=>sum+row.sent,0) ?? 0;
+  const pending = birthdays?.reduce((sum,row)=>sum+row.pending,0) ?? 0;
   const pill = (active: boolean) => cn("inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-semibold", active ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-strong)]" : "border-[var(--line)] bg-[var(--surface)]");
   const periods = (Object.keys(OUTREACH_PERIODS) as OutreachPeriodKey[]).filter((key) => tab === "detalhes" || ["hoje", "semana", "30d"].includes(key));
   return (
@@ -36,6 +40,31 @@ export function OutreachOverview({ data, period, basePath, tab, seller, messages
         )}
       </div>
 
+      {birthdays && tab !== "mensagens" && (
+        <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-semibold">Mensagens confirmadas · {OUTREACH_PERIODS[period]}</h2>
+            <Link className="text-sm font-semibold text-[var(--link)]" href={basePath.startsWith("/gerente")?"/gerente/aniversariantes":"/vendedores/aniversariantes"}>Ver aniversariantes →</Link>
+          </div>
+          <div className="my-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {[["Pós-venda",post],["Aniversários",birthdayCount],["Total de envios",post+birthdayCount],["Parabéns pendentes",pending]].map(([title,value])=>
+              <div key={title} className="rounded-xl bg-[var(--background)] p-3 text-xs text-[var(--muted)]">{title}<strong className="mt-1 block text-xl text-[var(--ink)]">{value}</strong></div>)}
+          </div>
+          <p className="text-xs text-[var(--muted)]">Envios por data de confirmação. Pendências de aniversário da semana atual e da próxima, independentemente do período selecionado.</p>
+          <details className="mt-3" open={tab==="detalhes"}>
+            <summary className="cursor-pointer text-sm font-semibold">Ver por pessoa e último envio de aniversário</summary>
+            <div className="mt-2 overflow-x-auto"><table className="w-full whitespace-nowrap text-left text-sm">
+              <thead><tr>{["Equipe","Pós-venda","Aniversários","Total","Parabéns pendentes","Últimos parabéns"].map(t=><th className="p-2" key={t}>{t}</th>)}</tr></thead>
+              <tbody>{Array.from(new Set([...birthdays.map(r=>r.id),...data.period.sellers.filter(r=>r.sent>0).map(r=>r.id)])).map(id=>{
+                const b=birthdays.find(r=>r.id===id);
+                const p=data.period.sellers.find(r=>r.id===id);
+                const n=Number(p?.sent??0);
+                return <tr className="border-t border-[var(--line)]" key={id}><th scope="row" className="p-2 capitalize">{b?.name??p?.name}</th><td className="p-2">{n}</td><td className="p-2">{b?.sent??0}</td><td className="p-2 font-bold">{n+(b?.sent??0)}</td><td className="p-2">{b?.pending??0}</td><td className="p-2">{b?.last_sent?new Date(b.last_sent).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo",dateStyle:"short",timeStyle:"short"}):"—"}</td></tr>;
+              })}</tbody>
+            </table></div>
+          </details>
+        </section>
+      )}
       {tab === "semana" ? <OutreachWeek data={data} messages={messages?.data ?? null} messagesHref={(id) => `${basePath}?aba=mensagens&v=${id}`} /> : null}
 
       {tab === "mensagens" ? (

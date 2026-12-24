@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { OutreachOverview } from "@/components/outreach-overview";
 import { OutreachSettingsForm } from "@/components/outreach-settings-form";
 import { PageHeading } from "@/components/shell";
@@ -18,6 +19,7 @@ export default async function SellerCustomersOverviewPage({ searchParams }: { se
   return (
     <div className="flex flex-col gap-4">
       <PageHeading title="Acompanhamento das vendedoras" description="Meta da semana, mensagens enviadas e resultado de cada uma." />
+      {role==="admin" && <Link href="/vendedores/aniversariantes" className="inline-flex min-h-11 items-center rounded-xl border border-[var(--line)] px-3 text-sm font-semibold text-[var(--link)]">Aniversariantes</Link>}
       {data ? <OutreachOverview data={data} period={period.key} basePath="/vendedores/clientes" tab={tab} seller={params.v ?? ""} messages={messages} settingsForm={<OutreachSettingsForm settings={data.settings} />} /> : <EmptyState title="Não carregou" text={error ?? "Tente de novo em instantes."} />}
     </div>
   );

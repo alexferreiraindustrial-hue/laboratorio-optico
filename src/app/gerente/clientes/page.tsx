@@ -19,6 +19,7 @@ export default async function ManagerCustomersPage({ searchParams }: { searchPar
         <Link href="/gerente" className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[var(--line)] px-3 text-sm font-semibold text-[var(--link)]"><ArrowLeft size={16} /> Serviços</Link>
       </header>
       <h1 className="text-2xl font-semibold tracking-tight">Acompanhamento das vendedoras</h1>
+      <Link href="/gerente/aniversariantes" className="inline-flex min-h-11 items-center rounded-xl border border-[var(--line)] px-3 text-sm font-semibold text-[var(--link)]">Aniversariantes</Link>
       <OutreachOverview data={data} period={period.key} basePath="/gerente/clientes" tab={tab} seller={params.v ?? ""} messages={messages} />
     </div>
   );

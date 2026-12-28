@@ -436,7 +436,7 @@ function CustomersOfTheDay({ sellerName, initial, initialMe }: { sellerName: str
             <div className="flex flex-wrap gap-2">
               <label className="flex min-h-11 flex-1 basis-full items-center gap-2 rounded-xl sm:basis-auto border border-[var(--line)] bg-[var(--surface)] px-3">
                 <Search size={16} className="text-[var(--muted)]" />
-                <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar cliente ou telefone" className="h-10 w-full bg-transparent text-sm outline-none" />
+                <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar nome, código ou telefone" className="h-10 w-full bg-transparent text-sm outline-none" />
               </label>
               <select value={status} onChange={(event) => setStatus(event.target.value as OutreachStatus | "" | "jaavisado")} className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 text-sm font-semibold sm:w-auto">
                 <option value="">Todas as situações</option>
@@ -466,6 +466,8 @@ function CustomersOfTheDay({ sellerName, initial, initialMe }: { sellerName: str
                         {customer.vip ? <span className="inline-flex items-center gap-1 rounded-full bg-[#2b2620] px-2 py-0.5 text-[11px] font-bold text-[#e9c77e]">VIP</span> : null}
                         <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-bold", SEGMENT_TONE[customer.segment])}>{SEGMENT_INFO[customer.segment].short}</span>
                       </p>
+                      {/* Sem a coluna de código na planilha, "code" é nome|telefone e não serve para mostrar. */}
+                      {customer.code.includes("|") ? null : <p className="mt-0.5 text-xs text-[var(--muted)]">Código do cliente: <b className="tabular select-all text-[var(--ink)]">{customer.code}</b></p>}
                       <p className="mt-0.5 truncate text-xs text-[var(--muted)]">{customer.phones.map((phone) => (customer.ddd ? `(${customer.ddd}) ${phone}` : phone)).join(" · ") || "sem telefone"}</p>
                       {customer.note ? <p className="mt-1 truncate text-xs font-medium text-[var(--accent-strong)]">{customer.note}</p> : null}
                     </div>

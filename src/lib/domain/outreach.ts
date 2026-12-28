@@ -192,6 +192,19 @@ export function buildMessage(
   return parts.join("\n\n");
 }
 
+/** Mensagem que outra pessoa da loja já mandou para o mesmo telefone. */
+export type OutreachMark = { by: string; kind: "posvenda" | "aniversario"; at: string; status: OutreachStatus | null };
+
+/** Texto da etiqueta: "Marketing já mandou mensagem em 28/12". */
+export function markLabel(mark: Pick<OutreachMark, "by" | "at"> & { kind?: OutreachMark["kind"] }) {
+  const by = /^marketing/i.test(mark.by) ? "Marketing" : firstName(mark.by);
+  const day = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit" }).format(new Date(mark.at));
+  return `${by} já mandou ${mark.kind === "aniversario" ? "parabéns" : "mensagem"} em ${day}`;
+}
+
+/** Nome que assina a mensagem. Acesso com nome genérico ("Marketing Gold Finger") assina como Equipe. */
+export const senderName = (name: string) => (/^(marketing|equipe)/i.test(name.trim()) ? "Equipe" : name);
+
 /** Não usar wa.me: o redirecionamento dele troca os emojis por "\uFFFD" (ponto de interrogação) na conversa. */
 export function whatsappLink(phone: string, message: string, mode: "web" | "app") {
   const text = encodeURIComponent(message);

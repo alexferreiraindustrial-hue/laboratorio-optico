@@ -51,7 +51,7 @@ function sectionsFor(view: string, rows: ManagerOrder[], withDelivered: boolean)
 }
 
 /** Painel da gerente: geral, cada vendedora e a lista da etapa escolhida. Somente leitura. */
-export function ManagerHome({ data, filters, history }: { data: ManagerOverview; filters: ManagerFilters; history?: React.ReactNode }) {
+export function ManagerHome({ data, filters, history, marketing }: { data: ManagerOverview; filters: ManagerFilters; history?: React.ReactNode; marketing?: boolean }) {
   const groups = groupBySeller(data.sellers, data.orders);
   const seller = groups.find((group) => group.id === filters.v) ?? null;
   const v = seller?.id;
@@ -73,8 +73,9 @@ export function ManagerHome({ data, filters, history }: { data: ManagerOverview;
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 pb-16 pt-5 sm:px-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <Brand subtitle={`Gerente · ${data.name}`} />
-        <div className="flex items-center gap-2">
+        <Brand subtitle={`${marketing ? "Marketing" : "Gerente"} · ${data.name}`} />
+        <div className="flex flex-wrap items-center gap-2">
+          {marketing ? <Link href="/gerente/mensagens" className="inline-flex min-h-11 items-center rounded-xl border border-[var(--line)] px-3 text-sm font-semibold text-[var(--link)]">Mandar mensagem</Link> : null}
           <Link href="/gerente/aniversariantes" className="inline-flex min-h-11 items-center rounded-xl border border-[var(--line)] px-3 text-sm font-semibold text-[var(--link)]">Aniversariantes</Link>
           <Link href="/gerente/clientes" className="inline-flex min-h-11 items-center rounded-xl border border-[var(--accent)] bg-[var(--accent-soft)] px-3 text-sm font-semibold text-[var(--accent-strong)]">Clientes das vendedoras</Link>
           <form action={managerSignOut}><Button type="submit" variant="secondary">Sair</Button></form>

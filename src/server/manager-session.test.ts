@@ -53,3 +53,11 @@ it("só administrador ou gestor cadastra, com login e senha válidos", async () 
   expect(state.rpc).not.toHaveBeenCalled();
   expect((await saveManagerAccess(form(valid))).ok).toBe(true);
 });
+
+it("marketing entra direto no acompanhamento e é cadastrado pela regra própria", async () => {
+  state.rpc.mockImplementation(async (name: string) => ({ data: name === "manager_role" ? { name: "Júlia", marketing: true } : { ok: true, token: "private" }, error: null }));
+  expect(await managerSignIn(form({ login: "m", password: "p" }))).toEqual({ ok: true, to: "/gerente/clientes" });
+  state.rpc.mockClear();
+  await saveManagerAccess(form({ kind: "marketing", name: "Júlia", login: "marketing", password: "senha-ficticia-1" }));
+  expect(state.rpc).toHaveBeenCalledWith("save_marketing_access", expect.anything());
+});

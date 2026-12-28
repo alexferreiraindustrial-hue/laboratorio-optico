@@ -3,6 +3,7 @@ import { ArrowLeft } from "lucide-react";
 import { OutreachOverview } from "@/components/outreach-overview";
 import { Brand, PortalDenied } from "@/components/portal-view";
 import { outreachTab } from "@/lib/domain/outreach-board";
+import { loadManagerRole } from "@/server/manager";
 import { loadManagerOutreach, loadOutreachMessages, outreachPeriodStart } from "@/server/outreach";
 
 export default async function ManagerCustomersPage({ searchParams }: { searchParams: Promise<{ aba?: string; periodo?: string; v?: string }> }) {
@@ -12,7 +13,8 @@ export default async function ManagerCustomersPage({ searchParams }: { searchPar
   const birthdayTab = params.aba === "aniversarios";
   const postTab = !summary && !birthdayTab;
   const period = outreachPeriodStart(postTab && tab === "semana" ? undefined : params.periodo);
-  const [{ data, error }, messages] = await Promise.all([loadManagerOutreach(period.from), !postTab || tab === "detalhes" ? null : loadOutreachMessages(period.from)]);
+  const [{ data, error }, role, messages] = await Promise.all([loadManagerOutreach(period.from), loadManagerRole(), !postTab || tab === "detalhes" ? null : loadOutreachMessages(period.from)]);
+  const marketing = Boolean(role?.marketing);
   if (!data) return <PortalDenied message={error ?? "Acesso indisponível."} loginHref="/gerente/login" />;
   type Birthday = {id:string;name:string;sent:number;pending:number;last_sent:string|null};
   const { birthdays, ...postData } = data as typeof data & {birthdays?:Birthday[]};
@@ -26,15 +28,18 @@ export default async function ManagerCustomersPage({ searchParams }: { searchPar
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pb-16 pt-5 sm:px-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <Brand subtitle="Gerente · clientes das vendedoras" />
-        <Link href="/gerente" className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[var(--line)] px-3 text-sm font-semibold text-[var(--link)]"><ArrowLeft size={16} /> Serviços</Link>
+        <Brand subtitle={`${marketing ? "Marketing" : "Gerente"} · clientes das vendedoras`} />
+        <div className="flex flex-wrap gap-2">
+          {marketing ? <Link href="/gerente/mensagens" className="inline-flex min-h-11 items-center rounded-xl bg-[var(--accent)] px-4 text-sm font-semibold text-[var(--on-accent)]">Mandar mensagem</Link> : null}
+          <Link href="/gerente" className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[var(--line)] px-3 text-sm font-semibold text-[var(--link)]"><ArrowLeft size={16} /> Serviços</Link>
+        </div>
       </header>
       <h1 className="text-2xl font-semibold tracking-tight">Acompanhamento das vendedoras</h1>
       <nav aria-label="Área de acompanhamento" className="flex gap-4 border-b border-[var(--line)] sm:gap-7">
         {[[ "resumo","Resumo" ],["semana","Pós-venda"],["aniversarios","Aniversariantes"]].map(([key,label])=>
           <Link key={key} href={link(key)} aria-current={active===key?"page":undefined} className={"inline-flex min-h-11 items-center border-b-2 text-sm font-semibold "+(active===key?"border-[var(--accent)] text-[var(--ink)]":"border-transparent text-[var(--muted)]")}>{label}</Link>)}
       </nav>
-      {postTab ? <OutreachOverview data={postData} period={period.key} basePath={path} tab={tab} seller={params.v ?? ""} messages={messages} /> : <>
+      {postTab ? <OutreachOverview canEdit={!marketing} data={postData} period={period.key} basePath={path} tab={tab} seller={params.v ?? ""} messages={messages} /> : <>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-semibold">{summary?"Mensagens confirmadas":"Parabéns confirmados"}</h2>
           <nav aria-label="Período dos envios" className="flex flex-wrap gap-1 rounded-xl bg-[var(--surface)] p-1">
@@ -72,7 +77,7 @@ export default async function ManagerCustomersPage({ searchParams }: { searchPar
             <summary className="cursor-pointer font-semibold">{pending} pendentes · semana atual e próxima</summary>
             {rows.map(r=><div key={r.id} className="mt-3 flex justify-between text-sm capitalize"><span>{r.name}</span><b>{r.pending}</b></div>)}
           </details>
-          <Link className="self-start rounded-xl bg-[var(--accent)] px-4 py-3 text-sm font-semibold text-[var(--on-accent)]" href="/gerente/aniversariantes">Gerenciar lista e equipe →</Link>
+          <Link className="self-start rounded-xl bg-[var(--accent)] px-4 py-3 text-sm font-semibold text-[var(--on-accent)]" href="/gerente/aniversariantes">{marketing ? "Ver a lista e mandar parabéns" : "Gerenciar lista e equipe"} →</Link>
         </> : <p>Métricas de aniversário indisponíveis para este acesso.</p>}
       </>}
     </div>

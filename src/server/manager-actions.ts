@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { can } from "@/lib/domain/permissions";
 import { createClient } from "@/lib/supabase/server";
 import type { ActionResult } from "@/lib/types";
-import { MANAGER_COOKIE, loginManager, managerCookieOptions, managerToken } from "./manager";
+import { MANAGER_COOKIE, loadManagerRole, loginManager, managerCookieOptions, managerToken } from "./manager";
 import { loginSellerApp } from "./portal";
 import { SELLER_COOKIE, sellerCookieOptions } from "./seller-session";
 import { requireProfile } from "./session";
@@ -15,7 +15,8 @@ export async function managerSignIn(formData: FormData) {
   const result = await loginManager(String(formData.get("login") ?? ""), String(formData.get("password") ?? ""));
   if (result.ok) {
     (await cookies()).set(MANAGER_COOKIE, result.token, managerCookieOptions());
-    return { ok: true as const, to: "/gerente" as const };
+    const role = await loadManagerRole(result.token);
+    return { ok: true as const, to: role?.marketing ? "/gerente/clientes" as const : "/gerente" as const };
   }
   if (!result.invalid) return { ok: false as const, message: result.message };
   // Vendedora que abriu a tela da gerente: entra na área dela, com a mesma conferência de senha.
@@ -34,14 +35,15 @@ export async function managerSignOut() {
 
 export async function saveManagerAccess(formData: FormData): Promise<ActionResult> {
   const { supabase, role } = await requireProfile();
-  if (!can(role, "portal.manage")) return { ok: false, message: "Sem permissão para criar o acesso da gerente." };
+  const marketing = formData.get("kind") === "marketing";
+  if (!can(role, "portal.manage")) return { ok: false, message: "Sem permissão para criar este acesso." };
   const name = String(formData.get("name") ?? "").trim();
   const login = String(formData.get("login") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
-  if (name.length < 2) return { ok: false, message: "Informe o nome da gerente." };
+  if (name.length < 2) return { ok: false, message: "Informe o nome de quem vai usar." };
   if (!/^[a-z0-9._-]{3,40}$/.test(login)) return { ok: false, message: "O login deve ter de 3 a 40 letras ou números, sem espaço nem acento." };
   if (password.length < 8 || new TextEncoder().encode(password).length > 64) return { ok: false, message: "Use uma senha de 8 a 64 caracteres." };
-  const { error } = await supabase.rpc("save_manager_access", { p_name: name, p_login: login, p_password: password });
+  const { error } = await supabase.rpc(marketing ? "save_marketing_access" : "save_manager_access", { p_name: name, p_login: login, p_password: password });
   if (error) return { ok: false, message: error.message };
   revalidatePath("/vendedores");
   return { ok: true, message: `Acesso salvo. Login: ${login}. Entrada em lab.oticahub.com/gerente/login` };

@@ -252,5 +252,5 @@ export function whatsappLink(phone: string | null | undefined, text: string) {
   const digits = (phone ?? "").replace(/\D/g, "");
   if (digits.length < 10) return null;
   const full = digits.length <= 11 ? `55${digits}` : digits;
-  return `https://wa.me/${full}?text=${encodeURIComponent(text)}`;
+  return `https://api.whatsapp.com/send?phone=${full}&text=${encodeURIComponent(text)}`;
 }

@@ -55,5 +55,5 @@ export function clientTemplates(client: string, status: string) {
 /** Link do WhatsApp (abre no aparelho) com a mensagem pronta. */
 export function waMeLink(phone: string | null | undefined, text: string) {
   const full = whatsappE164(phone);
-  return full ? `https://wa.me/${full.slice(1)}?text=${encodeURIComponent(text)}` : null;
+  return full ? `https://api.whatsapp.com/send?phone=${full.slice(1)}&text=${encodeURIComponent(text)}` : null;
 }

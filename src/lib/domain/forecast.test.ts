@@ -46,7 +46,7 @@ describe("comunicação com vendedor", () => {
     const text = sellerUpdateMessage({ sellerName: "Ana Norte", number: "OS-2026-000004", clientName: "Maria", status: "aguardando_lentes", dueAt: inHours(10), forecast });
     expect(text).toContain("Ana");
     expect(text).toContain("Pode não ficar pronta");
-    expect(whatsappLink("(12) 99123-4567", text)).toMatch(/^https:\/\/wa\.me\/5512991234567\?text=/);
+    expect(whatsappLink("(12) 99123-4567", text)).toMatch(/^https:\/\/api\.whatsapp\.com\/send\?phone=5512991234567&text=/);
     expect(whatsappLink("123", text)).toBeNull();
   });
 });

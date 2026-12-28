@@ -192,7 +192,8 @@ export function buildMessage(
   return parts.join("\n\n");
 }
 
+/** Não usar wa.me: o redirecionamento dele troca os emojis por "\uFFFD" (ponto de interrogação) na conversa. */
 export function whatsappLink(phone: string, message: string, mode: "web" | "app") {
   const text = encodeURIComponent(message);
-  return mode === "app" ? `https://wa.me/${phone}?text=${text}` : `https://web.whatsapp.com/send?phone=${phone}&text=${text}`;
+  return mode === "app" ? `https://api.whatsapp.com/send?phone=${phone}&text=${text}` : `https://web.whatsapp.com/send?phone=${phone}&text=${text}`;
 }

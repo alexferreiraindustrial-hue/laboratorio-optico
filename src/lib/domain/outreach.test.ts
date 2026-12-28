@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cleanDdd, parseCustomerSheet, pickWhatsapp } from "./customer-sheet";
-import { buildMessage, priority, segmentOf, vipThreshold, type OutreachSettings } from "./outreach";
+import { buildMessage, priority, segmentOf, vipThreshold, whatsappLink, type OutreachSettings } from "./outreach";
 
 const settings: OutreachSettings = { campaign: "natal", promo: "", store_label: "Gold Finger", daily_ideal: 9, daily_max: 19, gap_seconds: 90, recent_year: 2026 };
 
@@ -64,5 +64,17 @@ describe("grupos, prioridade e mensagens", () => {
     const distinct = new Set(Array.from({ length: 40 }, (_, i) => buildMessage({ id: `c${i}`, name: "CLIENTE", last_year: 2023 }, base)));
     expect(distinct.size).toBeGreaterThan(35);
     expect(buildMessage({ id: "a", name: "X", last_year: 2022 }, { ...base, settings: { ...settings, promo: "lentes com 20% de desconto" } })).toContain("lentes com 20% de desconto");
+  });
+});
+
+describe("link do WhatsApp", () => {
+  it("leva os emojis inteiros e não passa pelo wa.me, que os troca por �", () => {
+    const text = "🎉💚 Oi! ❤️ *40% OFF*\n🕶️ & mais";
+    for (const mode of ["web", "app"] as const) {
+      const url = new URL(whatsappLink("5512997000000", text, mode));
+      expect(url.hostname).not.toBe("wa.me");
+      expect(url.searchParams.get("phone")).toBe("5512997000000");
+      expect(url.searchParams.get("text")).toBe(text);
+    }
   });
 });

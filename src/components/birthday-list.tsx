@@ -229,7 +229,7 @@ export function BirthdayList({mode,initial}:{mode:BirthdayMode;initial:BirthdayB
  <div className={mode==="seller"?"grid grid-cols-2 gap-3 sm:grid-cols-4":"grid gap-3"}>
  {days.map(d=><details key={d.month+"-"+d.day} open={!!query||!!day||!!range&&days[0]?.day===d.day} className="rounded-xl border border-[var(--line)] bg-[var(--surface)]">
  <summary className="cursor-pointer p-4 font-semibold">{new Date(Date.UTC(year,month-1,d.day)).toLocaleDateString("pt-BR",{weekday:"short",timeZone:"UTC"})} {String(d.day).padStart(2,"0")}/{String(d.month).padStart(2,"0")} · {d.people?.length??d.total}</summary>
- {d.people?<ul>{d.people.map(person=><li key={person.code} className="flex flex-wrap justify-between gap-2 border-t border-[var(--line)] px-4 py-3 text-sm"><span>{person.name}</span><span className="text-[var(--muted)]">{person.code} · {person.mobile?"Celular cadastrado":"Conferir celular"}</span></li>)}</ul>:<p className="px-4 pb-4 text-sm">Veja os nomes na semana do aniversário.</p>}
+ {d.people?<ul>{d.people.map(person=><li key={person.code} className="flex flex-wrap justify-between gap-2 border-t border-[var(--line)] px-4 py-3 text-sm"><span>{person.name}<span className="block text-[var(--muted)]">Código do cliente: <b className="tabular select-all text-[var(--ink)]">{person.code}</b></span></span><span className="text-[var(--muted)]">{person.mobile?"Celular cadastrado":"Conferir celular"}</span></li>)}</ul>:<p className="px-4 pb-4 text-sm">Veja os nomes na semana do aniversário.</p>}
  </details>)}</div></section>;})}
  </>:<>
  <p role="status" className="text-sm font-medium">{notice}</p>
@@ -254,6 +254,7 @@ export function BirthdayList({mode,initial}:{mode:BirthdayMode;initial:BirthdayB
    <div className="flex flex-wrap items-center justify-between gap-3">
     <div><span className="text-sm font-bold text-[var(--link)]">{row.date.slice(5).split("-").reverse().join("/")}</span>
     <h2 className="font-semibold">{row.name}</h2>
+    <p className="text-sm text-[var(--muted)]">Código do cliente: <b className="tabular select-all text-[var(--ink)]">{row.code}</b></p>
     {row.sent?<p className="text-sm font-medium text-[var(--ok)]">Enviado por {handler(row)??row.owner} · {time(row.sent)}</p>:<p className="text-sm">{row.owner?"Responsável · "+row.owner:"Disponível"}{!row.available?" · Sem celular válido ou contato bloqueado":""}</p>}</div>
     {mode==="seller"&&!row.sent&&row.available&&row.owner&&(!handler(row)||row.mine)&&<button disabled={busy} className={row.mine?button:primary} onClick={()=>run(row.mine?"release":"take",row)}>{row.mine?"Fechar e liberar":"Mensagem"}</button>}
    </div>
@@ -276,7 +277,8 @@ export function BirthdayList({mode,initial}:{mode:BirthdayMode;initial:BirthdayB
     window.setTimeout(()=>setCopyNote(null),3000);
    }}><Copy size={14}/>Copiar</button>
    {copyNote?.draft===draft&&copyNote.msg===msg&&<span role="status" className="self-center text-sm">{copyNote.text}</span>}
-   </div><div className="mt-2 flex flex-wrap gap-2"><a className={primary} target="_blank" rel="noreferrer" onClick={e=>{if(!msg.trim()||!window.confirm("O cliente autorizou receber promoções por WhatsApp?"))e.preventDefault();}} href={whatsappLink(row.phone,msg,"app")}><MessageCircle size={17}/>Abrir WhatsApp</a>
+   </div><div className="mt-2 flex flex-wrap gap-2"><a className={primary} target="_blank" rel="noreferrer" onClick={e=>{if(!msg.trim()||!window.confirm("O cliente autorizou receber promoções por WhatsApp?")){e.preventDefault();return;}
+    if(/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent))e.currentTarget.href=whatsappLink(row.phone!,msg,"app");}} href={whatsappLink(row.phone,msg,"web")}><MessageCircle size={17}/>Abrir WhatsApp</a>
    <button className={button} disabled={busy} onClick={()=>{if(window.confirm("Você já enviou a mensagem para "+row.name+" pelo WhatsApp?"))void run("sent",row);}}><Check size={16}/>Confirmar envio</button></div></div>
    <p className="text-xs text-[var(--muted)]">Envie no WhatsApp e volte para confirmar. A equipe verá seu nome e horário.</p></>}
   </article>;

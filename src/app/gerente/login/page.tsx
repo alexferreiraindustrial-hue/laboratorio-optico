@@ -15,7 +15,7 @@ export default function ManagerLoginPage() {
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-4 py-8">
       <LensMark size={44} />
       <h1 className="mt-4 text-3xl font-semibold leading-tight">Entrar no acompanhamento</h1>
-      <p className="mt-2 text-sm text-[var(--muted)]">Gerente e vendedoras entram por aqui. Cada uma vai direto para a sua área.</p>
+      <p className="mt-2 text-sm text-[var(--muted)]">Gerente, marketing e vendedoras entram por aqui. Cada uma vai direto para a sua área.</p>
       <Panel className="mt-5 p-5">
         <form className="grid gap-4" onSubmit={(event) => {
           event.preventDefault();

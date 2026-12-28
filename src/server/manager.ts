@@ -26,6 +26,16 @@ export async function managerToken() {
   return (await cookies()).get(MANAGER_COOKIE)?.value ?? null;
 }
 
+export type ManagerRole = { name: string; marketing: boolean };
+
+/** Quem está nesta sessão: a gerente (só consulta) ou o marketing (consulta e manda mensagem). */
+export async function loadManagerRole(token?: string): Promise<ManagerRole | null> {
+  const current = token ?? await managerToken();
+  if (!current) return null;
+  const { data, error } = await (await createClient()).rpc("manager_role", { p_token: current });
+  return error || !data ? null : (data as ManagerRole);
+}
+
 export async function loginManager(login: string, password: string) {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("manager_login", { p_login: login, p_password: password, p_ip_hash: await ipHash() });

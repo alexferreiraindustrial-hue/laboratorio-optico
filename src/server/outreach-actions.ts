@@ -17,15 +17,21 @@ type Result<T = undefined> = { ok: true; message: string; data?: T } | { ok: fal
 const PHONE = /^55\d{10,11}$/;
 const cents = (value: number) => Math.round(value * 100) / 100;
 
+// O cookie da gerente só existe em /gerente. Lá, quem envia é o marketing; o banco recusa a sessão da gerente.
+async function senderSession() {
+  const token = await managerToken();
+  return token ? { token, error: null } : sellerSession();
+}
+
 async function seller() {
-  const session = await sellerSession();
+  const session = await senderSession();
   if (session.error) return { error: session.error } as const;
   return { token: session.token, supabase: await createClient(), ip: await outreachIpHash() } as const;
 }
 
 /** Quem da planilha de hoje já recebeu mensagem antes (por telefone). */
 export async function outreachContacts(phones: string[]): Promise<Result<SellerOutreachState>> {
-  const session = await sellerSession();
+  const session = await senderSession();
   if (session.error) return { ok: false, message: session.error };
   const { data, error } = await loadSellerOutreachState(session.token, phones.filter((phone) => PHONE.test(phone)));
   if (!data) return { ok: false, message: error ?? "Não foi possível carregar agora." };

@@ -21,7 +21,7 @@ const teamGoal = (goals: Goal[], kind: "otica" | "joia") => goals.reduce((sum, g
 const COLUMNS = "@5xl:grid-cols-[minmax(10.5rem,1fr)_minmax(0,2.2fr)_14.5rem_7rem_7.25rem_2.75rem]";
 
 /** Aba Semana: vendas contra a meta da semana, avisos e todas as vendedoras lado a lado. */
-export function OutreachWeek({ data, messages, messagesHref }: { data: OutreachSummary; messages: OutreachMessage[] | null; messagesHref: (seller: string) => string }) {
+export function OutreachWeek({ data, messages, messagesHref, canEdit = true }: { data: OutreachSummary; messages: OutreachMessage[] | null; messagesHref: (seller: string) => string; canEdit?: boolean }) {
   const { settings, today } = data;
   const periodRows = new Map(data.period.sellers.map((row) => [row.id, row]));
   // Quem já começou aparece primeiro; depois, quem vendeu mais na semana.
@@ -41,7 +41,7 @@ export function OutreachWeek({ data, messages, messagesHref }: { data: OutreachS
           <span>Clientes</span>
         </div>
         <ul>
-          {sellers.map((seller) => <SellerRow key={seller.id} seller={seller} row={periodRows.get(seller.id)} today={today} ideal={settings.daily_ideal} messages={messages?.filter((item) => item.seller_id === seller.id) ?? null} messagesHref={messagesHref(seller.id)} />)}
+          {sellers.map((seller) => <SellerRow key={seller.id} seller={seller} row={periodRows.get(seller.id)} today={today} ideal={settings.daily_ideal} messages={messages?.filter((item) => item.seller_id === seller.id) ?? null} messagesHref={messagesHref(seller.id)} canEdit={canEdit} />)}
         </ul>
         <p className="border-t border-[var(--line)] px-4 py-3 text-xs text-[var(--muted)] sm:px-5">O traço na barra mostra onde a meta deveria estar hoje. Entram só as vendas que as vendedoras registraram.</p>
       </section>
@@ -197,7 +197,7 @@ function Funnel({ rows, label, sellers }: { rows: OutreachPeriodRow[]; label: st
   );
 }
 
-function SellerRow({ seller, row, today, ideal, messages, messagesHref }: { seller: BoardSeller; row?: OutreachPeriodRow; today: string; ideal: number; messages: OutreachMessage[] | null; messagesHref: string }) {
+function SellerRow({ seller, row, today, ideal, messages, messagesHref, canEdit }: { seller: BoardSeller; row?: OutreachPeriodRow; today: string; ideal: number; messages: OutreachMessage[] | null; messagesHref: string; canEdit: boolean }) {
   const name = properName(seller.name);
   const lastGoal = Number(seller.last_goal.otica ?? 0) + Number(seller.last_goal.joia ?? 0);
   const results = [
@@ -208,7 +208,7 @@ function SellerRow({ seller, row, today, ideal, messages, messagesHref }: { sell
   return (
     <SellerRowShell name={name} started={seller.started} sent={Number(row?.sent ?? 0)} messages={messages} allHref={messagesHref} today={today}
       className={cn("grid grid-cols-2 items-center gap-x-4 gap-y-3 border-t border-[var(--line)] px-4 py-4 sm:px-5 @2xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_7.25rem_2.75rem] @5xl:py-3", COLUMNS)}
-      editor={<SellerEditor id={seller.id} name={name} goal={seller.goal} hasPhoto={Boolean(seller.photo)} />}
+      editor={canEdit ? <SellerEditor id={seller.id} name={name} goal={seller.goal} hasPhoto={Boolean(seller.photo)} /> : null}
       head={<>
         <SellerAvatar name={seller.name} photo={seller.photo} size={56} sent={seller.daily[today]?.sent ?? 0} ideal={ideal} />
         <div className="min-w-0">

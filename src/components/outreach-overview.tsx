@@ -13,10 +13,17 @@ const pct = (part: number, whole: number) => (whole ? Math.round((part / whole) 
 
 const TABS: [OutreachTab, string][] = [["semana", "Semana"], ["mensagens", "Mensagens"], ["detalhes", "Detalhes"]];
 
-type Props = { data: OutreachSummary; period: OutreachPeriodKey; basePath: string; tab: OutreachTab; seller: string; messages: { data: OutreachMessage[] | null; error: string | null } | null; settingsForm?: ReactNode };
+/** Vendedoras que já começaram e quem mais aparece nas mensagens (o marketing não tem linha no quadro). */
+function senders(data: OutreachSummary, messages: OutreachMessage[]) {
+  const list = new Map(data.board.sellers.filter((item) => item.started).map((item) => [item.id, { id: item.id, name: item.name }]));
+  for (const item of messages) if (!list.has(item.seller_id)) list.set(item.seller_id, { id: item.seller_id, name: item.seller });
+  return [...list.values()];
+}
+
+type Props = { data: OutreachSummary; period: OutreachPeriodKey; basePath: string; tab: OutreachTab; seller: string; messages: { data: OutreachMessage[] | null; error: string | null } | null; settingsForm?: ReactNode; canEdit?: boolean };
 
 /** Acompanhamento das vendedoras, para o dono e para a gerente: semana, mensagens enviadas e detalhes. */
-export function OutreachOverview({ data, period, basePath, tab, seller, messages, settingsForm }: Props) {
+export function OutreachOverview({ data, period, basePath, tab, seller, messages, settingsForm, canEdit }: Props) {
   const { settings } = data;
   const birthdays = (data as OutreachSummary & { birthdays?: {id:string; name:string; sent:number; pending:number; last_sent:string|null}[] }).birthdays;
   const post = data.period.sellers.reduce((sum, row) => sum + Number(row.sent), 0);
@@ -65,10 +72,10 @@ export function OutreachOverview({ data, period, basePath, tab, seller, messages
           </details>
         </section>
       )}
-      {tab === "semana" ? <OutreachWeek data={data} messages={messages?.data ?? null} messagesHref={(id) => `${basePath}?aba=mensagens&v=${id}`} /> : null}
+      {tab === "semana" ? <OutreachWeek canEdit={canEdit} data={data} messages={messages?.data ?? null} messagesHref={(id) => `${basePath}?aba=mensagens&v=${id}`} /> : null}
 
       {tab === "mensagens" ? (
-        messages?.data ? <OutreachMessages key={`${period}-${seller}`} messages={messages.data} sellers={data.board.sellers.filter((item) => item.started)} initialSeller={seller} today={data.today} />
+        messages?.data ? <OutreachMessages key={`${period}-${seller}`} messages={messages.data} sellers={senders(data, messages.data)} initialSeller={seller} today={data.today} />
           : <p className="rounded-[var(--radius-panel)] border border-[var(--line)] bg-[var(--surface)] p-6 text-center text-sm">{messages?.error ?? "Não foi possível carregar as mensagens."}</p>
       ) : null}
 

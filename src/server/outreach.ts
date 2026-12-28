@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash } from "crypto";
 import { headers } from "next/headers";
-import type { OutreachSettings, OutreachStatus } from "@/lib/domain/outreach";
+import type { OutreachMark, OutreachSettings, OutreachStatus } from "@/lib/domain/outreach";
 import { weekStart, type BoardSeller, type Goal, type SaleKind, type SalesSum } from "@/lib/domain/outreach-board";
 import { createClient } from "@/lib/supabase/server";
 import { managerToken } from "./manager";
@@ -16,6 +16,8 @@ export type SellerOutreachState = {
   last_sent_at: string | null;
   days: Record<string, number>;
   contacts: Record<string, OutreachContact>;
+  /** Quem mais já falou com o mesmo telefone: a vendedora vê o marketing; o marketing vê todas. */
+  marks?: Record<string, OutreachMark[]>;
 };
 
 export type OutreachSellerRow = {

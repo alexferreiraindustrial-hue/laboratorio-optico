@@ -108,6 +108,28 @@ Future<void> frame(
 }
 
 void main() {
+  test('confirmação do pedido e assistência são independentes da gaveta', () {
+    final pending = <String, dynamic>{
+      'status': 'aguardando_lentes',
+      'supplier_order_confirmed': false,
+      'assistance_kind': 'garantia',
+    };
+    expect(sellerMatchesSub(pending, SellerSub.pendingOrder), isTrue);
+    expect(sellerMatchesSub(pending, SellerSub.assistance), isTrue);
+    expect(sellerInDrawer(pending), isFalse);
+    expect(sellerOrderNeedsConfirmation({'status': 'aguardando_lentes'}), isFalse);
+
+    final atDoctor = <String, dynamic>{
+      'status': 'em_conferencia',
+      'medical_review_required': true,
+    };
+    expect(sellerInDrawer(atDoctor), isFalse);
+    expect(sellerStageLabel(atDoctor), contains('médico'));
+    final returned = {...atDoctor,
+      'status': 'pronto', 'medical_review_approved_at': '2026-12-02'};
+    expect(sellerInDrawer(returned), isTrue);
+    expect(sellerStageLabel(returned), contains('gaveta'));
+  });
   setUpAll(() async {
     await GoldParcel.prepare();
     for (final entry in const [

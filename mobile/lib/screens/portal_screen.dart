@@ -824,6 +824,12 @@ class SellerOrderContent extends StatelessWidget {
           const SizedBox(height: 14),
           SellerFrameCard(row: row),
         ],
+        if (sellerIsAssistance(row)) ...[
+          SellerStatusPill(row: row),
+          if (sellerValue(row['assistance_reference']) case final reference?)
+            Text('ID da assistência: $reference'),
+          const SizedBox(height: 12),
+        ],
         if (sellerFollowupLabel(row) != null || sellerAtDoctor(row)) ...[
           const SizedBox(height: 14),
           SellerFollowupCard(row: row),
